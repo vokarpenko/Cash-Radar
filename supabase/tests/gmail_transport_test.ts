@@ -1,4 +1,5 @@
 import {
+  attachmentKey,
   GmailClient,
   GmailError,
   refreshAccessToken,
@@ -12,6 +13,22 @@ function response(data: unknown, status = 200): Response {
     headers: { "content-type": "application/json" },
   });
 }
+Deno.test("stable attachment keys do not depend on Gmail retrieval tokens", () => {
+  const ref = {
+    partId: "1.2",
+    attachmentId: "token_a",
+    filename: "x.xlsx",
+    size: 3,
+  };
+  assert(
+    attachmentKey(ref) === attachmentKey({ ...ref, attachmentId: "token_b" }),
+  );
+  assert(attachmentKey(ref) !== attachmentKey({ ...ref, partId: "1.3" }));
+  assert(
+    attachmentKey({ ...ref, partId: "" }) !==
+      attachmentKey({ ...ref, partId: "1" }),
+  );
+});
 async function rejects(f: () => Promise<unknown>, code: string) {
   try {
     await f();
@@ -117,6 +134,27 @@ Deno.test("Gmail rejects oversized and malformed attachments, and does not leak 
     }),
   );
   await rejects(() => unsupported.message("a"), "unsupported_attachment");
+  const ambiguous = new GmailClient(
+    "token",
+    fake({
+      id: "a",
+      payload: {
+        parts: [
+          {
+            partId: "1",
+            filename: "a.xlsx",
+            body: { attachmentId: "a", size: 1 },
+          },
+          {
+            partId: "1",
+            filename: "b.xlsx",
+            body: { attachmentId: "b", size: 1 },
+          },
+        ],
+      },
+    }),
+  );
+  await rejects(() => ambiguous.message("a"), "invalid_provider_response");
   const broken = new GmailClient("token", fake({ data: "AA", size: 2 }));
   await rejects(
     () =>

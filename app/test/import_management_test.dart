@@ -233,7 +233,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Вложений ожидают повторной обработки: 1.'),
+        find.textContaining('Записей об ошибках вложений: 1.'),
         findsOneWidget,
       );
     },
@@ -253,6 +253,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text('Пароль выписки ACBA неверный. Обновите секрет.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shows Gmail attachment failures by account and reason', (
+    tester,
+  ) async {
+    imports.gmailActivity = const GmailActivity(
+      failedAttachments: 2,
+      attachmentFailures: [
+        GmailAttachmentFailure(
+          'a1',
+          'ameria_format_unsupported',
+          2,
+          filename: 'synthetic.xlsx',
+        ),
+      ],
+    );
+    await open(tester);
+    await tester.tap(find.text('Выписки из Gmail'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Мой счёт · synthetic.xlsx · 2: Формат выписки Ameria пока не поддерживается.',
+      ),
       findsOneWidget,
     );
   });

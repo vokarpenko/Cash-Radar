@@ -220,9 +220,24 @@ class GmailActivity {
     this.prepared = 0,
     this.failed = 0,
     this.failedAttachments = 0,
+    this.attachmentFailures = const [],
   });
   final String? lastRun, errorCode;
   final int scanned, prepared, failed, failedAttachments;
+  final List<GmailAttachmentFailure> attachmentFailures;
+}
+
+class GmailAttachmentFailure {
+  const GmailAttachmentFailure(
+    this.accountId,
+    this.errorCode,
+    this.count, {
+    this.filename,
+  });
+  final String accountId;
+  final String? errorCode;
+  final int count;
+  final String? filename;
 }
 
 abstract interface class ImportsRepository {
@@ -256,11 +271,34 @@ class SupabaseImportsRepository implements ImportsRepository {
         .limit(1);
     final failures = await client
         .from('gmail_import_jobs')
-        .select('id')
+        .select('account_id,error_code,filename')
         .eq('user_id', userId)
         .eq('status', 'failed')
         .limit(100);
-    if (runs.isEmpty) return GmailActivity(failedAttachments: failures.length);
+    final grouped = <(String, String?, String?), int>{};
+    for (final failure in failures) {
+      final key = (
+        failure['account_id'] as String,
+        failure['error_code'] as String?,
+        failure['filename'] as String?,
+      );
+      grouped[key] = (grouped[key] ?? 0) + 1;
+    }
+    final details = [
+      for (final entry in grouped.entries)
+        GmailAttachmentFailure(
+          entry.key.$1,
+          entry.key.$2,
+          entry.value,
+          filename: entry.key.$3,
+        ),
+    ];
+    if (runs.isEmpty) {
+      return GmailActivity(
+        failedAttachments: failures.length,
+        attachmentFailures: details,
+      );
+    }
     final run = runs.first;
     return GmailActivity(
       lastRun: run['created_at'] as String?,
@@ -269,6 +307,7 @@ class SupabaseImportsRepository implements ImportsRepository {
       prepared: run['prepared'] as int,
       failed: run['failed'] as int,
       failedAttachments: failures.length,
+      attachmentFailures: details,
     );
   }
 

@@ -1,4 +1,4 @@
-import { GmailError } from "./gmail.ts";
+import { attachmentKey, GmailError } from "./gmail.ts";
 import type { AttachmentRef } from "./gmail.ts";
 import type { Route, Store } from "./poll.ts";
 import { handleImport } from "../import-statement/handler.ts";
@@ -105,14 +105,15 @@ export class Database implements Store {
     ref: AttachmentRef,
     lease: string,
   ): Promise<"claimed" | "complete" | "busy" | "wrong_account"> {
-    const data = await this.request("rpc/gmail_claim_attachment", {
+    const data = await this.request("rpc/gmail_claim_attachment_named", {
       method: "POST",
       body: JSON.stringify({
         p_user: this.user,
         p_account: route.accountId,
         p_message: message,
-        p_attachment: ref.attachmentId,
+        p_attachment: attachmentKey(ref),
         p_lease: lease,
+        p_filename: ref.filename,
       }),
     });
     if (
@@ -133,7 +134,7 @@ export class Database implements Store {
       body: JSON.stringify({
         p_user: this.user,
         p_message: message,
-        p_attachment: ref.attachmentId,
+        p_attachment: attachmentKey(ref),
         p_lease: lease,
         p_batch: batch,
         p_error: error,
@@ -174,6 +175,30 @@ export class Database implements Store {
       const data = await response.json().catch(() => ({}));
       if (encrypted && data?.error === "Неверный пароль от выписки.") {
         throw new GmailError("acba_password_invalid");
+      }
+      if (
+        data?.error ===
+          "Формат XLSX не соответствует поддерживаемой выписке Ameria."
+      ) {
+        throw new GmailError("ameria_format_unsupported");
+      }
+      if (
+        data?.error ===
+          "Формат XLSX не соответствует поддерживаемой выписке ACBA."
+      ) {
+        throw new GmailError("acba_format_unsupported");
+      }
+      if (
+        data?.error ===
+          "Валюта карты в выписке не совпадает с валютой выбранного счёта."
+      ) {
+        throw new GmailError("statement_currency_mismatch");
+      }
+      if (
+        data?.error ===
+          "Не удалось расшифровать файл: формат защиты не поддерживается или файл повреждён."
+      ) {
+        throw new GmailError("encryption_unsupported");
       }
       throw new GmailError("import_failed");
     }

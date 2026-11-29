@@ -36,6 +36,9 @@ const bytes = await Deno.readFile(
 const acbaBytes = await Deno.readFile(
   new URL("./fixtures/acba_encrypted_synthetic.xlsx", import.meta.url),
 );
+const ameriaBytes = await Deno.readFile(
+  new URL("./fixtures/ameria_synthetic.xlsx", import.meta.url),
+);
 const acbaHash = Array.from(
   new Uint8Array(await crypto.subtle.digest("SHA-256", acbaBytes)),
   (b) => b.toString(16).padStart(2, "0"),
@@ -67,7 +70,7 @@ try {
   const route: Route = { labelId: "Label_in", accountId, bankCode: "alfa_ru" };
   const db = new Database(base, key, userId);
   await db.checkRoute(route);
-  let currentId = "synthetic_message_1", marks = 0;
+  let currentId = "synthetic_message_1", marks = 0, retrieval = 0;
   const mail: Mailbox = {
     list: () => Promise.resolve({ ids: [currentId] }),
     message: (id) =>
@@ -75,7 +78,7 @@ try {
         id,
         attachments: [{
           partId: "0",
-          attachmentId: "a".repeat(404),
+          attachmentId: `token_${++retrieval}`,
           filename: "synthetic.xlsx",
           size: bytes.length,
         }],
@@ -109,7 +112,7 @@ try {
     `/rest/v1/transactions?select=id&user_id=eq.${userId}`,
   );
   const jobs = await api(
-    `/rest/v1/gmail_import_jobs?select=status,batch_id&user_id=eq.${userId}`,
+    `/rest/v1/gmail_import_jobs?select=status,batch_id,filename&user_id=eq.${userId}`,
   );
   assert(
     batches.length === 1 && batches[0].status === "ready" &&
@@ -119,7 +122,8 @@ try {
   assert(
     jobs.length === 2 &&
       jobs.every((j: any) =>
-        j.status === "complete" && j.batch_id === batches[0].id
+        j.status === "complete" && j.batch_id === batches[0].id &&
+        j.filename === "synthetic.xlsx"
       ),
     "collector jobs not recorded",
   );
@@ -150,6 +154,14 @@ try {
   const wrong = new Database(base, key, userId, "incorrect-synthetic-password");
   const good = new Database(base, key, userId, "synthetic-only");
   await good.checkRoute(acbaRoute);
+  let unsupportedFormat = false;
+  try {
+    await good.prepare(acbaRoute, ameriaBytes, "other-bank.xlsx");
+  } catch (e) {
+    unsupportedFormat = e instanceof Error &&
+      e.message === "acba_format_unsupported";
+  }
+  assert(unsupportedFormat, "unsupported ACBA format was not diagnosed");
   let missingPassword = false;
   try {
     await db.prepare(acbaRoute, acbaBytes, "acba.xlsx");

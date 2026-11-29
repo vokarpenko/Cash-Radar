@@ -343,6 +343,34 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     }
   }
 
+  String _gmailError(String? code) => switch (code) {
+    'authorization_expired' =>
+      'Доступ к Gmail истёк. Подключите аккаунт заново.',
+    'mailbox_mismatch' =>
+      'Подключённая почта не совпадает с настроенным адресом.',
+    'unsupported_attachment' =>
+      'В письме нет поддерживаемой XLSX-выписки или есть вложение другого формата.',
+    'unsupported_encrypted' =>
+      'Защищённую выписку можно импортировать вручную.',
+    'acba_password_missing' => 'Не настроен пароль выписки ACBA.',
+    'acba_password_invalid' => 'Пароль выписки ACBA неверный. Обновите секрет.',
+    'ameria_format_unsupported' =>
+      'Формат выписки Ameria пока не поддерживается.',
+    'acba_format_unsupported' => 'Формат выписки ACBA пока не поддерживается.',
+    'statement_currency_mismatch' =>
+      'Валюта выписки не совпадает с валютой счёта.',
+    'encryption_unsupported' =>
+      'Формат защиты файла не поддерживается или файл повреждён.',
+    'invalid_attachment_size' => 'Размер вложения недопустим: максимум 1 МиБ.',
+    'wrong_account' => 'Выписка уже подготовлена для другого счёта.',
+    'rate_limited' =>
+      'Gmail временно ограничил запросы. Проверка повторится позже.',
+    'account_unavailable' => 'Проверьте настройки счёта для выписок.',
+    'import_failed' =>
+      'Не удалось обработать вложение; точная причина не сохранена.',
+    _ => 'Не удалось проверить Gmail. Проверьте настройки подключения.',
+  };
+
   String _status(String status) => switch (status) {
     'ready' => 'Готов к подтверждению',
     'invalid' => 'Ошибки в файле',
@@ -394,33 +422,17 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                         'Писем проверено: ${activity.scanned} · подготовлено файлов: ${activity.prepared} · ошибок: ${activity.failed}',
                       ),
                     if (activity.errorCode != null)
-                      Text(switch (activity.errorCode) {
-                        'authorization_expired' =>
-                          'Доступ к Gmail истёк. Подключите аккаунт заново.',
-                        'mailbox_mismatch' =>
-                          'Подключённая почта не совпадает с настроенным адресом.',
-                        'unsupported_attachment' =>
-                          'В письме нет поддерживаемой XLSX-выписки или есть вложение другого формата.',
-                        'unsupported_encrypted' =>
-                          'Защищённую выписку можно импортировать вручную.',
-                        'acba_password_missing' =>
-                          'Не настроен пароль выписки ACBA.',
-                        'acba_password_invalid' =>
-                          'Пароль выписки ACBA неверный. Обновите секрет.',
-                        'invalid_attachment_size' =>
-                          'Размер вложения недопустим: максимум 1 МиБ.',
-                        'wrong_account' =>
-                          'Выписка уже подготовлена для другого счёта.',
-                        'rate_limited' =>
-                          'Gmail временно ограничил запросы. Проверка повторится позже.',
-                        'account_unavailable' =>
-                          'Проверьте настройки счёта для выписок.',
-                        _ =>
-                          'Не удалось проверить Gmail. Проверьте настройки подключения.',
-                      }),
+                      Text(_gmailError(activity.errorCode)),
                     if (activity.failedAttachments > 0)
                       Text(
-                        'Вложений ожидают повторной обработки: ${activity.failedAttachments}.',
+                        'Записей об ошибках вложений: ${activity.failedAttachments}. В истории могут оставаться предыдущие попытки и письма без банковского ярлыка.',
+                      ),
+                    for (final failure in activity.attachmentFailures)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          '${active.where((a) => a.id == failure.accountId).firstOrNull?.name ?? 'Счёт недоступен'}${failure.filename == null ? '' : ' · ${failure.filename}'} · ${failure.count}: ${_gmailError(failure.errorCode)}',
+                        ),
                       ),
                     const Text(
                       'Подготовленные выписки отображаются ниже. Операции импортируются после подтверждения.',

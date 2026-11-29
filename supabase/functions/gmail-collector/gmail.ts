@@ -121,6 +121,14 @@ export type AttachmentRef = {
   filename: string;
   size: number;
 };
+// Gmail attachment IDs are retrieval tokens and can change between reads.
+// MIME part IDs are stable within the immutable message.
+export function attachmentKey(ref: AttachmentRef): string {
+  if (!/^[0-9.]{0,64}$/.test(ref.partId)) {
+    throw new GmailError("invalid_provider_response");
+  }
+  return `part_${ref.partId === "" ? "root" : ref.partId.replaceAll(".", "_")}`;
+}
 export type Message = { id: string; attachments: AttachmentRef[] };
 function attachments(payload: unknown): AttachmentRef[] {
   const result: AttachmentRef[] = [];
@@ -166,6 +174,9 @@ function attachments(payload: unknown): AttachmentRef[] {
       size: body.size as number,
     });
     if (result.length > 10) throw new GmailError("too_many_attachments");
+  }
+  if (new Set(result.map(attachmentKey)).size !== result.length) {
+    throw new GmailError("invalid_provider_response");
   }
   return result;
 }
