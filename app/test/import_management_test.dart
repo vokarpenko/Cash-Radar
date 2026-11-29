@@ -52,6 +52,7 @@ class MemoryImports implements ImportsRepository {
   GmailActivity gmailActivity = const GmailActivity();
   String status = 'ready', format = 'cashradar_csv_v1';
   bool prepared = false, duplicate = false, hasCandidate = false;
+  bool needsCategoryReview = false;
   String? reviewDecision;
   int confirms = 0, cancellations = 0;
   String? submittedOwner, submittedAccount, submittedPassword;
@@ -135,6 +136,12 @@ class MemoryImports implements ImportsRepository {
 
   @override
   Future<void> confirm(String id) async {
+    if (needsCategoryReview) {
+      needsCategoryReview = false;
+      throw const ImportProblem(
+        'Правила изменились: категории обновлены. Проверьте операции и подтвердите импорт ещё раз.',
+      );
+    }
     confirms++;
     status = 'completed';
   }
@@ -310,6 +317,28 @@ void main() {
     expect(imports.confirms, 1);
     expect(find.text('Импортирован'), findsOneWidget);
     expect(find.text('Подтвердить импорт'), findsNothing);
+  });
+  testWidgets('asks to review updated categories before confirming', (
+    tester,
+  ) async {
+    imports.needsCategoryReview = true;
+    await open(tester);
+    await prepare(tester);
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Подтвердить импорт')),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Подтвердить импорт'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Подтвердить'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Правила изменились: категории обновлены.'),
+      findsWidgets,
+    );
+    expect(imports.confirms, 0);
+    expect(imports.status, 'ready');
   });
   testWidgets(
     'requests a password only for an encrypted file and clears it after preparation',

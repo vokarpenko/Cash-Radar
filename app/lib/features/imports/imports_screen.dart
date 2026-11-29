@@ -147,32 +147,6 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     }
   }
 
-  Future<void> _reapplyCategories(String batchId) async {
-    final owner = _navigation.userId, version = _sessionVersion;
-    if (owner == null || _busy) return;
-    setState(() => _busy = true);
-    try {
-      await ref.read(importsRepositoryProvider).reapplyCategories(batchId);
-      if (mounted &&
-          version == _sessionVersion &&
-          owner == _navigation.userId) {
-        ref.invalidate(importDetailProvider(batchId));
-      }
-    } catch (_) {
-      if (mounted &&
-          version == _sessionVersion &&
-          owner == _navigation.userId) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Не удалось применить правила. Повторите попытку.'),
-          ),
-        );
-      }
-    } finally {
-      if (mounted && version == _sessionVersion) setState(() => _busy = false);
-    }
-  }
-
   Future<void> _repeatImport(ImportBatch batch) async {
     final owner = _navigation.userId;
     final version = _sessionVersion;
@@ -327,6 +301,17 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
           ),
         ),
       );
+    } on ImportProblem catch (e) {
+      if (mounted &&
+          _sessionVersion == version &&
+          _navigation.userId == owner) {
+        setState(() => _error = e.message);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+        ref.invalidate(importBatchesProvider);
+        ref.invalidate(importDetailProvider(batch.id));
+      }
     } catch (_) {
       if (mounted &&
           _sessionVersion == version &&
@@ -949,14 +934,6 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                         onPressed: _busy ? null : () => _repeatImport(batch),
                         icon: const Icon(Icons.replay),
                         label: const Text('Подготовить повторно'),
-                      ),
-                    if (batch.status == 'ready' &&
-                        batch.format != 'cashradar_csv_v1')
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => _reapplyCategories(batch.id),
-                        child: const Text('Применить правила категорий'),
                       ),
                     if (batch.status == 'ready')
                       FilledButton(

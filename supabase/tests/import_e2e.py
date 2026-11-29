@@ -270,7 +270,7 @@ try:
     require(code in (200,204), 'REST duplicate decision failed')
     code, done = request('/rest/v1/rpc/confirm_statement_import', 'POST', token=a['token'], data={'p_batch_id':batch_two['id']})
     require(code == 200 and done.get('duplicate_count') == 1 and done.get('imported_count') == 0, 'REST duplicate confirmation incorrect')
-    # Check a user rule and learned correction through REST, with synthetic ACBA data.
+    # Check a user rule and an operation-only correction through REST.
     code, bank = get(b, '/rest/v1/banks?select=id&code=eq.acba_am')
     code, acct = request('/rest/v1/accounts?select=id', 'POST', token=b['token'], data={'name':'Rule API fixture','account_type':'bank','bank_id':bank[0]['id'],'currency':'AMD','initial_balance':'1000.00'})
     require(code == 201, 'Rule fixture account creation failed')
@@ -290,8 +290,8 @@ try:
     code, _ = request(f'/rest/v1/transactions?id=eq.{chosen["id"]}', 'PATCH', token=b['token'], data={'category_id':categories['Покупки']})
     require(code in (200,204), 'Manual correction failed')
     code, memory = get(b, '/rest/v1/category_feedback?select=category_id,merchant_key')
-    require(code == 200 and len(memory) == 1 and memory[0]['category_id'] == categories['Покупки'], 'REST learned correction missing')
-    print('Local REST API: duplicate review, user rules, categorization and learned corrections passed.')
+    require(code == 200 and len(memory) == 0, 'Manual correction unexpectedly created a rule')
+    print('Local REST API: duplicate review, user rules, categorization and operation-only corrections passed.')
     print('Local import: upload, exact original, private storage, RLS, validation, duplicate and concurrent confirmation passed.')
 finally:
     if object_paths:

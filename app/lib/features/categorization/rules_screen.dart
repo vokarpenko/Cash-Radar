@@ -5,6 +5,7 @@ import '../../app/auth_navigation.dart';
 import '../transactions/transactions_repository.dart';
 import '../analytics/analytics_repository.dart';
 import '../analytics/period_report.dart';
+import '../imports/import_repository.dart';
 import 'rules_repository.dart';
 import 'ai_panel.dart';
 
@@ -44,7 +45,10 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
     setState(() => _busy = true);
     try {
       await action(ref.read(rulesRepositoryProvider));
-      if (mounted && _nav.userId == _owner) ref.invalidate(rulesProvider);
+      if (mounted && _nav.userId == _owner) {
+        ref.invalidate(rulesProvider);
+        ref.invalidate(importDetailProvider);
+      }
     } catch (_) {
       if (mounted && _nav.userId == _owner) {
         ScaffoldMessenger.of(context).showSnackBar(

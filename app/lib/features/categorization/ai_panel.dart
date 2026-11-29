@@ -240,6 +240,7 @@ class _AiRulesPanelState extends ConsumerState<AiRulesPanel> {
     });
     try {
       await action();
+      if (_sameUser) ref.invalidate(importDetailProvider);
       await _load();
     } catch (_) {
       if (_sameUser) setState(() => _error = 'Не удалось сохранить изменение.');

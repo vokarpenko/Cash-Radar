@@ -332,6 +332,9 @@ class SupabaseImportsRepository implements ImportsRepository {
         )
         .eq('id', id)
         .single();
+    if (row['status'] == 'ready' && row['format'] != 'cashradar_csv_v1') {
+      await reapplyCategories(id);
+    }
     final items = await client
         .from('import_item_details')
         .select(
@@ -402,7 +405,7 @@ class SupabaseImportsRepository implements ImportsRepository {
   @override
   Future<void> reapplyCategories(String batchId) async {
     await client.rpc(
-      'reapply_import_categories',
+      'refresh_statement_categories',
       params: {'p_batch_id': batchId},
     );
   }
@@ -425,7 +428,15 @@ class SupabaseImportsRepository implements ImportsRepository {
 
   @override
   Future<void> confirm(String id) async {
-    await client.rpc('confirm_statement_import', params: {'p_batch_id': id});
+    final result = await client.rpc(
+      'confirm_statement_import',
+      params: {'p_batch_id': id},
+    );
+    if (result is Map && result['review_required'] == true) {
+      throw const ImportProblem(
+        'Правила изменились: категории обновлены. Проверьте операции и подтвердите импорт ещё раз.',
+      );
+    }
   }
 
   @override
