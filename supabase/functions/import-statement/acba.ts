@@ -48,14 +48,24 @@ export async function parseAcbaXlsx(
   const { shared, rows } = await readXlsx(bytes);
   const acba = shared.some((s) => /acba|ակբա/iu.test(s));
   let header = 0;
+  let layout: {
+    description: string;
+    merchant: string;
+    fee: string;
+    closing: string;
+  } | undefined;
   for (const [num, cell] of rows) {
     const prior = rows.get(num - 1);
+    const visa = prior?.X?.trim() === "Գործարքի նկարագրություն" &&
+      prior?.AI?.trim() === "Գործարքի միջնորդավճար";
+    const arca = prior?.W?.trim() === "Գործարքի նկարագրություն" &&
+      prior?.Z?.trim() === "Գործարքի վայրը" &&
+      prior?.AD?.trim() === "Գործարքի միջնորդավճար";
     if (
       cell.C?.trim() === "Գործարքի ամսաթիվ" &&
       cell.F?.trim() === "Գործարքի գումարը" && cell.G?.trim() === "Արժույթ" &&
       cell.I?.trim() === "Մուտք" && cell.K?.trim() === "Ելք" &&
-      prior?.X?.trim() === "Գործարքի նկարագրություն" &&
-      prior?.AI?.trim() === "Գործարքի միջնորդավճար"
+      (visa !== arca)
     ) {
       if (header) {
         throw new ImportFormatError(
@@ -63,9 +73,12 @@ export async function parseAcbaXlsx(
         );
       }
       header = num;
+      layout = arca
+        ? { description: "W", merchant: "Z", fee: "AD", closing: "AE" }
+        : { description: "X", merchant: "AD", fee: "AI", closing: "AJ" };
     }
   }
-  if (!acba || !header) {
+  if (!acba || !header || !layout) {
     throw new ImportFormatError(
       "Формат XLSX не соответствует поддерживаемой выписке ACBA.",
     );
@@ -97,7 +110,7 @@ export async function parseAcbaXlsx(
     throw new ImportFormatError("Не найдены контрольные остатки ACBA.");
   }
   const starting = balance(summary.D ?? ""),
-    ending = balance(summary.AJ ?? "");
+    ending = balance(summary[layout.closing] ?? "");
   if (starting === null || ending === null) {
     throw new ImportFormatError(
       "Не удалось прочитать контрольные остатки ACBA.",
@@ -142,7 +155,7 @@ export async function parseAcbaXlsx(
     const originalAmount = originalGiven
       ? amount(cell.F ?? "", "")
       : accountAmount;
-    const feeRaw = (cell.AI ?? "").trim();
+    const feeRaw = (cell[layout.fee] ?? "").trim();
     const fee = !feeRaw || feeRaw === "կիրառելի չէ"
       ? null
       : amount(feeRaw, "-", true);
@@ -152,7 +165,10 @@ export async function parseAcbaXlsx(
       c.name.trim().toLocaleLowerCase("ru") ===
         categoryName.toLocaleLowerCase("ru")
     );
-    const description = [cell.X?.trim(), cell.AD?.trim()].filter(Boolean).join(
+    const description = [
+      cell[layout.description]?.trim(),
+      cell[layout.merchant]?.trim(),
+    ].filter(Boolean).join(
       " · ",
     );
     let error = "";
@@ -189,7 +205,13 @@ export async function parseAcbaXlsx(
       account_amount: accountAmount!,
       category_id: matches[0].id,
       raw_description: description || null,
-      raw_data: { ...cell },
+      raw_data: layout.description === "W"
+        ? {
+          ...cell,
+          _cashradar_merchant: cell[layout.merchant]?.trim() ||
+            cell[layout.description]?.trim() || "",
+        }
+        : { ...cell },
       ...(commission
         ? {
           commission_amount: commission,
