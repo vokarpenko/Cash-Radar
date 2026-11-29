@@ -16,6 +16,7 @@ class TransactionEntry {
     required this.accountAmount,
     required this.accountCurrency,
     this.description,
+    this.merchantName,
     this.transferGroupId,
     this.transferFeeGroupId,
     this.updatedAt,
@@ -36,6 +37,7 @@ class TransactionEntry {
       accountCurrency;
   final bool accountActive;
   final String? description,
+      merchantName,
       transferGroupId,
       transferFeeGroupId,
       updatedAt,
@@ -58,6 +60,7 @@ class TransactionEntry {
         accountAmount: row['account_amount'] as String,
         accountCurrency: row['account_currency'] as String,
         description: row['raw_description'] as String?,
+        merchantName: row['merchant_name'] as String?,
         transferGroupId: row['transfer_group_id'] as String?,
         transferFeeGroupId: row['transfer_fee_group_id'] as String?,
         updatedAt: row['updated_at'] as String?,

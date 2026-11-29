@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/auth_navigation.dart';
 import '../transactions/transactions_repository.dart';
+import '../analytics/analytics_repository.dart';
+import '../analytics/period_report.dart';
 import 'rules_repository.dart';
 import 'ai_panel.dart';
 
@@ -74,15 +76,67 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
         ),
       );
     } else {
-      await _run(
-        (r) => r.addRule(
+      String? createdId;
+      await _run((r) async {
+        createdId = await r.addRule(
           kind: input.kind,
           matchType: input.matchType,
           pattern: input.pattern,
           categoryId: input.categoryId!,
           priority: input.priority,
+        );
+      });
+      if (input.applyExisting && createdId != null && mounted) {
+        await _apply(createdId!);
+      }
+    }
+  }
+
+  Future<void> _apply(String id) async {
+    if (_busy || _owner == null || _nav.userId != _owner) return;
+    setState(() => _busy = true);
+    try {
+      final repo = ref.read(rulesRepositoryProvider);
+      final count = await repo.applyRule(id, preview: true);
+      if (!mounted || _nav.userId != _owner) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Применить правило?'),
+          content: Text(
+            'Категория изменится у $count совпадающих операций, включая ранее изменённые вручную. Связанные переводы не изменятся.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: count == 0 ? null : () => Navigator.pop(context, true),
+              child: const Text('Применить'),
+            ),
+          ],
         ),
       );
+      if (confirmed != true || !mounted || _nav.userId != _owner) return;
+      final changed = await repo.applyRule(id, preview: false);
+      if (!mounted || _nav.userId != _owner) return;
+      ref.invalidate(transactionsProvider);
+      ref.invalidate(monthlyAnalyticsProvider);
+      ref.invalidate(periodReportProvider);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Обновлено операций: $changed')));
+    } catch (_) {
+      if (mounted && _nav.userId == _owner) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Не удалось применить правило. Попробуйте ещё раз.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -160,12 +214,23 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
                             ? null
                             : (v) => _run((r) => r.setRuleEnabled(rule.id, v)),
                       ),
-                      trailing: IconButton(
-                        tooltip: 'Удалить правило',
-                        onPressed: _busy
-                            ? null
-                            : () => _run((r) => r.deleteRule(rule.id)),
-                        icon: const Icon(Icons.delete_outline),
+                      trailing: Wrap(
+                        children: [
+                          IconButton(
+                            tooltip: 'Применить правило к операциям',
+                            onPressed: _busy || !rule.enabled
+                                ? null
+                                : () => _apply(rule.id),
+                            icon: const Icon(Icons.playlist_add_check),
+                          ),
+                          IconButton(
+                            tooltip: 'Удалить правило',
+                            onPressed: _busy
+                                ? null
+                                : () => _run((r) => r.deleteRule(rule.id)),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
                       ),
                     ),
                   AiRulesPanel(categories: cats),
@@ -195,9 +260,7 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
                     'Запомненные исправления',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  const Text(
-                    'Сохраняются при изменении категории существующей операции.',
-                  ),
+                  const Text('Ранее сохранённые исправления категорий.'),
                   if (data.memories.isEmpty)
                     const Text('Исправлений пока нет.'),
                   for (final m in data.memories)
@@ -239,10 +302,12 @@ class _RuleInput {
     required this.canonical,
     required this.categoryId,
     required this.priority,
+    required this.applyExisting,
   });
   final String kind, matchType, pattern, canonical;
   final String? categoryId;
   final int priority;
+  final bool applyExisting;
 }
 
 class _RuleEditor extends StatefulWidget {
@@ -260,6 +325,7 @@ class _RuleEditorState extends State<_RuleEditor> {
       _priority = TextEditingController(text: '100');
   String _kind = 'expense', _type = 'merchant_contains';
   String? _category;
+  bool _applyExisting = false;
   @override
   void dispose() {
     _pattern.dispose();
@@ -387,6 +453,17 @@ class _RuleEditorState extends State<_RuleEditor> {
                           : null;
                     },
                   ),
+                if (!widget.alias)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _applyExisting,
+                    title: const Text('Применить к существующим операциям'),
+                    subtitle: const Text(
+                      'Перед изменением покажем количество совпадений.',
+                    ),
+                    onChanged: (value) =>
+                        setState(() => _applyExisting = value ?? false),
+                  ),
               ],
             ),
           ),
@@ -409,6 +486,7 @@ class _RuleEditorState extends State<_RuleEditor> {
                 canonical: _canonical.text.trim(),
                 categoryId: _category,
                 priority: int.tryParse(_priority.text) ?? 100,
+                applyExisting: _applyExisting,
               ),
             );
           },

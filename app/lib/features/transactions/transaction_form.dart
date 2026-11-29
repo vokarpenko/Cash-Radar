@@ -1,11 +1,13 @@
 import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/auth_navigation.dart';
 import '../accounts/accounts_repository.dart';
 import '../accounts/money.dart';
 import '../accounts/money_input_formatter.dart';
+import '../categorization/rules_repository.dart';
 import 'transactions_repository.dart';
 
 String _isoDate(DateTime value) =>
@@ -29,12 +31,17 @@ class TransactionForm extends ConsumerStatefulWidget {
 
 class _TransactionFormState extends ConsumerState<TransactionForm> {
   final _form = GlobalKey<FormState>();
-  late final TextEditingController _amount, _accountAmount, _description;
+  late final TextEditingController _amount,
+      _accountAmount,
+      _description,
+      _rulePattern;
   late final AuthNavigation _navigation;
   late final String? _userId;
   late String _type, _date;
   String? _accountId, _categoryId, _currency;
   bool _saving = false, _closing = false;
+  bool _createRule = false;
+  String _ruleType = 'merchant_exact';
   String? _error;
 
   @override
@@ -53,6 +60,10 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
       text: item == null ? '' : Money.displayStored(item.accountAmount),
     );
     _description = TextEditingController(text: item?.description ?? '');
+    final ruleName = (item?.merchantName ?? item?.description ?? '').trim();
+    _rulePattern = TextEditingController(
+      text: ruleName.length <= 120 ? ruleName : '',
+    );
     _navigation = ref.read(authNavigationProvider);
     _userId = _navigation.userId;
     _navigation.addListener(_onSessionChanged);
@@ -76,6 +87,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     _amount.dispose();
     _accountAmount.dispose();
     _description.dispose();
+    _rulePattern.dispose();
     super.dispose();
   }
 
@@ -123,13 +135,31 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
       final repo = ref.read(transactionsRepositoryProvider);
       if (widget.transaction == null) {
         await repo.createTransaction(input);
+      } else if (_createRule && _categoryId != widget.transaction!.categoryId) {
+        await ref
+            .read(rulesRepositoryProvider)
+            .updateTransactionWithRule(
+              widget.transaction!.id,
+              input,
+              _rulePattern.text.trim(),
+              _ruleType,
+            );
       } else {
         await repo.updateTransaction(widget.transaction!.id, input);
       }
-      if (!mounted) return;
+      if (!mounted || _navigation.userId != _userId) return;
+      if (_createRule) ref.invalidate(rulesProvider);
       ref.invalidate(transactionsProvider);
       ref.invalidate(accountsProvider);
       Navigator.of(context).pop(true);
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error.code == '23505' && _createRule
+              ? 'Такое правило уже существует с другой категорией или отключено. Измените его в настройках.'
+              : 'Не удалось сохранить операцию. Проверьте данные и подключение.',
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -275,16 +305,55 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         : (v) => setState(() => _categoryId = v),
                   ),
                 ),
-                if (widget.transaction != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Изменение категории может запомниться для операций с таким же названием. Управление — в настройках.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                if (widget.transaction != null &&
+                    _categoryId != null &&
+                    _categoryId != widget.transaction!.categoryId) ...[
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _createRule,
+                    title: const Text('Создать правило для похожих операций'),
+                    subtitle: const Text(
+                      'Применится к новым импортам; прежние операции можно обновить в настройках правил.',
                     ),
+                    onChanged: _saving
+                        ? null
+                        : (value) =>
+                              setState(() => _createRule = value ?? false),
                   ),
+                  if (_createRule) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: _ruleType,
+                      decoration: const InputDecoration(
+                        labelText: 'Условие правила',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'merchant_exact',
+                          child: Text('Точное название'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'merchant_contains',
+                          child: Text('Название содержит'),
+                        ),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (value) =>
+                                setState(() => _ruleType = value ?? _ruleType),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _rulePattern,
+                      maxLength: 120,
+                      decoration: const InputDecoration(
+                        labelText: 'Название для правила',
+                      ),
+                      validator: (value) => (value ?? '').trim().length < 3
+                          ? 'Введите не менее 3 символов'
+                          : null,
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 20),
                 DropdownButtonFormField<String>(
                   borderRadius: BorderRadius.circular(16),
