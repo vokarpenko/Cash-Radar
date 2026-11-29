@@ -44,13 +44,13 @@ do $$ begin
 end $$;
 update public.transactions set category_id=current_setting('test.food')::uuid where import_batch_id=current_setting('test.batch')::uuid and raw_description='Local Bakery';
 do $$ begin
- if not exists(select 1 from public.category_feedback where merchant_key='local bakery' and category_id=current_setting('test.food')::uuid) then raise exception 'manual correction was not learned'; end if;
+ if exists(select 1 from public.category_feedback where merchant_key='local bakery') then raise exception 'manual correction learned without consent'; end if;
  if not exists(select 1 from public.transaction_details where raw_description='Local Bakery' and categorization_source='manual') then raise exception 'manual provenance lost'; end if;
 end $$;
 reset role;
 select set_config('test.batch2',(public.register_statement_import('90000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001','AMD','fixture2.xlsx',repeat('9',64),jsonb_build_array(jsonb_build_object('row_number',2,'transaction_date','2026-11-06','transaction_type','expense','amount','20','currency','AMD','account_amount','20','category_id',current_setting('test.default'),'raw_description','Local Bakery','raw_data','{}'::jsonb)),'[]',0,'acba_xlsx_v1')->>'id'),true);
 do $$ begin
- if not exists(select 1 from public.import_items where batch_id=current_setting('test.batch2')::uuid and category_id=current_setting('test.food')::uuid and categorization_source='history') then raise exception 'learned category not applied'; end if;
+ if not exists(select 1 from public.import_items where batch_id=current_setting('test.batch2')::uuid and category_id=current_setting('test.default')::uuid and categorization_source='fallback') then raise exception 'unrequested rule was applied'; end if;
 end $$;
 set local role authenticated;
 insert into public.category_rules(kind,match_type,pattern,category_id,priority) values('expense','merchant_contains','local bakery',current_setting('test.taxi')::uuid,500);

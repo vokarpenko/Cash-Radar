@@ -16,6 +16,7 @@ class TransactionEntry {
     required this.accountAmount,
     required this.accountCurrency,
     this.description,
+    this.merchantName,
     this.transferGroupId,
     this.transferFeeGroupId,
     this.updatedAt,
@@ -36,6 +37,7 @@ class TransactionEntry {
       accountCurrency;
   final bool accountActive;
   final String? description,
+      merchantName,
       transferGroupId,
       transferFeeGroupId,
       updatedAt,
@@ -58,6 +60,7 @@ class TransactionEntry {
         accountAmount: row['account_amount'] as String,
         accountCurrency: row['account_currency'] as String,
         description: row['raw_description'] as String?,
+        merchantName: row['merchant_name'] as String?,
         transferGroupId: row['transfer_group_id'] as String?,
         transferFeeGroupId: row['transfer_fee_group_id'] as String?,
         updatedAt: row['updated_at'] as String?,
@@ -72,8 +75,10 @@ class TransactionCategory {
     required this.id,
     required this.name,
     required this.kind,
+    this.isInternalTransfer = false,
   });
   final String id, name, kind;
+  final bool isInternalTransfer;
 }
 
 class TransactionInput {
@@ -198,7 +203,7 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
   Future<List<TransactionCategory>> loadCategories() async {
     final rows = await client
         .from('categories')
-        .select('id,name,kind')
+        .select('id,name,kind,is_internal_transfer')
         .inFilter('kind', ['income', 'expense'])
         .order('name')
         .order('id');
@@ -208,6 +213,7 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
             id: row['id'] as String,
             name: row['name'] as String,
             kind: row['kind'] as String,
+            isInternalTransfer: row['is_internal_transfer'] as bool? ?? false,
           ),
         )
         .toList(growable: false);

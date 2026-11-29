@@ -114,7 +114,11 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(category.name),
-                      subtitle: _isRequired(category)
+                      subtitle: category.isInternalTransfer
+                          ? const Text(
+                              'Не учитывается в доходах, расходах и бюджетах',
+                            )
+                          : _isRequired(category)
                           ? const Text('Системная категория для импорта')
                           : null,
                       trailing: IconButton(

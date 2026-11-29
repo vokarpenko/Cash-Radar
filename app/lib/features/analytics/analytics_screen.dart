@@ -652,7 +652,9 @@ class _BudgetDialogState extends ConsumerState<BudgetDialog> {
                   ),
                   data: (items) {
                     final options = items
-                        .where((e) => e.kind == 'expense')
+                        .where(
+                          (e) => e.kind == 'expense' && !e.isInternalTransfer,
+                        )
                         .toList();
                     return DropdownButtonFormField<String>(
                       borderRadius: BorderRadius.circular(16),

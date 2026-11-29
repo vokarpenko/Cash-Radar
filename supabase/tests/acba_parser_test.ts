@@ -25,6 +25,26 @@ Deno.test("ACBA parses postings and a separate commission while excluding daily 
   equal(p.items[1].commission_category_id, "expense");
   equal(p.items[1].raw_description, "Synthetic purchase · Synthetic merchant");
 });
+Deno.test("ACBA ARCA layout reads the merchant, commission and closing balance from their own columns", async () => {
+  const arca = await Deno.readFile(
+    new URL("./fixtures/acba_arca_synthetic.xlsx", import.meta.url),
+  );
+  const p = await parseAcbaXlsx(arca, "AMD", cats);
+  equal(p.errorCount, 0);
+  equal(p.items.length, 2);
+  equal(p.items[1].commission_amount, "2.50");
+  equal(p.items[1].raw_description, "Synthetic purchase · Synthetic merchant");
+  equal(p.items[1].raw_data.AD, "- 2.50");
+  equal(p.items[1].raw_data._cashradar_merchant, "Synthetic merchant");
+});
+Deno.test("ACBA ARCA rejects a closing balance that does not reconcile", async () => {
+  const arca = await Deno.readFile(
+    new URL("./fixtures/acba_arca_unbalanced_synthetic.xlsx", import.meta.url),
+  );
+  const p = await parseAcbaXlsx(arca, "AMD", cats);
+  equal(p.errorCount, 1);
+  equal(p.errors[0].row, 19);
+});
 Deno.test("ACBA rejects a discrepancy between entries and closing balance", async () => {
   const broken = await Deno.readFile(
     new URL("./fixtures/acba_unbalanced_synthetic.xlsx", import.meta.url),

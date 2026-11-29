@@ -11,10 +11,33 @@ import 'support/fake_auth.dart';
 
 class FakeRules implements RulesRepository {
   final List<CategoryRule> rules = [];
+  int applied = 0;
+  bool acbaOwnTransfers = false;
+  bool alfaOwnTransfers = false;
   @override
-  Future<RuleData> load() async => RuleData(List.of(rules), [], []);
+  Future<RuleData> load() async => RuleData(
+    List.of(rules),
+    [],
+    [],
+    acbaOwnTransfers: acbaOwnTransfers,
+    alfaOwnTransfers: alfaOwnTransfers,
+  );
   @override
-  Future<void> addRule({
+  Future<void> setAcbaOwnTransfers(bool enabled) async {
+    acbaOwnTransfers = enabled;
+  }
+
+  @override
+  Future<int> applyAcbaOwnTransfers({required bool preview}) async => 0;
+  @override
+  Future<void> setAlfaOwnTransfers(bool enabled) async {
+    alfaOwnTransfers = enabled;
+  }
+
+  @override
+  Future<int> applyAlfaOwnTransfers({required bool preview}) async => 0;
+  @override
+  Future<String> addRule({
     required String kind,
     required String matchType,
     required String pattern,
@@ -32,7 +55,22 @@ class FakeRules implements RulesRepository {
         enabled: true,
       ),
     );
+    return 'r1';
   }
+
+  @override
+  Future<int> applyRule(String id, {required bool preview}) async {
+    if (!preview) applied++;
+    return 2;
+  }
+
+  @override
+  Future<void> updateTransactionWithRule(
+    String id,
+    TransactionInput input,
+    String pattern,
+    String matchType,
+  ) async {}
 
   @override
   Future<void> setRuleEnabled(String id, bool enabled) async {}
@@ -87,6 +125,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Правила категорий'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Свои переводы ACBA через мобильный банк'));
+    await tester.pumpAndSettle();
+    expect(repo.acbaOwnTransfers, isTrue);
+    expect(find.text('Применить к прошлым операциям ACBA'), findsOneWidget);
+    await tester.ensureVisible(find.text('Свои переводы Альфа-Банка'));
+    await tester.tap(find.text('Свои переводы Альфа-Банка'));
+    await tester.pumpAndSettle();
+    expect(repo.alfaOwnTransfers, isTrue);
+    expect(
+      find.text('Применить к прошлым операциям Альфа-Банка'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Добавить правило'));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -99,11 +149,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Рестораны').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Применить к существующим операциям'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Категория изменится у 2'), findsOneWidget);
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    expect(repo.applied, 0);
     expect(repo.rules.single.pattern, 'Synthetic Cafe');
     expect(repo.rules.single.priority, 100);
     expect(find.text('Synthetic Cafe → Рестораны'), findsOneWidget);
+    await tester.tap(find.byTooltip('Применить правило к операциям'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Применить'));
+    await tester.pumpAndSettle();
+    expect(repo.applied, 1);
     await tester.tap(find.byTooltip('Удалить правило'));
     await tester.pumpAndSettle();
     expect(repo.rules, isEmpty);

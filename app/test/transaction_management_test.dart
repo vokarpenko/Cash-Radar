@@ -1,5 +1,6 @@
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
+import 'package:cash_radar/features/categorization/rules_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'support/fake_auth.dart';
+
+class RecordingRules implements RulesRepository {
+  String? pattern;
+  String? matchType;
+  TransactionInput? input;
+  @override
+  Future<void> updateTransactionWithRule(
+    String id,
+    TransactionInput input,
+    String pattern,
+    String matchType,
+  ) async {
+    this.input = input;
+    this.pattern = pattern;
+    this.matchType = matchType;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class TransactionTestAccounts implements AccountsRepository {
   @override
@@ -88,6 +109,7 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     Size size = const Size(1200, 1000),
+    RecordingRules? rules,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -100,6 +122,22 @@ void main() {
             TransactionTestAccounts(),
           ),
           transactionsRepositoryProvider.overrideWithValue(repository),
+          if (rules != null) rulesRepositoryProvider.overrideWithValue(rules),
+          if (rules != null)
+            transactionCategoriesProvider.overrideWith(
+              (ref) async => [
+                const TransactionCategory(
+                  id: 'food',
+                  name: 'Еда',
+                  kind: 'expense',
+                ),
+                const TransactionCategory(
+                  id: 'pet',
+                  name: 'Питомец',
+                  kind: 'expense',
+                ),
+              ],
+            ),
         ],
         child: CashRadarApp(auth: auth),
       ),
@@ -153,6 +191,46 @@ void main() {
         matching: find.byType(DropdownButtonFormField<String>),
       )
       .at(index);
+  testWidgets('creates an optional rule when changing the category', (
+    tester,
+  ) async {
+    final rules = RecordingRules();
+    repository.entries.add(
+      repository.entry(
+        't1',
+        const TransactionInput(
+          accountId: 'a1',
+          categoryId: 'food',
+          type: 'expense',
+          date: '2026-11-10',
+          amount: '12',
+          currency: 'AMD',
+          accountAmount: '12',
+          accountCurrency: 'AMD',
+          description: 'Pet Shop',
+        ),
+      ),
+    );
+    await open(tester, rules: rules);
+    await tester.tap(find.text('Изменить'));
+    await tester.pumpAndSettle();
+    await tester.tap(dropdown(2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Питомец').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Создать правило для похожих операций'));
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(TextFormField, 'Название для правила'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Сохранить'));
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(rules.pattern, 'Pet Shop');
+    expect(rules.matchType, 'merchant_exact');
+    expect(rules.input!.categoryId, 'pet');
+  });
   testWidgets(
     'shows a pending notification without creating a confirmed operation',
     (tester) async {

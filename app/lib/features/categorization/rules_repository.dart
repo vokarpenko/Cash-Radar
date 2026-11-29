@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../transactions/transactions_repository.dart';
 
 class CategoryRule {
   const CategoryRule({
@@ -61,21 +62,40 @@ class CategoryMemory {
 }
 
 class RuleData {
-  const RuleData(this.rules, this.aliases, this.memories);
+  const RuleData(
+    this.rules,
+    this.aliases,
+    this.memories, {
+    this.acbaOwnTransfers = false,
+    this.alfaOwnTransfers = false,
+  });
   final List<CategoryRule> rules;
   final List<MerchantAlias> aliases;
   final List<CategoryMemory> memories;
+  final bool acbaOwnTransfers;
+  final bool alfaOwnTransfers;
 }
 
 abstract interface class RulesRepository {
   Future<RuleData> load();
-  Future<void> addRule({
+  Future<String> addRule({
     required String kind,
     required String matchType,
     required String pattern,
     required String categoryId,
     required int priority,
   });
+  Future<int> applyRule(String id, {required bool preview});
+  Future<void> setAcbaOwnTransfers(bool enabled);
+  Future<int> applyAcbaOwnTransfers({required bool preview});
+  Future<void> setAlfaOwnTransfers(bool enabled);
+  Future<int> applyAlfaOwnTransfers({required bool preview});
+  Future<void> updateTransactionWithRule(
+    String id,
+    TransactionInput input,
+    String pattern,
+    String matchType,
+  );
   Future<void> setRuleEnabled(String id, bool enabled);
   Future<void> deleteRule(String id);
   Future<void> addAlias({
@@ -108,28 +128,97 @@ class SupabaseRulesRepository implements RulesRepository {
         .select('id,kind,merchant_key,category_id')
         .order('merchant_key')
         .order('id');
+    final acbaOwnTransfers =
+        await client.rpc('acba_own_transfer_enabled') as bool;
+    final alfaOwnTransfers =
+        await client.rpc('alfa_own_transfer_enabled') as bool;
     return RuleData(
       rules.map(CategoryRule.fromJson).toList(),
       aliases.map(MerchantAlias.fromJson).toList(),
       memories.map(CategoryMemory.fromJson).toList(),
+      acbaOwnTransfers: acbaOwnTransfers,
+      alfaOwnTransfers: alfaOwnTransfers,
     );
   }
 
   @override
-  Future<void> addRule({
+  Future<void> setAcbaOwnTransfers(bool enabled) async {
+    await client.rpc(
+      'set_acba_own_transfer_enabled',
+      params: {'p_enabled': enabled},
+    );
+  }
+
+  @override
+  Future<int> applyAcbaOwnTransfers({required bool preview}) async =>
+      await client.rpc(
+            'apply_acba_own_transfer_pattern',
+            params: {'p_preview': preview},
+          )
+          as int;
+
+  @override
+  Future<void> setAlfaOwnTransfers(bool enabled) async {
+    await client.rpc(
+      'set_alfa_own_transfer_enabled',
+      params: {'p_enabled': enabled},
+    );
+  }
+
+  @override
+  Future<int> applyAlfaOwnTransfers({required bool preview}) async =>
+      await client.rpc(
+            'apply_alfa_own_transfer_pattern',
+            params: {'p_preview': preview},
+          )
+          as int;
+
+  @override
+  Future<String> addRule({
     required String kind,
     required String matchType,
     required String pattern,
     required String categoryId,
     required int priority,
   }) async {
-    await client.from('category_rules').insert({
-      'kind': kind,
-      'match_type': matchType,
-      'pattern': pattern.trim(),
-      'category_id': categoryId,
-      'priority': priority,
-    });
+    final row = await client
+        .from('category_rules')
+        .insert({
+          'kind': kind,
+          'match_type': matchType,
+          'pattern': pattern.trim(),
+          'category_id': categoryId,
+          'priority': priority,
+        })
+        .select('id')
+        .single();
+    return row['id'] as String;
+  }
+
+  @override
+  Future<int> applyRule(String id, {required bool preview}) async =>
+      await client.rpc(
+            'apply_category_rule',
+            params: {'p_rule_id': id, 'p_preview': preview},
+          )
+          as int;
+
+  @override
+  Future<void> updateTransactionWithRule(
+    String id,
+    TransactionInput input,
+    String pattern,
+    String matchType,
+  ) async {
+    await client.rpc(
+      'update_transaction_with_rule',
+      params: {
+        'p_id': id,
+        'p_input': input.toJson(),
+        'p_pattern': pattern,
+        'p_match_type': matchType,
+      },
+    );
   }
 
   @override
