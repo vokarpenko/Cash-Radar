@@ -425,6 +425,7 @@ class _RuleEditorState extends State<_RuleEditor> {
                     _category = null;
                   }),
                 ),
+                const SizedBox(height: 16),
                 if (!widget.alias)
                   DropdownButtonFormField<String>(
                     borderRadius: BorderRadius.circular(16),
@@ -446,6 +447,7 @@ class _RuleEditorState extends State<_RuleEditor> {
                     ],
                     onChanged: (v) => setState(() => _type = v!),
                   ),
+                if (!widget.alias) const SizedBox(height: 16),
                 TextFormField(
                   controller: _pattern,
                   maxLength: 120,
@@ -466,6 +468,7 @@ class _RuleEditorState extends State<_RuleEditor> {
                     return t.length >= 3 ? null : 'Минимум 3 символа';
                   },
                 ),
+                const SizedBox(height: 16),
                 if (widget.alias)
                   TextFormField(
                     controller: _canonical,
@@ -477,6 +480,7 @@ class _RuleEditorState extends State<_RuleEditor> {
                         ? null
                         : 'Минимум 3 символа',
                   ),
+                if (widget.alias) const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   borderRadius: BorderRadius.circular(16),
                   dropdownColor: Theme.of(context).colorScheme.surface,
@@ -497,6 +501,7 @@ class _RuleEditorState extends State<_RuleEditor> {
                   validator: (v) =>
                       !widget.alias && v == null ? 'Выберите категорию' : null,
                 ),
+                if (!widget.alias) const SizedBox(height: 16),
                 if (!widget.alias)
                   TextFormField(
                     controller: _priority,
@@ -511,16 +516,26 @@ class _RuleEditorState extends State<_RuleEditor> {
                           : null;
                     },
                   ),
+                if (!widget.alias) const SizedBox(height: 16),
                 if (!widget.alias)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _applyExisting,
-                    title: const Text('Применить к существующим операциям'),
-                    subtitle: const Text(
-                      'Перед изменением покажем количество совпадений.',
+                  Material(
+                    color: Theme.of(context).colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
+                    clipBehavior: Clip.antiAlias,
+                    child: CheckboxListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _applyExisting,
+                      title: const Text('Применить к существующим операциям'),
+                      subtitle: const Text(
+                        'Перед изменением покажем количество совпадений.',
+                      ),
+                      onChanged: (value) =>
+                          setState(() => _applyExisting = value ?? false),
                     ),
-                    onChanged: (value) =>
-                        setState(() => _applyExisting = value ?? false),
                   ),
               ],
             ),
