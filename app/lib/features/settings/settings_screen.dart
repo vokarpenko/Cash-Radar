@@ -7,6 +7,7 @@ import '../../config/app_config.dart';
 import '../notifications/notification_bridge.dart';
 import '../../app/auth_navigation.dart';
 import '../categorization/rules_screen.dart';
+import 'categories_dialog.dart';
 import 'currency_repository.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -202,6 +203,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             if (selected != value) _setCurrency(selected);
                           },
                   ),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.category_outlined),
+                title: const Text('Категории'),
+                subtitle: const Text('Добавление и переименование категорий'),
+                onTap: () => showAdaptiveAction<void>(
+                  context: context,
+                  builder: (_) => const CategoriesDialog(),
                 ),
               ),
               const Divider(height: 1),
