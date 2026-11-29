@@ -78,6 +78,7 @@ jobs:
             supabase/tests/ai_categorization_test.ts \
             supabase/tests/gmail_transport_test.ts \
             supabase/tests/gmail_poll_test.ts \
+            supabase/tests/alfa_auto_collector_test.ts \
             supabase/tests/exchange_rates_test.ts
 
   database-tests:
@@ -100,7 +101,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for test in health_check foundation statement_imports repeat_statement_import deduplication categorization ai_categorization ai_unrecognized ai_model_quotas delivery_category own_funds_default internal_transfers alfa_import alfa_categories gmail_collector notification_events budget_versions monthly_analytics; do
+          for test in health_check foundation statement_imports repeat_statement_import deduplication categorization ai_categorization ai_unrecognized ai_model_quotas delivery_category own_funds_default internal_transfers alfa_import alfa_categories gmail_collector alfa_gmail_auto notification_events budget_versions monthly_analytics; do
             echo "Testing ${test}"
             docker exec -i supabase_db_Cash-Radar psql -U postgres -d postgres \
               -v ON_ERROR_STOP=1 < "supabase/tests/${test}.sql"

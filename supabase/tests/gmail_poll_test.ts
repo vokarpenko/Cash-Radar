@@ -97,6 +97,33 @@ Deno.test("Gmail polling never marks failed attachments and retries them", async
   const second = await poll(f.mail, f.store, [route], "Label_done");
   check(second.prepared === 1 && f.completed.has("two"));
 });
+Deno.test("Alfa automatic import waits for categorization and retries without marking mail", async () => {
+  const f = fake();
+  let unavailable = true;
+  f.store.autoAlfa = () =>
+    unavailable
+      ? Promise.reject(new GmailError("auto_ai_unavailable"))
+      : Promise.resolve();
+  const first = await poll(f.mail, f.store, [route], "Label_done");
+  check(
+    first.failed === 2 && first.errorCode === "auto_ai_unavailable" &&
+      f.marked.length === 0,
+  );
+  unavailable = false;
+  const second = await poll(f.mail, f.store, [route], "Label_done");
+  check(second.prepared === 2 && second.marked === 2);
+});
+Deno.test("automatic confirmation is restricted to Alfa routes", async () => {
+  const f = fake();
+  f.store.autoAlfa = () => {
+    throw Error("Must not process another bank");
+  };
+  const stats = await poll(f.mail, f.store, [{
+    ...route,
+    bankCode: "ameria_am",
+  }], "Label_done");
+  check(stats.prepared === 2 && stats.failed === 0);
+});
 Deno.test("Gmail polling resets an expired provider cursor and resumes next cycle", async () => {
   const f = fake();
   f.setCursor("expired");

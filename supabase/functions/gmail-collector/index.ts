@@ -81,7 +81,14 @@ Deno.serve(async (req) => {
       )
       ? Deno.env.get("GMAIL_ACBA_STATEMENT_PASSWORD")
       : undefined;
-    db = new Database(url, service, cfg.user, acbaPassword);
+    db = new Database(
+      url,
+      service,
+      cfg.user,
+      acbaPassword,
+      Deno.env.get("GMAIL_ALFA_AUTO_IMPORT") === "true",
+      Deno.env.get("GEMINI_API_KEY"),
+    );
     for (const route of cfg.routes) await db.checkRoute(route);
     const access = await refreshAccessToken({
       clientId: secret("GMAIL_CLIENT_ID"),

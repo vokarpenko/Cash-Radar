@@ -2,6 +2,11 @@ import { attachmentKey, GmailError } from "./gmail.ts";
 import type { AttachmentRef } from "./gmail.ts";
 import type { Route, Store } from "./poll.ts";
 import { handleImport } from "../import-statement/handler.ts";
+import {
+  type Group,
+  MAX_GROUPS,
+  queryGemini,
+} from "../categorize-merchant/core.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class Database implements Store {
@@ -10,6 +15,8 @@ export class Database implements Store {
     private key: string,
     private user: string,
     private acbaPassword?: string,
+    private autoAlfaEnabled = false,
+    private geminiKey?: string,
   ) {}
   private async request(
     path: string,
@@ -140,6 +147,99 @@ export class Database implements Store {
         p_error: error,
       }),
     }) === true;
+  }
+  async autoAlfa(
+    route: Route,
+    message: string,
+    ref: AttachmentRef,
+    lease: string,
+    batch: string,
+  ): Promise<void> {
+    if (!this.autoAlfaEnabled) return;
+    const args = {
+      p_user: this.user,
+      p_account: route.accountId,
+      p_batch: batch,
+      p_message: message,
+      p_attachment: attachmentKey(ref),
+      p_lease: lease,
+    };
+    const check = async (confirm: boolean) =>
+      await this.request("rpc/gmail_alfa_check", {
+        method: "POST",
+        body: JSON.stringify({ ...args, p_confirm: confirm }),
+      });
+    const initial = await check(false);
+    if (initial === "completed") return;
+    if (initial === "review_duplicates") {
+      throw new GmailError("auto_review_duplicates");
+    }
+    if (initial !== "ready") throw new GmailError("auto_not_ready");
+    const candidates = async (): Promise<Group[]> => {
+      const rows = await this.request("rpc/gmail_alfa_ai_candidates", {
+        method: "POST",
+        body: JSON.stringify({ p_user: this.user, p_batch: batch }),
+      });
+      if (!Array.isArray(rows)) throw new GmailError("auto_ai_unavailable");
+      return rows.map((r) => ({
+        groupId: r.group_id,
+        merchant: r.merchant,
+        kind: r.kind,
+      }));
+    };
+    const rows = await candidates();
+    if (rows.length) {
+      if (!this.geminiKey) throw new GmailError("auto_ai_unavailable");
+      const token = crypto.randomUUID();
+      const rpc = async (name: string, args: Record<string, unknown>) =>
+        await this.request(`rpc/${name}`, {
+          method: "POST",
+          body: JSON.stringify(args),
+        });
+      if (
+        await rpc("ai_reserve", { p_user: this.user, p_token: token }) !== true
+      ) {
+        throw new GmailError("auto_ai_unavailable");
+      }
+      try {
+        const result = await queryGemini(
+          this.geminiKey,
+          rows.slice(0, MAX_GROUPS),
+          fetch,
+          {
+            claim: async (model) => {
+              const wait = await rpc("ai_claim_model", { p_model: model });
+              if (
+                typeof wait !== "number" || !Number.isFinite(wait)
+              ) throw new Error("invalid quota");
+              return wait;
+            },
+            limited: async (model) => {
+              await rpc("ai_pause_model", { p_model: model });
+            },
+          },
+        );
+        await rpc("ai_store_results", {
+          p_user: this.user,
+          p_batch: batch,
+          p_token: token,
+          p_results: result.suggestions,
+          p_model: result.model,
+        });
+      } catch {
+        throw new GmailError("auto_ai_unavailable");
+      } finally {
+        await rpc("ai_release", { p_user: this.user, p_token: token }).catch(
+          () => {},
+        );
+      }
+      if ((await candidates()).length) throw new GmailError("auto_ai_pending");
+    }
+    const final = await check(true);
+    if (final === "review_duplicates") {
+      throw new GmailError("auto_review_duplicates");
+    }
+    if (final !== "completed") throw new GmailError("auto_not_ready");
   }
   async prepare(
     route: Route,

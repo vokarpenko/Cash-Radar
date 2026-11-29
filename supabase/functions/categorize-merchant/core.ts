@@ -1,5 +1,5 @@
-// The only data sent to the provider are names the user explicitly reviewed and
-// an ephemeral group index. Account/transaction identifiers never leave Supabase.
+// Only transaction descriptions, their direction and an ephemeral group index
+// reach the provider. Automatic Alfa processing requires explicit configuration.
 export const PRIMARY_MODEL = "gemini-4-hydrogen";
 export const FALLBACK_MODEL = "gemini-3.8-flash";
 export const MODELS = [

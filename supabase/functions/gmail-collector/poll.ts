@@ -35,6 +35,13 @@ export interface Store {
     bytes: Uint8Array,
     filename: string,
   ): Promise<{ batch: string }>;
+  autoAlfa?(
+    route: Route,
+    message: string,
+    ref: AttachmentRef,
+    lease: string,
+    batch: string,
+  ): Promise<void>;
 }
 export type Stats = {
   scanned: number;
@@ -68,6 +75,10 @@ export async function poll(
     "invalid_attachment",
     "invalid_attachment_size",
     "message_too_complex",
+    "auto_review_duplicates",
+    "auto_not_ready",
+    "auto_ai_pending",
+    "auto_ai_unavailable",
   ];
   function failure(e?: unknown): string {
     stats.failed++;
@@ -131,6 +142,9 @@ export async function poll(
         try {
           const bytes = await mail.attachment(id, ref);
           const prepared = await store.prepare(route, bytes, ref.filename);
+          if (route.bankCode === "alfa_ru" && store.autoAlfa) {
+            await store.autoAlfa(route, id, ref, lease, prepared.batch);
+          }
           if (!await store.finish(id, ref, lease, prepared.batch, null)) {
             allComplete = false;
             failure();
