@@ -262,6 +262,13 @@ void main() {
     await prepare(tester);
     expect(imports.submittedAccount, 'a1');
     expect(imports.submittedOwner, 'test-user');
+    expect(
+      find.ancestor(
+        of: find.text('Покупка'),
+        matching: find.byType(SelectionArea),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Предпросмотр выписки'), findsOneWidget);
     expect(find.text('Мой счёт · AMD'), findsOneWidget);
     expect(find.text('−12.34 EUR'), findsOneWidget);
