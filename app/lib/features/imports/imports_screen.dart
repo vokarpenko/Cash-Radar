@@ -366,7 +366,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     final active =
         accounts.asData?.value.where((a) => a.isActive).toList() ?? [];
     final chosen = active.where((a) => a.id == _accountId).firstOrNull;
-    return ListView(
+    final content = ListView(
       children: [
         Text('Импорт', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 6),
@@ -629,6 +629,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         ),
       ],
     );
+    return SelectionArea(child: content);
   }
 
   Widget _detail(String id) {
