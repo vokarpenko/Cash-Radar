@@ -62,10 +62,18 @@ class CategoryMemory {
 }
 
 class RuleData {
-  const RuleData(this.rules, this.aliases, this.memories);
+  const RuleData(
+    this.rules,
+    this.aliases,
+    this.memories, {
+    this.acbaOwnTransfers = false,
+    this.alfaOwnTransfers = false,
+  });
   final List<CategoryRule> rules;
   final List<MerchantAlias> aliases;
   final List<CategoryMemory> memories;
+  final bool acbaOwnTransfers;
+  final bool alfaOwnTransfers;
 }
 
 abstract interface class RulesRepository {
@@ -78,6 +86,10 @@ abstract interface class RulesRepository {
     required int priority,
   });
   Future<int> applyRule(String id, {required bool preview});
+  Future<void> setAcbaOwnTransfers(bool enabled);
+  Future<int> applyAcbaOwnTransfers({required bool preview});
+  Future<void> setAlfaOwnTransfers(bool enabled);
+  Future<int> applyAlfaOwnTransfers({required bool preview});
   Future<void> updateTransactionWithRule(
     String id,
     TransactionInput input,
@@ -116,12 +128,50 @@ class SupabaseRulesRepository implements RulesRepository {
         .select('id,kind,merchant_key,category_id')
         .order('merchant_key')
         .order('id');
+    final acbaOwnTransfers =
+        await client.rpc('acba_own_transfer_enabled') as bool;
+    final alfaOwnTransfers =
+        await client.rpc('alfa_own_transfer_enabled') as bool;
     return RuleData(
       rules.map(CategoryRule.fromJson).toList(),
       aliases.map(MerchantAlias.fromJson).toList(),
       memories.map(CategoryMemory.fromJson).toList(),
+      acbaOwnTransfers: acbaOwnTransfers,
+      alfaOwnTransfers: alfaOwnTransfers,
     );
   }
+
+  @override
+  Future<void> setAcbaOwnTransfers(bool enabled) async {
+    await client.rpc(
+      'set_acba_own_transfer_enabled',
+      params: {'p_enabled': enabled},
+    );
+  }
+
+  @override
+  Future<int> applyAcbaOwnTransfers({required bool preview}) async =>
+      await client.rpc(
+            'apply_acba_own_transfer_pattern',
+            params: {'p_preview': preview},
+          )
+          as int;
+
+  @override
+  Future<void> setAlfaOwnTransfers(bool enabled) async {
+    await client.rpc(
+      'set_alfa_own_transfer_enabled',
+      params: {'p_enabled': enabled},
+    );
+  }
+
+  @override
+  Future<int> applyAlfaOwnTransfers({required bool preview}) async =>
+      await client.rpc(
+            'apply_alfa_own_transfer_pattern',
+            params: {'p_preview': preview},
+          )
+          as int;
 
   @override
   Future<String> addRule({

@@ -101,7 +101,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for test in health_check foundation statement_imports repeat_statement_import deduplication categorization category_rule_application ai_categorization ai_unrecognized ai_model_quotas delivery_category own_funds_default internal_transfers alfa_import alfa_categories acba_arca_categories gmail_collector alfa_gmail_auto notification_events budget_versions monthly_analytics; do
+          for test in health_check foundation statement_imports repeat_statement_import deduplication categorization category_rule_application ai_categorization ai_unrecognized ai_model_quotas delivery_category own_funds_default internal_transfers internal_transfer_analytics acba_own_transfer_opt_in alfa_own_transfer_opt_in alfa_import alfa_categories acba_arca_categories gmail_collector alfa_gmail_auto notification_events budget_versions monthly_analytics; do
             echo "Testing ${test}"
             docker exec -i supabase_db_Cash-Radar psql -U postgres -d postgres \
               -v ON_ERROR_STOP=1 < "supabase/tests/${test}.sql"

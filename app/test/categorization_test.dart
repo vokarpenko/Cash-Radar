@@ -12,8 +12,30 @@ import 'support/fake_auth.dart';
 class FakeRules implements RulesRepository {
   final List<CategoryRule> rules = [];
   int applied = 0;
+  bool acbaOwnTransfers = false;
+  bool alfaOwnTransfers = false;
   @override
-  Future<RuleData> load() async => RuleData(List.of(rules), [], []);
+  Future<RuleData> load() async => RuleData(
+    List.of(rules),
+    [],
+    [],
+    acbaOwnTransfers: acbaOwnTransfers,
+    alfaOwnTransfers: alfaOwnTransfers,
+  );
+  @override
+  Future<void> setAcbaOwnTransfers(bool enabled) async {
+    acbaOwnTransfers = enabled;
+  }
+
+  @override
+  Future<int> applyAcbaOwnTransfers({required bool preview}) async => 0;
+  @override
+  Future<void> setAlfaOwnTransfers(bool enabled) async {
+    alfaOwnTransfers = enabled;
+  }
+
+  @override
+  Future<int> applyAlfaOwnTransfers({required bool preview}) async => 0;
   @override
   Future<String> addRule({
     required String kind,
@@ -103,6 +125,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Правила категорий'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Свои переводы ACBA через мобильный банк'));
+    await tester.pumpAndSettle();
+    expect(repo.acbaOwnTransfers, isTrue);
+    expect(find.text('Применить к прошлым операциям ACBA'), findsOneWidget);
+    await tester.ensureVisible(find.text('Свои переводы Альфа-Банка'));
+    await tester.tap(find.text('Свои переводы Альфа-Банка'));
+    await tester.pumpAndSettle();
+    expect(repo.alfaOwnTransfers, isTrue);
+    expect(
+      find.text('Применить к прошлым операциям Альфа-Банка'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Добавить правило'));
     await tester.pumpAndSettle();
     await tester.enterText(

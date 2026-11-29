@@ -92,12 +92,16 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
     }
   }
 
-  Future<void> _apply(String id) async {
+  Future<void> _apply(String id, {String? bank}) async {
     if (_busy || _owner == null || _nav.userId != _owner) return;
     setState(() => _busy = true);
     try {
       final repo = ref.read(rulesRepositoryProvider);
-      final count = await repo.applyRule(id, preview: true);
+      final count = switch (bank) {
+        'acba' => await repo.applyAcbaOwnTransfers(preview: true),
+        'alfa' => await repo.applyAlfaOwnTransfers(preview: true),
+        _ => await repo.applyRule(id, preview: true),
+      };
       if (!mounted || _nav.userId != _owner) return;
       final confirmed = await showDialog<bool>(
         context: context,
@@ -119,7 +123,11 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
         ),
       );
       if (confirmed != true || !mounted || _nav.userId != _owner) return;
-      final changed = await repo.applyRule(id, preview: false);
+      final changed = switch (bank) {
+        'acba' => await repo.applyAcbaOwnTransfers(preview: false),
+        'alfa' => await repo.applyAlfaOwnTransfers(preview: false),
+        _ => await repo.applyRule(id, preview: false),
+      };
       if (!mounted || _nav.userId != _owner) return;
       ref.invalidate(transactionsProvider);
       ref.invalidate(monthlyAnalyticsProvider);
@@ -191,6 +199,56 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Свои переводы ACBA через мобильный банк',
+                    ),
+                    subtitle: const Text(
+                      'Только для ACBA: «Փոխանցում հաշվին (մոբայլ բանկինգ …)» будет считаться переводом собственных средств.',
+                    ),
+                    value: data.acbaOwnTransfers,
+                    onChanged: _busy
+                        ? null
+                        : (v) => _run((r) => r.setAcbaOwnTransfers(v)),
+                  ),
+                  if (data.acbaOwnTransfers)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _apply('', bank: 'acba'),
+                        icon: const Icon(Icons.playlist_add_check),
+                        label: const Text('Применить к прошлым операциям ACBA'),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Свои переводы Альфа-Банка'),
+                    subtitle: const Text(
+                      'Только для Альфа-Банка: «Внутрибанковский перевод между счетами» будет считаться переводом собственных средств.',
+                    ),
+                    value: data.alfaOwnTransfers,
+                    onChanged: _busy
+                        ? null
+                        : (v) => _run((r) => r.setAlfaOwnTransfers(v)),
+                  ),
+                  if (data.alfaOwnTransfers)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _apply('', bank: 'alfa'),
+                        icon: const Icon(Icons.playlist_add_check),
+                        label: const Text(
+                          'Применить к прошлым операциям Альфа-Банка',
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   Text(
                     'Правила',

@@ -10,7 +10,7 @@ select set_config('request.jwt.claims','{"sub":"86000000-0000-4000-8000-00000000
 set local role authenticated;
 insert into public.transactions(account_id,category_id,transaction_type,transaction_date,amount,currency,account_amount,account_currency)
 select '86100000-0000-4000-8000-000000000001',id,'expense','2026-11-04',10,'USD',4000,'AMD'
-from public.categories where user_id=(select auth.uid()) and kind='expense' order by id limit 1;
+from public.categories where user_id=(select auth.uid()) and kind='expense' and name='Продукты' limit 1;
 select public.create_manual_transfer('86100000-0000-4000-8000-000000000001','86100000-0000-4000-8000-000000000002','2026-11-01',100,100,2,'Synthetic movement','86200000-0000-4000-8000-000000000001');
 do $$ begin
  if (select sum(operation_count) from public.monthly_analytics_activity('2026-11-01')) <> 2 then raise exception 'Transfer was counted or fee omitted'; end if;

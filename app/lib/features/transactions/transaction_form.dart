@@ -305,6 +305,15 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         : (v) => setState(() => _categoryId = v),
                   ),
                 ),
+                if (availableCategories.any(
+                  (c) => c.id == _categoryId && c.isInternalTransfer,
+                ))
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Перевод не попадёт в доходы, расходы и бюджеты. Остаток счёта изменится.',
+                    ),
+                  ),
                 if (widget.transaction != null &&
                     _categoryId != null &&
                     _categoryId != widget.transaction!.categoryId) ...[
