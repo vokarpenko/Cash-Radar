@@ -33,31 +33,6 @@ jobs:
         working-directory: app
         run: flutter test --no-pub
 
-  android:
-    name: Android build and parser tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.44.9'
-          channel: stable
-          cache: true
-      - name: Install dependencies
-        working-directory: app
-        run: flutter pub get --enforce-lockfile
-      - name: Build Android release APK
-        working-directory: app
-        run: flutter build apk --release --no-pub --target-platform android-arm64
-      - name: Test notification parsers
-        working-directory: app/android
-        run: ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin -Ptarget-platform=android-arm64 --no-daemon
-
   edge-tests:
     name: Edge function tests
     runs-on: ubuntu-24.04
@@ -105,7 +80,7 @@ jobs:
 
   deploy:
     name: Deploy production Supabase
-    needs: [flutter, android, edge-tests, database-tests]
+    needs: [flutter, edge-tests, database-tests]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20

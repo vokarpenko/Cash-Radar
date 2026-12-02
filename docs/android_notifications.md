@@ -23,7 +23,7 @@ Android предоставляет службе доступ ко всем ув�
 
 ## Проверка
 
-Парсеры используют обезличенные фикстуры в `NotificationParserTest`. `supabase/tests/notification_events.sql`, `supabase/tests/notification_matches.sql` и `supabase/tests/notification_api_e2e.py` проверяют изоляцию, повторную доставку, отзыв устройства и сопоставление без изменения баланса. GitHub Actions собирает release APK, запускает тесты парсеров и компилирует инструментальные тесты.
+Парсеры используют обезличенные фикстуры в `NotificationParserTest`. `supabase/tests/notification_events.sql`, `supabase/tests/notification_matches.sql` и `supabase/tests/notification_api_e2e.py` проверяют изоляцию, повторную доставку, отзыв устройства и сопоставление без изменения баланса. Android-сборку и тесты парсеров запускайте локально.
 
 На эмуляторе и телефоне можно использовать один и тот же запуск через `adb reverse`. Отдельный пакет **CashRadar Local** позволяет держать рядом рабочую сборку. Команды запуска есть в [инструкции по настройке](setup.md#запуск-приложения).
 
