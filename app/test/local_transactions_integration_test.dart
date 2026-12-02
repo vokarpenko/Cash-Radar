@@ -34,6 +34,7 @@ void main() {
         final authA = SupabaseAuthService(a), authB = SupabaseAuthService(b);
         expect(await authA.signUp(emailA, password), isFalse);
         await followLocalMailLink(a, await readLocalMailLink(emailA));
+        final userA = a.auth.currentUser!.id;
         expect(await authB.signUp(emailB, password), isFalse);
         await followLocalMailLink(b, await readLocalMailLink(emailB));
         final userB = b.auth.currentUser!.id;
@@ -301,6 +302,18 @@ void main() {
               .currentBalance,
           '1000000000000000000.00',
         );
+        await localSql('''
+          insert into public.transactions
+            (user_id, account_id, category_id, transaction_type, transaction_date,
+             amount, currency, account_amount, account_currency, raw_description)
+          select '$userA', '${large['id']}', '$categoryAIncome', 'income',
+                 date '2026-11-12', 1, 'AMD', 1, 'AMD', 'Page fixture'
+          from generate_series(1, 1000);
+        ''');
+        final history = await repo.loadTransactions();
+        expect(history, hasLength(1001));
+        expect(history.map((item) => item.id).toSet(), hasLength(1001));
+        expect(history.last.date, '2026-11-11');
       } finally {
         await a.dispose();
         await b.dispose();

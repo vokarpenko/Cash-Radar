@@ -1,0 +1,116 @@
+import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/features/accounts/accounts_repository.dart';
+import 'package:cash_radar/features/analytics/analytics_repository.dart';
+import 'package:cash_radar/features/analytics/period_report.dart';
+import 'package:cash_radar/features/imports/import_repository.dart';
+import 'package:cash_radar/features/settings/currency_repository.dart';
+import 'package:cash_radar/features/transactions/transactions_repository.dart';
+import 'package:cash_radar/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import 'analytics_test.dart'
+    show MemoryAnalytics, MemoryCurrency, MemoryPeriodReport;
+import 'import_management_test.dart' show ImportAccounts, MemoryImports;
+import 'support/fake_auth.dart';
+import 'transaction_management_test.dart' show MemoryTransactions;
+
+class _LongAccounts extends ImportAccounts {
+  @override
+  Future<List<AccountSummary>> loadAccounts() async => [
+    AccountSummary(
+      id: 'long',
+      name: List.filled(7, 'Основной банковский счёт').join(' '),
+      type: 'cash',
+      currency: 'AMD',
+    ),
+  ];
+}
+
+void main() {
+  for (final (size, factor) in [
+    (const Size(880, 340), 1.0),
+    (const Size(740, 370), 2.0),
+    (const Size(320, 620), 2.0),
+  ]) {
+    for (final path in [
+      'dashboard',
+      'accounts',
+      'transactions',
+      'analytics',
+      'imports',
+      'settings',
+    ]) {
+      testWidgets('$path at ${size.width} × ${size.height} (text $factor)', (
+        tester,
+      ) async {
+        final auth = FakeAuth()..active = true;
+        addTearDown(auth.controller.close);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = factor;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              accountsRepositoryProvider.overrideWithValue(_LongAccounts()),
+              analyticsRepositoryProvider.overrideWithValue(MemoryAnalytics()),
+              periodReportRepositoryProvider.overrideWithValue(
+                MemoryPeriodReport(),
+              ),
+              currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+              importsRepositoryProvider.overrideWithValue(
+                MemoryImports()..prepared = true,
+              ),
+              transactionsRepositoryProvider.overrideWithValue(
+                MemoryTransactions(),
+              ),
+            ],
+            child: CashRadarApp(auth: auth),
+          ),
+        );
+        await tester.pumpAndSettle();
+        GoRouter.of(tester.element(find.byType(AppShell))).go('/$path');
+        await tester.pumpAndSettle();
+        if (factor == 2.0 && path == 'accounts') {
+          final action = find.text('Добавить счёт');
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(find.text('Новый счёт'), findsOneWidget);
+          final name = find.widgetWithText(TextFormField, 'Название');
+          await tester.ensureVisible(name);
+          await tester.showKeyboard(name);
+          tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+          addTearDown(tester.view.resetViewInsets);
+          await tester.pumpAndSettle();
+        }
+        if (factor == 2.0 && path == 'transactions') {
+          final action = size.width < 500
+              ? find.byTooltip('Предварительные уведомления')
+              : find.text('Уведомления');
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(find.text('Предварительные уведомления'), findsOneWidget);
+        }
+        if (factor == 2.0 && path == 'analytics') {
+          final action = size.width < 560
+              ? find.byTooltip('Установить бюджет')
+              : find.text('Установить бюджет');
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(find.text('Установить бюджет'), findsWidgets);
+        }
+      });
+    }
+  }
+}

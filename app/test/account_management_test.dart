@@ -210,7 +210,6 @@ void main() {
   });
 
   testWidgets('long names and balances fit a narrow screen', (tester) async {
-    await openAccounts(tester);
     await accounts.createAccount(
       const AccountInput(
         name: 'Счёт с очень длинным названием для проверки ширины экрана',
@@ -219,10 +218,12 @@ void main() {
         initialBalance: '999999999999999999.99',
       ),
     );
+    await openAccounts(tester);
     tester.view.physicalSize = const Size(390, 800);
     final router = GoRouter.of(tester.element(find.byType(AppShell)));
     router.go('/dashboard');
     await tester.pumpAndSettle();
+    expect(find.text('999 999 999 999 999 999.99 AMD'), findsOneWidget);
     router.go('/accounts');
     await tester.pumpAndSettle();
     expect(find.text('999 999 999 999 999 999.99 AMD'), findsOneWidget);

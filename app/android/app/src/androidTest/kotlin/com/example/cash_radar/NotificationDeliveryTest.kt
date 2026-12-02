@@ -40,6 +40,14 @@ class NotificationDeliveryTest {
         val publicKey = config.getString("public_key")
         val now = System.currentTimeMillis()
         val run = UUID.randomUUID().toString()
+        val rejectedKey = (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "")
+        val droppedBefore = NotificationStore.dropped(context)
+        // Inject an old/invalid queue entry followed by valid parsed events.
+        assertTrue(
+            NotificationStore.append(
+                context, JSONObject().put("event_key", rejectedKey), owner, installation,
+            ),
+        )
         data class Example(val pkg: String, val title: String, val body: String, val kind: String, val amount: String)
         val examples = listOf(
             Example(NotificationParser.WALLET, "CASHRADAR TEST WALLET", "AMD 1,550.00 with Ameriabank Mastercard Standard ••1111", "purchase", "1550.00"),
@@ -90,6 +98,8 @@ class NotificationDeliveryTest {
         // Two separate notifications with identical contents are not silently combined.
         val (otherKey, otherEvent) = deliver(examples.first(), "cashradar-test-$run-distinct")
         assertTrue(ids.add(verifyUploaded(otherKey, otherEvent)))
+        assertFalse("Invalid queue entry was retained", NotificationStore.contains(context, rejectedKey))
+        assertEquals(droppedBefore + 1, NotificationStore.dropped(context))
         val encrypted = context.getSharedPreferences("cashradar_notification_queue", Context.MODE_PRIVATE).getString("data", "") ?: ""
         assertFalse(encrypted.contains("CASHRADAR TEST")); assertFalse(encrypted.contains(token))
 

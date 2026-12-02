@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/auth_navigation.dart';
+import '../../app/ledger_updates.dart';
 import 'accounts_repository.dart';
 import 'money.dart';
 import 'money_input_formatter.dart';
@@ -90,8 +91,8 @@ class _AccountFormState extends ConsumerState<AccountForm> {
       } else {
         await repo.updateAccount(widget.account!.id, input);
       }
-      if (!mounted) return;
-      ref.invalidate(accountsProvider);
+      if (!mounted || nav.userId != _userId) return;
+      invalidateLedger(ref);
       Navigator.of(context).pop(true);
     } catch (_) {
       if (mounted) {
@@ -108,148 +109,129 @@ class _AccountFormState extends ConsumerState<AccountForm> {
   @override
   Widget build(BuildContext context) {
     final banks = _type == 'bank' ? ref.watch(banksProvider) : null;
-    return AlertDialog(
+    return AdaptiveFormDialog(
       title: Text(widget.account == null ? 'Новый счёт' : 'Редактировать счёт'),
-      content: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          controller: ActionSheetScroll.maybeOf(context),
-          physics: ActionSheetScroll.maybeOf(context) == null
-              ? null
-              : const AlwaysScrollableScrollPhysics(),
-          child: Form(
-            key: _form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextFormField(
-                  controller: _name,
-                  enabled: !_saving,
-                  maxLength: 120,
-                  decoration: const InputDecoration(labelText: 'Название'),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Введите название' : null,
+      width: 440,
+      body: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              controller: _name,
+              enabled: !_saving,
+              maxLength: 120,
+              decoration: const InputDecoration(labelText: 'Название'),
+              validator: (v) =>
+                  v == null || v.trim().isEmpty ? 'Введите название' : null,
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              menuMaxHeight: 320,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              initialValue: _type,
+              decoration: const InputDecoration(labelText: 'Тип'),
+              items: const [
+                DropdownMenuItem(value: 'bank', child: Text('Банковский счёт')),
+                DropdownMenuItem(value: 'cash', child: Text('Наличные')),
+                DropdownMenuItem(value: 'other', child: Text('Другой кошелёк')),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (v) => setState(() {
+                      _type = v!;
+                      if (_type != 'bank') _bankId = null;
+                    }),
+            ),
+            if (banks != null) ...[
+              const SizedBox(height: 20),
+              banks.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: CircularProgressIndicator(),
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
+                error: (error, stack) => TextButton(
+                  onPressed: _saving
+                      ? null
+                      : () => ref.invalidate(banksProvider),
+                  child: const Text('Не удалось загрузить банки. Повторить'),
+                ),
+                data: (items) => DropdownButtonFormField<String>(
+                  isExpanded: true,
                   borderRadius: BorderRadius.circular(16),
                   dropdownColor: Theme.of(context).colorScheme.surface,
                   menuMaxHeight: 320,
                   icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  initialValue: _type,
-                  decoration: const InputDecoration(labelText: 'Тип'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'bank',
-                      child: Text('Банковский счёт'),
-                    ),
-                    DropdownMenuItem(value: 'cash', child: Text('Наличные')),
-                    DropdownMenuItem(
-                      value: 'other',
-                      child: Text('Другой кошелёк'),
-                    ),
+                  initialValue: items.any((b) => b.id == _bankId)
+                      ? _bankId
+                      : null,
+                  decoration: const InputDecoration(labelText: 'Банк'),
+                  items: [
+                    for (final bank in items)
+                      DropdownMenuItem(value: bank.id, child: Text(bank.name)),
                   ],
+                  validator: (v) => v == null ? 'Выберите банк' : null,
                   onChanged: _saving
                       ? null
-                      : (v) => setState(() {
-                          _type = v!;
-                          if (_type != 'bank') _bankId = null;
-                        }),
+                      : (v) => setState(() => _bankId = v),
                 ),
-                if (banks != null) ...[
-                  const SizedBox(height: 20),
-                  banks.when(
-                    loading: () => const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: CircularProgressIndicator(),
-                    ),
-                    error: (error, stack) => TextButton(
-                      onPressed: _saving
-                          ? null
-                          : () => ref.invalidate(banksProvider),
-                      child: const Text(
-                        'Не удалось загрузить банки. Повторить',
-                      ),
-                    ),
-                    data: (items) => DropdownButtonFormField<String>(
-                      borderRadius: BorderRadius.circular(16),
-                      dropdownColor: Theme.of(context).colorScheme.surface,
-                      menuMaxHeight: 320,
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                      initialValue: items.any((b) => b.id == _bankId)
-                          ? _bankId
-                          : null,
-                      decoration: const InputDecoration(labelText: 'Банк'),
-                      items: [
-                        for (final bank in items)
-                          DropdownMenuItem(
-                            value: bank.id,
-                            child: Text(bank.name),
-                          ),
-                      ],
-                      validator: (v) => v == null ? 'Выберите банк' : null,
-                      onChanged: _saving
-                          ? null
-                          : (v) => setState(() => _bankId = v),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                DropdownButtonFormField<String>(
-                  borderRadius: BorderRadius.circular(16),
-                  dropdownColor: Theme.of(context).colorScheme.surface,
-                  menuMaxHeight: 320,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  initialValue: supportedCurrencies.contains(_currency)
-                      ? _currency
-                      : null,
-                  decoration: InputDecoration(
-                    labelText: 'Валюта',
-                    helperText: widget.account?.hasTransactions == true
-                        ? 'Нельзя менять валюту счёта с операциями.'
-                        : null,
-                  ),
-                  items: [
-                    for (final currency in supportedCurrencies)
-                      DropdownMenuItem(value: currency, child: Text(currency)),
-                  ],
-                  validator: (v) => v == null ? 'Выберите валюту' : null,
-                  onChanged: _saving || widget.account?.hasTransactions == true
-                      ? null
-                      : (v) => setState(() => _currency = v!),
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _balance,
-                  enabled: !_saving,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                  inputFormatters: [MoneyInputFormatter(allowNegative: true)],
-                  decoration: const InputDecoration(
-                    labelText: 'Начальный баланс',
-                    helperText:
-                        'До 2 знаков после запятой; можно указать минус.',
-                  ),
-                  validator: (v) => Money.tryParse(v ?? '') == null
-                      ? 'Введите сумму до 18 цифр и 2 знаков после запятой'
-                      : null,
-                ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              menuMaxHeight: 320,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              initialValue: supportedCurrencies.contains(_currency)
+                  ? _currency
+                  : null,
+              decoration: InputDecoration(
+                labelText: 'Валюта',
+                helperText: widget.account?.hasTransactions == true
+                    ? 'Нельзя менять валюту счёта с операциями.'
+                    : null,
+              ),
+              items: [
+                for (final currency in supportedCurrencies)
+                  DropdownMenuItem(value: currency, child: Text(currency)),
               ],
+              validator: (v) => v == null ? 'Выберите валюту' : null,
+              onChanged: _saving || widget.account?.hasTransactions == true
+                  ? null
+                  : (v) => setState(() => _currency = v!),
             ),
-          ),
+            const SizedBox(height: 20),
+            TextFormField(
+              controller: _balance,
+              enabled: !_saving,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
+              ),
+              inputFormatters: [MoneyInputFormatter(allowNegative: true)],
+              decoration: const InputDecoration(
+                labelText: 'Начальный баланс',
+                helperText: 'До 2 знаков после запятой; можно указать минус.',
+              ),
+              validator: (v) => Money.tryParse(v ?? '') == null
+                  ? 'Введите сумму до 18 цифр и 2 знаков после запятой'
+                  : null,
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
         ),
       ),
       actions: [

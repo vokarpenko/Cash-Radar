@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/auth_navigation.dart';
+import '../../app/ledger_updates.dart';
 import '../accounts/accounts_repository.dart';
 import '../accounts/money.dart';
 import '../accounts/money_input_formatter.dart';
@@ -149,8 +150,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
       }
       if (!mounted || _navigation.userId != _userId) return;
       if (_createRule) ref.invalidate(rulesProvider);
-      ref.invalidate(transactionsProvider);
-      ref.invalidate(accountsProvider);
+      invalidateLedger(ref);
       Navigator.of(context).pop(true);
     } on PostgrestException catch (error) {
       if (mounted) {
@@ -189,273 +189,254 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     final selectedCategory = availableCategories.any((c) => c.id == _categoryId)
         ? _categoryId
         : null;
-    return AlertDialog(
+    return AdaptiveFormDialog(
       title: Text(
         widget.transaction == null
             ? 'Новая операция'
             : 'Редактировать операцию',
       ),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          controller: ActionSheetScroll.maybeOf(context),
-          physics: ActionSheetScroll.maybeOf(context) == null
-              ? null
-              : const AlwaysScrollableScrollPhysics(),
-          child: Form(
-            key: _form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DropdownButtonFormField<String>(
-                  borderRadius: BorderRadius.circular(16),
-                  dropdownColor: Theme.of(context).colorScheme.surface,
-                  menuMaxHeight: 320,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  initialValue: _type,
-                  decoration: const InputDecoration(labelText: 'Тип операции'),
-                  items: const [
-                    DropdownMenuItem(value: 'expense', child: Text('Расход')),
-                    DropdownMenuItem(value: 'income', child: Text('Доход')),
-                  ],
-                  onChanged: _saving
-                      ? null
-                      : (v) => setState(() {
-                          _type = v!;
-                          _categoryId = null;
-                        }),
-                ),
-                const SizedBox(height: 20),
-                accounts.when(
-                  loading: () => const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (e, s) => TextButton(
-                    onPressed: () => ref.invalidate(accountsProvider),
-                    child: const Text('Не удалось загрузить счета. Повторить'),
-                  ),
-                  data: (_) => DropdownButtonFormField<String>(
-                    borderRadius: BorderRadius.circular(16),
-                    dropdownColor: Theme.of(context).colorScheme.surface,
-                    menuMaxHeight: 320,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                    isExpanded: true,
-                    initialValue: account?.id,
-                    decoration: const InputDecoration(labelText: 'Счёт'),
-                    items: [
-                      for (final a in availableAccounts)
-                        DropdownMenuItem(
-                          value: a.id,
-                          child: Text(
-                            '${a.name} · ${a.currency}${a.isActive ? '' : ' · архив'}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    validator: (v) => v == null ? 'Выберите счёт' : null,
-                    onChanged: _saving
-                        ? null
-                        : (v) => setState(() {
-                            final old = account;
-                            final next = availableAccounts.firstWhere(
-                              (a) => a.id == v,
-                            );
-                            _accountId = v;
-                            if (_currency == null ||
-                                _currency == old?.currency) {
-                              _currency = next.currency;
-                            }
-                          }),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                categories.when(
-                  loading: () => const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (e, s) => TextButton(
-                    onPressed: () =>
-                        ref.invalidate(transactionCategoriesProvider),
-                    child: const Text(
-                      'Не удалось загрузить категории. Повторить',
-                    ),
-                  ),
-                  data: (_) => DropdownButtonFormField<String>(
-                    borderRadius: BorderRadius.circular(16),
-                    dropdownColor: Theme.of(context).colorScheme.surface,
-                    menuMaxHeight: 320,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                    isExpanded: true,
-                    key: ValueKey('category-$_type'),
-                    initialValue: selectedCategory,
-                    decoration: const InputDecoration(labelText: 'Категория'),
-                    items: [
-                      for (final c in availableCategories)
-                        DropdownMenuItem(
-                          value: c.id,
-                          child: Text(c.name, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    validator: (v) => v == null ? 'Выберите категорию' : null,
-                    onChanged: _saving
-                        ? null
-                        : (v) => setState(() => _categoryId = v),
-                  ),
-                ),
-                if (availableCategories.any(
-                  (c) => c.id == _categoryId && c.isInternalTransfer,
-                ))
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Перевод не попадёт в доходы, расходы и бюджеты. Остаток счёта изменится.',
-                    ),
-                  ),
-                if (widget.transaction != null &&
-                    _categoryId != null &&
-                    _categoryId != widget.transaction!.categoryId) ...[
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _createRule,
-                    title: const Text('Создать правило для похожих операций'),
-                    subtitle: const Text(
-                      'Применится к новым импортам; прежние операции можно обновить в настройках правил.',
-                    ),
-                    onChanged: _saving
-                        ? null
-                        : (value) =>
-                              setState(() => _createRule = value ?? false),
-                  ),
-                  if (_createRule) ...[
-                    DropdownButtonFormField<String>(
-                      initialValue: _ruleType,
-                      decoration: const InputDecoration(
-                        labelText: 'Условие правила',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'merchant_exact',
-                          child: Text('Точное название'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'merchant_contains',
-                          child: Text('Название содержит'),
-                        ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) =>
-                                setState(() => _ruleType = value ?? _ruleType),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _rulePattern,
-                      maxLength: 120,
-                      decoration: const InputDecoration(
-                        labelText: 'Название для правила',
-                      ),
-                      validator: (value) => (value ?? '').trim().length < 3
-                          ? 'Введите не менее 3 символов'
-                          : null,
-                    ),
-                  ],
-                ],
-                const SizedBox(height: 20),
-                DropdownButtonFormField<String>(
-                  borderRadius: BorderRadius.circular(16),
-                  dropdownColor: Theme.of(context).colorScheme.surface,
-                  menuMaxHeight: 320,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  key: ValueKey('currency-$_currency'),
-                  initialValue: supportedCurrencies.contains(_currency)
-                      ? _currency
-                      : null,
-                  decoration: const InputDecoration(
-                    labelText: 'Валюта операции',
-                  ),
-                  items: [
-                    for (final currency in supportedCurrencies)
-                      DropdownMenuItem(value: currency, child: Text(currency)),
-                  ],
-                  validator: (v) => v == null ? 'Выберите валюту' : null,
-                  onChanged: _saving
-                      ? null
-                      : (v) => setState(() => _currency = v),
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _amount,
-                  enabled: !_saving,
-                  inputFormatters: [MoneyInputFormatter()],
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Сумма операции',
-                    helperText:
-                        'Положительная сумма, до 2 знаков после запятой.',
-                  ),
-                  validator: _validateAmount,
-                ),
-                if (account != null &&
-                    _currency != null &&
-                    _currency != account.currency) ...[
-                  const SizedBox(height: 20),
-                  TextFormField(
-                    controller: _accountAmount,
-                    enabled: !_saving,
-                    inputFormatters: [MoneyInputFormatter()],
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Сумма по счёту (${account.currency})',
-                      helperText:
-                          'Введите фактическую сумму без пересчёта по курсу.',
-                    ),
-                    validator: _validateAmount,
-                  ),
-                ],
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _description,
-                  enabled: !_saving,
-                  maxLength: 500,
-                  minLines: 2,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Описание (необязательно)',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _saving ? null : _pickDate,
-                    icon: const Icon(Icons.calendar_today_outlined),
-                    label: Text('Дата: $_date'),
-                  ),
-                ),
-                if (accounts.hasValue && availableAccounts.isEmpty)
-                  const Text(
-                    'Сначала добавьте активный счёт в разделе «Счета».',
-                  ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
+      width: 460,
+      body: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              menuMaxHeight: 320,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              initialValue: _type,
+              decoration: const InputDecoration(labelText: 'Тип операции'),
+              items: const [
+                DropdownMenuItem(value: 'expense', child: Text('Расход')),
+                DropdownMenuItem(value: 'income', child: Text('Доход')),
               ],
+              onChanged: _saving
+                  ? null
+                  : (v) => setState(() {
+                      _type = v!;
+                      _categoryId = null;
+                    }),
             ),
-          ),
+            const SizedBox(height: 20),
+            accounts.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, s) => TextButton(
+                onPressed: () => ref.invalidate(accountsProvider),
+                child: const Text('Не удалось загрузить счета. Повторить'),
+              ),
+              data: (_) => DropdownButtonFormField<String>(
+                borderRadius: BorderRadius.circular(16),
+                dropdownColor: Theme.of(context).colorScheme.surface,
+                menuMaxHeight: 320,
+                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                isExpanded: true,
+                initialValue: account?.id,
+                decoration: const InputDecoration(labelText: 'Счёт'),
+                items: [
+                  for (final a in availableAccounts)
+                    DropdownMenuItem(
+                      value: a.id,
+                      child: Text(
+                        '${a.name} · ${a.currency}${a.isActive ? '' : ' · архив'}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                validator: (v) => v == null ? 'Выберите счёт' : null,
+                onChanged: _saving
+                    ? null
+                    : (v) => setState(() {
+                        final old = account;
+                        final next = availableAccounts.firstWhere(
+                          (a) => a.id == v,
+                        );
+                        _accountId = v;
+                        if (_currency == null || _currency == old?.currency) {
+                          _currency = next.currency;
+                        }
+                      }),
+              ),
+            ),
+            const SizedBox(height: 20),
+            categories.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, s) => TextButton(
+                onPressed: () => ref.invalidate(transactionCategoriesProvider),
+                child: const Text('Не удалось загрузить категории. Повторить'),
+              ),
+              data: (_) => DropdownButtonFormField<String>(
+                borderRadius: BorderRadius.circular(16),
+                dropdownColor: Theme.of(context).colorScheme.surface,
+                menuMaxHeight: 320,
+                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                isExpanded: true,
+                key: ValueKey('category-$_type'),
+                initialValue: selectedCategory,
+                decoration: const InputDecoration(labelText: 'Категория'),
+                items: [
+                  for (final c in availableCategories)
+                    DropdownMenuItem(
+                      value: c.id,
+                      child: Text(c.name, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                validator: (v) => v == null ? 'Выберите категорию' : null,
+                onChanged: _saving
+                    ? null
+                    : (v) => setState(() => _categoryId = v),
+              ),
+            ),
+            if (availableCategories.any(
+              (c) => c.id == _categoryId && c.isInternalTransfer,
+            ))
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Перевод не попадёт в доходы, расходы и бюджеты. Остаток счёта изменится.',
+                ),
+              ),
+            if (widget.transaction != null &&
+                _categoryId != null &&
+                _categoryId != widget.transaction!.categoryId) ...[
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _createRule,
+                title: const Text('Создать правило для похожих операций'),
+                subtitle: const Text(
+                  'Применится к новым импортам; прежние операции можно обновить в настройках правил.',
+                ),
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _createRule = value ?? false),
+              ),
+              if (_createRule) ...[
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: _ruleType,
+                  decoration: const InputDecoration(
+                    labelText: 'Условие правила',
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'merchant_exact',
+                      child: Text('Точное название'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'merchant_contains',
+                      child: Text('Название содержит'),
+                    ),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) =>
+                            setState(() => _ruleType = value ?? _ruleType),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _rulePattern,
+                  maxLength: 120,
+                  decoration: const InputDecoration(
+                    labelText: 'Название для правила',
+                  ),
+                  validator: (value) => (value ?? '').trim().length < 3
+                      ? 'Введите не менее 3 символов'
+                      : null,
+                ),
+              ],
+            ],
+            const SizedBox(height: 20),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              menuMaxHeight: 320,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              key: ValueKey('currency-$_currency'),
+              initialValue: supportedCurrencies.contains(_currency)
+                  ? _currency
+                  : null,
+              decoration: const InputDecoration(labelText: 'Валюта операции'),
+              items: [
+                for (final currency in supportedCurrencies)
+                  DropdownMenuItem(value: currency, child: Text(currency)),
+              ],
+              validator: (v) => v == null ? 'Выберите валюту' : null,
+              onChanged: _saving ? null : (v) => setState(() => _currency = v),
+            ),
+            const SizedBox(height: 20),
+            TextFormField(
+              controller: _amount,
+              enabled: !_saving,
+              inputFormatters: [MoneyInputFormatter()],
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Сумма операции',
+                helperText: 'Положительная сумма, до 2 знаков после запятой.',
+              ),
+              validator: _validateAmount,
+            ),
+            if (account != null &&
+                _currency != null &&
+                _currency != account.currency) ...[
+              const SizedBox(height: 20),
+              TextFormField(
+                controller: _accountAmount,
+                enabled: !_saving,
+                inputFormatters: [MoneyInputFormatter()],
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Сумма по счёту (${account.currency})',
+                  helperText:
+                      'Введите фактическую сумму без пересчёта по курсу.',
+                ),
+                validator: _validateAmount,
+              ),
+            ],
+            const SizedBox(height: 20),
+            TextFormField(
+              controller: _description,
+              enabled: !_saving,
+              maxLength: 500,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'Описание (необязательно)',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _saving ? null : _pickDate,
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: Text('Дата: $_date'),
+              ),
+            ),
+            if (accounts.hasValue && availableAccounts.isEmpty)
+              const Text('Сначала добавьте активный счёт в разделе «Счета».'),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
         ),
       ),
       actions: [

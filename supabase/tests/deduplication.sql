@@ -19,6 +19,7 @@ select set_config('request.jwt.claims','{"sub":"80000000-0000-4000-8000-00000000
 set local role authenticated;
 do $$ begin
  if exists(select 1 from public.import_duplicate_candidates where batch_id=current_setting('test.batch')::uuid) then raise exception 'foreign candidate visible'; end if;
+ if exists(select 1 from public.import_duplicate_preview where batch_id=current_setting('test.batch')::uuid) then raise exception 'foreign preview visible'; end if;
  begin perform public.resolve_import_duplicate(current_setting('test.item')::uuid,'skip'); raise exception 'foreign decision allowed'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
@@ -49,6 +50,21 @@ do $$ begin
  if not exists(select 1 from public.import_item_details where batch_id=current_setting('test.batch2')::uuid and row_number=3 and candidate_count=1) then raise exception 'matching confirmed statement not found'; end if;
  perform public.resolve_import_duplicate((select id from public.import_item_details where batch_id=current_setting('test.batch2')::uuid and row_number=3),'skip');
  perform public.confirm_statement_import(current_setting('test.batch2')::uuid);
+end $$;
+reset role;
+-- The preview is bounded but confirmation still depends on the full signature.
+insert into public.transactions(user_id,account_id,category_id,transaction_type,transaction_date,amount,currency,account_amount,account_currency,raw_description)
+select '80000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000001',
+       current_setting('test.cat')::uuid,'expense','2026-11-02',10,'AMD',10,'AMD','test merchant'
+from generate_series(1,7);
+select set_config('test.batch3',(public.register_statement_import('80000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000001','AMD','fixture3.csv',repeat('3',64),current_setting('test.data')::jsonb,'[]',0,'cashradar_csv_v1')->>'id'),true);
+set local role authenticated;
+do $$ declare item uuid; begin
+ select id into item from public.import_item_details
+   where batch_id=current_setting('test.batch3')::uuid and row_number=2 and candidate_count=8;
+ if item is null or (select count(*) from public.import_duplicate_preview where item_id=item)<>5 then
+   raise exception 'Preview did not preserve the full count or cap the sample';
+ end if;
 end $$;
 reset role;
 rollback;

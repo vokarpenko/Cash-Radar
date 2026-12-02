@@ -154,6 +154,8 @@ ThemeData buildAppTheme(Brightness brightness) {
       clipBehavior: Clip.antiAlias,
     ),
     inputDecorationTheme: InputDecorationTheme(
+      helperMaxLines: 3,
+      errorMaxLines: 3,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),

@@ -68,7 +68,7 @@ class _CurrencySelectorState extends State<CurrencySelector> {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 42,
+                      width: MediaQuery.textScalerOf(context).scale(42),
                       child: Text(
                         code,
                         style: theme.textTheme.titleSmall?.copyWith(
@@ -93,8 +93,10 @@ class _CurrencySelectorState extends State<CurrencySelector> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Ink(
-                height: 38,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: _hovered && widget.onChanged != null
                       ? hoverColor

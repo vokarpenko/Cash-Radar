@@ -166,6 +166,12 @@ class _AuthScreenState extends State<AuthScreen> {
               controller: _email,
               enabled: !_busy,
               keyboardType: TextInputType.emailAddress,
+              textInputAction: _mode == AuthMode.forgotPassword
+                  ? TextInputAction.done
+                  : TextInputAction.next,
+              onFieldSubmitted: _mode == AuthMode.forgotPassword
+                  ? (_) => _submit()
+                  : null,
               autofillHints: const [AutofillHints.email],
               decoration: InputDecoration(
                 labelText: 'Email',
@@ -188,6 +194,8 @@ class _AuthScreenState extends State<AuthScreen> {
               controller: _password,
               enabled: !_busy,
               obscureText: !_showPassword,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _submit(),
               autofillHints: [
                 _mode == AuthMode.signIn
                     ? AutofillHints.password

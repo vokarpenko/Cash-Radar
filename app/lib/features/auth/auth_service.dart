@@ -20,6 +20,9 @@ class SupabaseAuthService implements AuthService {
 
   String get _redirectUrl {
     if (kIsWeb) return '${Uri.base.origin}/';
+    if (const bool.fromEnvironment('CASHRADAR_ANDROID_LOCAL_TEST')) {
+      return 'io.cashradar.localtest://auth-callback/';
+    }
     return 'io.cashradar.app://auth-callback/';
   }
 
@@ -53,8 +56,11 @@ class SupabaseAuthService implements AuthService {
 
   @override
   Future<void> signOut() async {
-    await NotificationBridge.disable(_client);
-    await _client.auth.signOut();
+    try {
+      await NotificationBridge.disable(_client);
+    } finally {
+      await _client.auth.signOut();
+    }
   }
 
   @override

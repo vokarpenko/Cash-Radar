@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/postgrest_pages.dart';
+
 const maxStatementBytes = 1024 * 1024;
 
 class ImportProblem implements Exception {
@@ -39,7 +41,7 @@ class PlatformStatementFilePicker implements StatementFilePicker {
   Future<SelectedStatement?> pick() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: ['csv', 'xlsx', 'pdf'],
+      allowedExtensions: ['csv', 'xlsx'],
     );
     if (file == null) return null;
     final size = file.lengthSync() ?? await file.length();
@@ -129,6 +131,7 @@ class ImportRow {
     this.commissionAmount,
     this.id,
     this.candidates = const [],
+    this.candidateCount,
     this.duplicateDecision,
     this.candidateSignature,
     this.duplicateSignature,
@@ -150,7 +153,9 @@ class ImportRow {
       bankOperationCode,
       mcc;
   final List<ImportCandidate> candidates;
-  bool get needsReview => candidates.isNotEmpty
+  final int? candidateCount;
+  bool get hasCandidates => (candidateCount ?? candidates.length) > 0;
+  bool get needsReview => hasCandidates
       ? duplicateDecision == null || candidateSignature != duplicateSignature
       : duplicateDecision != null;
   factory ImportRow.fromJson(
@@ -159,6 +164,7 @@ class ImportRow {
   ) => ImportRow(
     id: row['id'] as String,
     candidates: candidates,
+    candidateCount: row['candidate_count'] as int?,
     duplicateDecision: row['duplicate_decision'] as String?,
     candidateSignature: row['candidate_signature'] as String?,
     duplicateSignature: row['duplicate_signature'] as String?,
@@ -260,6 +266,8 @@ abstract interface class ImportsRepository {
 class SupabaseImportsRepository implements ImportsRepository {
   SupabaseImportsRepository(this.client);
   final SupabaseClient client;
+  static const _batchColumns =
+      'id,account_id,account_currency,original_filename,status,row_count,error_count,imported_count,duplicate_count,errors,created_at,format,period_start,period_end';
   @override
   Future<GmailActivity> loadGmailActivity(String userId) async {
     if (userId.isEmpty) return const GmailActivity();
@@ -268,12 +276,15 @@ class SupabaseImportsRepository implements ImportsRepository {
         .select('created_at,scanned,prepared,failed,error_code')
         .eq('user_id', userId)
         .order('created_at', ascending: false)
+        .order('id')
         .limit(1);
     final failures = await client
         .from('gmail_import_jobs')
         .select('account_id,error_code,filename')
         .eq('user_id', userId)
         .eq('status', 'failed')
+        .order('created_at', ascending: false)
+        .order('id')
         .limit(100);
     final grouped = <(String, String?, String?), int>{};
     for (final failure in failures) {
@@ -313,13 +324,12 @@ class SupabaseImportsRepository implements ImportsRepository {
 
   @override
   Future<List<ImportBatch>> loadBatches() async {
-    final rows = await client
+    final query = client
         .from('import_batches')
-        .select(
-          'id,account_id,account_currency,original_filename,status,row_count,error_count,imported_count,duplicate_count,errors,created_at,format,period_start,period_end',
-        )
+        .select(_batchColumns)
         .order('created_at', ascending: false)
         .order('id');
+    final rows = await readPostgrestPages(query.range);
     return rows.map(ImportBatch.fromJson).toList(growable: false);
   }
 
@@ -327,9 +337,7 @@ class SupabaseImportsRepository implements ImportsRepository {
   Future<ImportDetail> loadDetail(String id) async {
     final row = await client
         .from('import_batches')
-        .select(
-          'id,account_id,account_currency,original_filename,status,row_count,error_count,imported_count,duplicate_count,errors,created_at,format,period_start,period_end',
-        )
+        .select(_batchColumns)
         .eq('id', id)
         .single();
     if (row['status'] == 'ready' && row['format'] != 'cashradar_csv_v1') {
@@ -338,29 +346,47 @@ class SupabaseImportsRepository implements ImportsRepository {
     final items = await client
         .from('import_item_details')
         .select(
-          'id,row_number,transaction_date,transaction_type,amount,currency,account_amount,category_name,raw_description,commission_amount,duplicate_decision,candidate_signature,duplicate_signature,categorization_source,posting_date,bank_operation_code,mcc',
+          'id,row_number,transaction_date,transaction_type,amount,currency,account_amount,category_name,raw_description,commission_amount,duplicate_decision,candidate_count,candidate_signature,duplicate_signature,categorization_source,posting_date,bank_operation_code,mcc',
         )
         .eq('batch_id', id)
         .order('row_number');
-    final candidates = await client
-        .from('import_duplicate_candidates')
-        .select(
-          'item_id,candidate_type,transaction_date,raw_description,source,candidate_row',
-        )
-        .eq('batch_id', id)
-        .order('transaction_date');
-    final parsed = candidates
-        .map(ImportCandidate.fromJson)
-        .toList(growable: false);
+    final candidatesByItem = <String, List<ImportCandidate>>{};
+    if (row['status'] == 'ready' &&
+        items.any((item) => (item['candidate_count'] as int) > 0)) {
+      Future<PostgrestList> loadCandidates(String view) {
+        final query = client
+            .from(view)
+            .select(
+              'item_id,candidate_type,transaction_date,raw_description,source,candidate_row',
+            )
+            .eq('batch_id', id)
+            .order('item_id')
+            .order('transaction_date')
+            .order('candidate_type')
+            .order('candidate_id');
+        return readPostgrestPages(query.range);
+      }
+
+      PostgrestList candidates;
+      try {
+        candidates = await loadCandidates('import_duplicate_preview');
+      } on PostgrestException catch (error) {
+        if (error.code != 'PGRST205' && error.code != '42P01') rethrow;
+        candidates = await loadCandidates('import_duplicate_candidates');
+      }
+      for (final row in candidates) {
+        final candidate = ImportCandidate.fromJson(row);
+        final sample = candidatesByItem[candidate.itemId] ??= [];
+        if (sample.length < 5) sample.add(candidate);
+      }
+    }
     return ImportDetail(
       ImportBatch.fromJson(row),
       items
           .map(
             (item) => ImportRow.fromJson(
               item,
-              parsed
-                  .where((c) => c.itemId == item['id'])
-                  .toList(growable: false),
+              candidatesByItem[item['id']] ?? const [],
             ),
           )
           .toList(growable: false),

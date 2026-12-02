@@ -35,15 +35,14 @@ jobs:
 
   android:
     name: Android build and parser tests
-    # Temporarily disabled; remove this condition and restore the deploy dependency to re-enable.
-    if: ${{ false }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.44.9'
@@ -52,12 +51,12 @@ jobs:
       - name: Install dependencies
         working-directory: app
         run: flutter pub get --enforce-lockfile
-      - name: Build Android debug application
+      - name: Build Android release APK
         working-directory: app
-        run: flutter build apk --debug --no-pub
+        run: flutter build apk --release --no-pub --target-platform android-arm64
       - name: Test notification parsers
         working-directory: app/android
-        run: ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin --no-daemon
+        run: ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin -Ptarget-platform=android-arm64 --no-daemon
 
   edge-tests:
     name: Edge function tests
@@ -69,17 +68,8 @@ jobs:
           deno-version: v2.x
       - name: Check and test parsers and categorization
         run: |
-          deno check supabase/functions/categorize-merchant/index.ts supabase/functions/gmail-collector/index.ts supabase/functions/exchange-rates/index.ts
-          deno test --allow-read \
-            supabase/tests/import_parser_test.ts \
-            supabase/tests/ameria_parser_test.ts \
-            supabase/tests/acba_parser_test.ts \
-            supabase/tests/alfa_parser_test.ts \
-            supabase/tests/ai_categorization_test.ts \
-            supabase/tests/gmail_transport_test.ts \
-            supabase/tests/gmail_poll_test.ts \
-            supabase/tests/alfa_auto_collector_test.ts \
-            supabase/tests/exchange_rates_test.ts
+          deno check supabase/functions/*/index.ts
+          deno test --allow-read supabase/tests/*_test.ts
 
   database-tests:
     name: Local database migration and SQL tests
@@ -101,11 +91,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for test in health_check foundation statement_imports repeat_statement_import deduplication categorization category_rule_application auto_refresh_import_categories ai_categorization ai_unrecognized ai_model_quotas delivery_category own_funds_default internal_transfers internal_transfer_analytics acba_own_transfer_opt_in alfa_own_transfer_opt_in alfa_import alfa_categories acba_arca_categories gmail_collector alfa_gmail_auto notification_events budget_versions monthly_analytics; do
+          for test in supabase/tests/*.sql; do
             echo "Testing ${test}"
             docker exec -i supabase_db_Cash-Radar psql -U postgres -d postgres \
-              -v ON_ERROR_STOP=1 < "supabase/tests/${test}.sql"
+              -v ON_ERROR_STOP=1 < "${test}"
           done
+          python3 supabase/tests/category_concurrency.py
           python3 supabase/tests/transfer_concurrency.py
           python3 supabase/tests/transfer_api_e2e.py
           python3 scripts/test_local_gmail.py
@@ -114,7 +105,7 @@ jobs:
 
   deploy:
     name: Deploy production Supabase
-    needs: [flutter, edge-tests, database-tests]
+    needs: [flutter, android, edge-tests, database-tests]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20

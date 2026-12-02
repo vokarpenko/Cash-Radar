@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/app/theme_preference.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/auth/auth_screen.dart';
+import 'package:cash_radar/features/dashboard/dashboard_screen.dart';
 import 'package:cash_radar/main.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
@@ -10,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_auth.dart';
 
@@ -81,11 +84,29 @@ void main() {
     child: CashRadarApp(auth: auth),
   );
 
+  test('restores the selected theme when the app starts again', () async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final before = ProviderContainer(
+      overrides: [themePreferencesProvider.overrideWithValue(preferences)],
+    );
+    expect(before.read(appDarkModeProvider), isFalse);
+    await before.read(appDarkModeProvider.notifier).toggle();
+    before.dispose();
+    await preferences.reload();
+
+    final after = ProviderContainer(
+      overrides: [themePreferencesProvider.overrideWithValue(preferences)],
+    );
+    addTearDown(after.dispose);
+    expect(after.read(appDarkModeProvider), isTrue);
+  });
+
   testWidgets('navigates between sections on a wide screen', (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.text('Добро пожаловать в CashRadar'), findsOneWidget);
+    expect(find.byType(DashboardScreen), findsOneWidget);
     final router = GoRouter.of(tester.element(find.byType(AppShell)));
     router.go('/transactions');
     await tester.pumpAndSettle();
@@ -95,7 +116,7 @@ void main() {
     expect(find.text('Управление приложением и доступом'), findsOneWidget);
     router.go('/dashboard');
     await tester.pumpAndSettle();
-    expect(find.text('Добро пожаловать в CashRadar'), findsOneWidget);
+    expect(find.byType(DashboardScreen), findsOneWidget);
   });
 
   testWidgets('protects a direct route and restores it after login', (

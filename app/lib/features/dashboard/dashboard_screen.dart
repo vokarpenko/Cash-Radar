@@ -1,72 +1,192 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-class DashboardScreen extends StatelessWidget {
+import '../../app/auth_navigation.dart';
+import '../accounts/accounts_repository.dart';
+import '../analytics/analytics_format.dart';
+import '../analytics/analytics_repository.dart';
+import '../analytics/period_report.dart';
+import '../settings/currency_repository.dart';
+
+class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => ListView(
-    children: [
-      Text('Обзор', style: Theme.of(context).textTheme.headlineMedium),
-      const SizedBox(height: 6),
-      Text(
-        'Все ваши финансы в одном месте',
-        style: Theme.of(context).textTheme.bodyLarge,
-      ),
-      const SizedBox(height: 28),
-      Card(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? Theme.of(context).colorScheme.surface
-            : Theme.of(context).colorScheme.primaryContainer,
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.radar_rounded,
-                size: 32,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'Добро пожаловать в CashRadar',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Здесь появится общая картина ваших счетов и операций.',
-              ),
-              const SizedBox(height: 20),
-              FilledButton.tonal(
-                onPressed: () => context.go('/accounts'),
-                child: const Text('Посмотреть счета'),
-              ),
-            ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final now = DateTime.now();
+    final month = DateTime(now.year, now.month);
+    final owner = ref.watch(authNavigationProvider).userId;
+    final accounts = ref.watch(accountsProvider);
+    final currency = ref.watch(baseCurrencyProvider);
+    return ListView(
+      children: [
+        Text('Обзор', style: theme.textTheme.headlineMedium),
+        const SizedBox(height: 24),
+        _OverviewCard(
+          title: 'Остатки на активных счетах',
+          action: 'Все счета',
+          onOpen: () => context.go('/accounts'),
+          child: accounts.when(
+            skipLoadingOnRefresh: false,
+            loading: () => const Text('Загрузка…'),
+            error: (_, _) =>
+                _Retry(onPressed: () => ref.invalidate(accountsProvider)),
+            data: (items) {
+              final totals = <String, BigInt>{};
+              for (final account in items.where(
+                (account) => account.isActive,
+              )) {
+                totals.update(
+                  account.currency,
+                  (balance) =>
+                      balance + ExchangeRates.cents(account.currentBalance),
+                  ifAbsent: () => ExchangeRates.cents(account.currentBalance),
+                );
+              }
+              if (totals.isEmpty) return const Text('Добавьте активный счёт.');
+              final currencies = totals.keys.toList()..sort();
+              return Wrap(
+                spacing: 24,
+                runSpacing: 12,
+                children: [
+                  for (final code in currencies)
+                    Text(
+                      '${analyticsAmount(totals[code]!)} $code',
+                      style: theme.textTheme.titleLarge,
+                    ),
+                ],
+              );
+            },
           ),
         ),
-      ),
-      const SizedBox(height: 28),
-      Text('Разделы', style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 12),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.account_balance_wallet_outlined),
-          title: const Text('Счета'),
-          subtitle: const Text('Банки и наличные кошельки'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/accounts'),
+        const SizedBox(height: 12),
+        _OverviewCard(
+          title: 'Доходы и расходы за месяц',
+          action: 'Открыть аналитику',
+          onOpen: () => context.go('/analytics'),
+          child: currency.when(
+            skipLoadingOnRefresh: false,
+            loading: () => const Text('Загрузка…'),
+            error: (_, _) =>
+                _Retry(onPressed: () => ref.invalidate(baseCurrencyProvider)),
+            data: (code) {
+              if (owner == null) return const SizedBox.shrink();
+              final period = monthlyAnalyticsProvider((
+                owner,
+                dateKey(month),
+                code,
+              ));
+              return ref
+                  .watch(period)
+                  .when(
+                    skipLoadingOnRefresh: false,
+                    loading: () => const Text('Загрузка…'),
+                    error: (_, _) =>
+                        _Retry(onPressed: () => ref.invalidate(period)),
+                    data: (report) => _MonthlyTotals(report: report),
+                  );
+            },
+          ),
         ),
-      ),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.receipt_long_outlined),
-          title: const Text('Операции'),
-          subtitle: const Text('Доходы и расходы'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.go('/transactions'),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: const Text('История операций'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.go('/transactions'),
+          ),
         ),
+      ],
+    );
+  }
+}
+
+class _OverviewCard extends StatelessWidget {
+  const _OverviewCard({
+    required this.title,
+    required this.action,
+    required this.onOpen,
+    required this.child,
+  });
+
+  final String title, action;
+  final VoidCallback onOpen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 12),
+          child,
+          const SizedBox(height: 8),
+          TextButton(onPressed: onOpen, child: Text(action)),
+        ],
       ),
-    ],
+    ),
   );
+}
+
+class _Retry extends StatelessWidget {
+  const _Retry({required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    child: const Text('Не удалось загрузить. Повторить'),
+  );
+}
+
+class _MonthlyTotals extends StatelessWidget {
+  const _MonthlyTotals({required this.report});
+  final MonthlyAnalytics report;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final totals = {'income': BigInt.zero, 'expense': BigInt.zero};
+    for (final row in report.rows) {
+      totals[row.type] = totals[row.type]! + row.spent;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 28,
+          runSpacing: 12,
+          children: [
+            for (final (type, label) in [
+              ('income', 'Доходы'),
+              ('expense', 'Расходы'),
+            ])
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label),
+                  Text(
+                    '${analyticsAmount(totals[type]!)} ${report.currency}',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ],
+              ),
+          ],
+        ),
+        if (report.ratesAsOf != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Часть сумм пересчитана по текущему курсу.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ],
+    );
+  }
 }

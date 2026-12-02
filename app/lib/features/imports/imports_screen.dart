@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/auth_navigation.dart';
+import '../../app/ledger_updates.dart';
 import '../accounts/accounts_repository.dart';
 import '../accounts/money.dart';
 import '../categorization/ai_panel.dart';
-import '../transactions/transactions_repository.dart';
 import 'import_repository.dart';
 
 class ImportsScreen extends ConsumerStatefulWidget {
@@ -17,6 +17,11 @@ class ImportsScreen extends ConsumerStatefulWidget {
 class _ImportsScreenState extends ConsumerState<ImportsScreen> {
   late final AuthNavigation _navigation;
   String? _userId, _accountId, _selectedBatch;
+  static const _rowsPerPage = 20;
+  final _previewAnchor = GlobalKey();
+  final _rowsAnchor = GlobalKey();
+  int _previewPage = 0;
+  bool _reviewOnly = false;
   SelectedStatement? _file;
   final _password = TextEditingController();
   bool _busy = false;
@@ -41,6 +46,8 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       _file = null;
       _accountId = null;
       _selectedBatch = null;
+      _previewPage = 0;
+      _reviewOnly = false;
       _error = null;
       _busy = false;
     });
@@ -51,6 +58,27 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     _navigation.removeListener(_onSessionChanged);
     _password.dispose();
     super.dispose();
+  }
+
+  void _scrollTo(GlobalKey anchor) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = anchor.currentContext;
+      if (mounted && target != null) {
+        Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 180),
+        );
+      }
+    });
+  }
+
+  void _openPreview(String id) {
+    setState(() {
+      _selectedBatch = id;
+      _previewPage = 0;
+      _reviewOnly = false;
+    });
+    _scrollTo(_previewAnchor);
   }
 
   Future<void> _pick() async {
@@ -112,10 +140,8 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         return;
       }
       _password.clear();
-      setState(() {
-        _file = null;
-        _selectedBatch = result.id;
-      });
+      setState(() => _file = null);
+      _openPreview(result.id);
       ref.invalidate(importBatchesProvider);
       ref.invalidate(importDetailProvider(result.id));
       if (result.duplicate) {
@@ -189,7 +215,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       }
       ref.invalidate(importBatchesProvider);
       ref.invalidate(importDetailProvider(id));
-      setState(() => _selectedBatch = id);
+      _openPreview(id);
     } catch (_) {
       if (mounted &&
           _sessionVersion == version &&
@@ -291,8 +317,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       ref.invalidate(importBatchesProvider);
       ref.invalidate(importDetailProvider(batch.id));
       if (!cancel) {
-        ref.invalidate(transactionsProvider);
-        ref.invalidate(accountsProvider);
+        invalidateLedger(ref);
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -387,255 +412,304 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     final active =
         accounts.asData?.value.where((a) => a.isActive).toList() ?? [];
     final chosen = active.where((a) => a.id == _accountId).firstOrNull;
-    final content = ListView(
-      children: [
-        Text('Импорт', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 6),
-        const Text('Подготовьте файл, проверьте строки и подтвердите импорт.'),
-        const SizedBox(height: 20),
-        Card(
-          child: ExpansionTile(
-            title: const Text('Выписки из Gmail'),
-            childrenPadding: const EdgeInsets.all(16),
+    final content = CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              gmail.when(
-                loading: () => const Text('Загрузка состояния…'),
-                error: (_, _) =>
-                    const Text('Не удалось загрузить состояние Gmail.'),
-                data: (activity) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Text('Импорт', style: Theme.of(context).textTheme.headlineMedium),
+              const SizedBox(height: 6),
+              const Text(
+                'Подготовьте файл, проверьте строки и подтвердите импорт.',
+              ),
+              const SizedBox(height: 20),
+              Card(
+                child: ExpansionTile(
+                  title: const Text('Выписки из Gmail'),
+                  childrenPadding: const EdgeInsets.all(16),
                   children: [
-                    Text(
-                      activity.lastRun == null
-                          ? 'Проверок пока нет.'
-                          : 'Последняя проверка: ${_createdAt(activity.lastRun!)}',
+                    gmail.when(
+                      loading: () => const Text('Загрузка состояния…'),
+                      error: (_, _) =>
+                          const Text('Не удалось загрузить состояние Gmail.'),
+                      data: (activity) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            activity.lastRun == null
+                                ? 'Проверок пока нет.'
+                                : 'Последняя проверка: ${_createdAt(activity.lastRun!)}',
+                          ),
+                          if (activity.lastRun != null)
+                            Text(
+                              'Писем проверено: ${activity.scanned} · подготовлено файлов: ${activity.prepared} · ошибок: ${activity.failed}',
+                            ),
+                          if (activity.errorCode != null)
+                            Text(_gmailError(activity.errorCode)),
+                          if (activity.failedAttachments > 0)
+                            Text(
+                              'Записей об ошибках вложений: ${activity.failedAttachments}. В истории могут оставаться предыдущие попытки и письма без банковского ярлыка.',
+                            ),
+                          for (final failure in activity.attachmentFailures)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                '${active.where((a) => a.id == failure.accountId).firstOrNull?.name ?? 'Счёт недоступен'}${failure.filename == null ? '' : ' · ${failure.filename}'} · ${failure.count}: ${_gmailError(failure.errorCode)}',
+                              ),
+                            ),
+                          const Text(
+                            'Подготовленные выписки отображаются ниже. Операции импортируются после подтверждения.',
+                          ),
+                        ],
+                      ),
                     ),
-                    if (activity.lastRun != null)
-                      Text(
-                        'Писем проверено: ${activity.scanned} · подготовлено файлов: ${activity.prepared} · ошибок: ${activity.failed}',
-                      ),
-                    if (activity.errorCode != null)
-                      Text(_gmailError(activity.errorCode)),
-                    if (activity.failedAttachments > 0)
-                      Text(
-                        'Записей об ошибках вложений: ${activity.failedAttachments}. В истории могут оставаться предыдущие попытки и письма без банковского ярлыка.',
-                      ),
-                    for (final failure in activity.attachmentFailures)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          '${active.where((a) => a.id == failure.accountId).firstOrNull?.name ?? 'Счёт недоступен'}${failure.filename == null ? '' : ' · ${failure.filename}'} · ${failure.count}: ${_gmailError(failure.errorCode)}',
-                        ),
-                      ),
-                    const Text(
-                      'Подготовленные выписки отображаются ниже. Операции импортируются после подтверждения.',
+                    TextButton.icon(
+                      onPressed: () {
+                        ref.invalidate(gmailActivityProvider);
+                        ref.invalidate(importBatchesProvider);
+                      },
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Обновить'),
                     ),
                   ],
                 ),
               ),
-              TextButton.icon(
-                onPressed: () {
-                  ref.invalidate(gmailActivityProvider);
-                  ref.invalidate(importBatchesProvider);
-                },
-                icon: const Icon(Icons.refresh),
-                label: const Text('Обновить'),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Новый импорт',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Выберите счёт и загрузите выписку, чтобы проверить операции перед импортом.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Ameria, ACBA, Альфа-Банк · XLSX или CashRadar CSV · до 1 МиБ и 500 операций',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                accounts.when(
-                  skipLoadingOnRefresh: false,
-                  skipLoadingOnReload: false,
-                  loading: () => const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (e, s) => TextButton(
-                    onPressed: () => ref.invalidate(accountsProvider),
-                    child: const Text('Не удалось загрузить счета. Повторить'),
-                  ),
-                  data: (_) => DropdownButtonFormField<String>(
-                    borderRadius: BorderRadius.circular(16),
-                    dropdownColor: Theme.of(context).colorScheme.surface,
-                    menuMaxHeight: 320,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                    key: ValueKey('import-account-${chosen?.id}'),
-                    initialValue: chosen?.id,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Счёт для импорта',
-                    ),
-                    items: [
-                      for (final a in active)
-                        DropdownMenuItem(
-                          value: a.id,
+              const SizedBox(height: 20),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Новый импорт',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Выберите счёт и загрузите выписку, чтобы проверить операции перед импортом.',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Ameria, ACBA, Альфа-Банк · XLSX или CashRadar CSV · до 1 МиБ и 500 операций',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      accounts.when(
+                        skipLoadingOnRefresh: false,
+                        skipLoadingOnReload: false,
+                        loading: () => const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                        error: (e, s) => TextButton(
+                          onPressed: () => ref.invalidate(accountsProvider),
+                          child: const Text(
+                            'Не удалось загрузить счета. Повторить',
+                          ),
+                        ),
+                        data: (_) => DropdownButtonFormField<String>(
+                          borderRadius: BorderRadius.circular(16),
+                          dropdownColor: Theme.of(context).colorScheme.surface,
+                          menuMaxHeight: 320,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          key: ValueKey('import-account-${chosen?.id}'),
+                          initialValue: chosen?.id,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Счёт для импорта',
+                          ),
+                          items: [
+                            for (final a in active)
+                              DropdownMenuItem(
+                                value: a.id,
+                                child: Text(
+                                  '${a.name} · ${a.currency}${a.bankName == null ? '' : ' · ${a.bankName}'}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (v) => setState(() => _accountId = v),
+                        ),
+                      ),
+                      if (accounts.hasValue && active.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text('Сначала добавьте активный счёт.'),
+                        ),
+                      if (chosen != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
                           child: Text(
-                            '${a.name} · ${a.currency}${a.bankName == null ? '' : ' · ${a.bankName}'}',
-                            overflow: TextOverflow.ellipsis,
+                            'Банк: ${chosen.bankName ?? 'не указан для кошелька'} · валюта счёта: ${chosen.currency}',
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _busy ? null : _pick,
+                            icon: const Icon(Icons.attach_file),
+                            label: const Text('Выбрать файл'),
+                          ),
+                          if (_file != null) Text(_file!.name),
+                          FilledButton(
+                            onPressed: _busy || chosen == null || _file == null
+                                ? null
+                                : _prepare,
+                            child: Text(
+                              _busy ? 'Обработка…' : 'Подготовить импорт',
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_file?.isEncryptedOffice == true) ...[
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: _password,
+                          obscureText: true,
+                          enableSuggestions: false,
+                          autocorrect: false,
+                          maxLength: 255,
+                          decoration: const InputDecoration(
+                            labelText: 'Пароль от файла ACBA',
+                            helperText:
+                                'Пароль используется только для этой загрузки и не сохраняется.',
+                            helperMaxLines: 3,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      const ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: EdgeInsets.only(bottom: 8),
+                        title: Text('Формат CSV и особенности импорта'),
+                        children: [
+                          Text(
+                            'Банковские операции без категории относятся к прочим доходам или расходам. Блокировки без проводки не создают операцию.',
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'Для CSV укажите дату в формате ГГГГ-ММ-ДД, тип income или expense и существующую категорию. Суммы — с точкой и не более двух знаков после неё. Для другой валюты заполните account_amount.',
+                          ),
+                          SizedBox(height: 8),
+                          SelectableText(
+                            'date,type,amount,currency,account_amount,category,description',
+                          ),
+                          SelectableText(
+                            '2026-11-11,expense,12.34,AMD,,Продукты,Покупка',
+                          ),
+                        ],
+                      ),
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            _error!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
                           ),
                         ),
                     ],
-                    onChanged: _busy
-                        ? null
-                        : (v) => setState(() => _accountId = v),
                   ),
                 ),
-                if (accounts.hasValue && active.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text('Сначала добавьте активный счёт.'),
-                  ),
-                if (chosen != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Банк: ${chosen.bankName ?? 'не указан для кошелька'} · валюта счёта: ${chosen.currency}',
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _pick,
-                      icon: const Icon(Icons.attach_file),
-                      label: const Text('Выбрать файл'),
-                    ),
-                    if (_file != null) Text(_file!.name),
-                    FilledButton(
-                      onPressed: _busy || chosen == null || _file == null
-                          ? null
-                          : _prepare,
-                      child: Text(_busy ? 'Обработка…' : 'Подготовить импорт'),
-                    ),
-                  ],
-                ),
-                if (_file?.isEncryptedOffice == true) ...[
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _password,
-                    obscureText: true,
-                    enableSuggestions: false,
-                    autocorrect: false,
-                    maxLength: 255,
-                    decoration: const InputDecoration(
-                      labelText: 'Пароль от файла ACBA',
-                      helperText:
-                          'Пароль используется только для этой загрузки и не сохраняется.',
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                const ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  childrenPadding: EdgeInsets.only(bottom: 8),
-                  title: Text('Формат CSV и особенности импорта'),
-                  children: [
-                    Text(
-                      'Банковские операции без категории относятся к прочим доходам или расходам. Блокировки без проводки не создают операцию.',
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Для CSV укажите дату в формате ГГГГ-ММ-ДД, тип income или expense и существующую категорию. Суммы — с точкой и не более двух знаков после неё. Для другой валюты заполните account_amount.',
-                    ),
-                    SizedBox(height: 8),
-                    SelectableText(
-                      'date,type,amount,currency,account_amount,category,description',
-                    ),
-                    SelectableText(
-                      '2026-11-11,expense,12.34,AMD,,Продукты,Покупка',
-                    ),
-                  ],
-                ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
+              ),
+              const SizedBox(height: 20),
+              if (_selectedBatch != null) ...[
+                SizedBox(key: _previewAnchor, height: 1),
+                _detail(_selectedBatch!),
+                const SizedBox(height: 20),
               ],
-            ),
+              Text(
+                'История импортов',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+            ],
           ),
         ),
-        const SizedBox(height: 20),
-        if (_selectedBatch != null) ...[
-          _detail(_selectedBatch!),
-          const SizedBox(height: 20),
-        ],
-        Text('История импортов', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
         batches.when(
           skipLoadingOnRefresh: false,
           skipLoadingOnReload: false,
-          loading: () => const Center(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: CircularProgressIndicator(),
+          loading: () => const SliverToBoxAdapter(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: CircularProgressIndicator(),
+              ),
             ),
           ),
-          error: (e, s) => TextButton(
-            onPressed: () => ref.invalidate(importBatchesProvider),
-            child: const Text('Не удалось загрузить историю. Повторить'),
+          error: (e, s) => SliverToBoxAdapter(
+            child: TextButton(
+              onPressed: () => ref.invalidate(importBatchesProvider),
+              child: const Text('Не удалось загрузить историю. Повторить'),
+            ),
           ),
           data: (items) => items.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Text('Импортов пока нет.'),
+              ? const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Text('Импортов пока нет.'),
+                  ),
                 )
-              : Column(
-                  children: [
-                    for (final batch in items)
-                      Card(
-                        child: ListTile(
-                          title: Text(batch.filename),
-                          subtitle: Text(
-                            '${_status(batch.status)} · ${_createdAt(batch.createdAt)} · строк: ${batch.rowCount} · ошибок: ${batch.errorCount}',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () =>
-                              setState(() => _selectedBatch = batch.id),
+              : SliverList.builder(
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final batch = items[index];
+                    return Card(
+                      child: ListTile(
+                        title: Text(batch.filename),
+                        subtitle: Text(
+                          '${_status(batch.status)} · ${_createdAt(batch.createdAt)} · строк: ${batch.rowCount} · ошибок: ${batch.errorCount}',
                         ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _openPreview(batch.id),
                       ),
-                  ],
+                    );
+                  },
                 ),
         ),
       ],
     );
     return SelectionArea(child: content);
   }
+
+  void _changePreviewPage(int page) {
+    setState(() => _previewPage = page);
+    _scrollTo(_rowsAnchor);
+  }
+
+  Widget _previewPager(int page, int pageCount) => Wrap(
+    spacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      IconButton(
+        tooltip: 'Предыдущая страница выписки',
+        onPressed: page > 0 ? () => _changePreviewPage(page - 1) : null,
+        icon: const Icon(Icons.chevron_left),
+      ),
+      Text('${page + 1} из $pageCount'),
+      IconButton(
+        tooltip: 'Следующая страница выписки',
+        onPressed: page + 1 < pageCount
+            ? () => _changePreviewPage(page + 1)
+            : null,
+        icon: const Icon(Icons.chevron_right),
+      ),
+    ],
+  );
 
   Widget _detail(String id) {
     final detail = ref.watch(importDetailProvider(id));
@@ -660,14 +734,27 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                 account != null &&
                 account.isActive &&
                 account.currency == batch.accountCurrency;
-            final canConfirm =
-                accountAvailable && data.rows.every((r) => !r.needsReview);
+            final reviewRows = batch.status == 'ready'
+                ? data.rows.where((row) => row.needsReview).toList()
+                : const <ImportRow>[];
+            final canConfirm = accountAvailable && reviewRows.isEmpty;
+            final reviewOnly = batch.status == 'ready' && _reviewOnly;
+            final rows = reviewOnly ? reviewRows : data.rows;
+            final pageCount = rows.isEmpty
+                ? 1
+                : (rows.length + _rowsPerPage - 1) ~/ _rowsPerPage;
+            final page = _previewPage.clamp(0, pageCount - 1);
+            final firstRow = page * _rowsPerPage;
+            final visibleRows = rows.skip(firstRow).take(_rowsPerPage).toList();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Предпросмотр выписки',
-                  style: Theme.of(context).textTheme.titleLarge,
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Предпросмотр выписки',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 SelectableText(
@@ -771,14 +858,30 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                     completed: batch.status == 'completed',
                   ),
                 if (data.rows.isNotEmpty) ...[
-                  const SizedBox(height: 16),
+                  SizedBox(key: _rowsAnchor, height: 16),
                   Text(
                     'Операции',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
+                  if (reviewRows.isNotEmpty || reviewOnly)
+                    FilterChip(
+                      label: Text('Требуют проверки (${reviewRows.length})'),
+                      selected: reviewOnly,
+                      onSelected: (value) => setState(() {
+                        _reviewOnly = value;
+                        _previewPage = 0;
+                      }),
+                    ),
+                  if (pageCount > 1) ...[
+                    Text(
+                      'Строки ${firstRow + 1}–${firstRow + visibleRows.length} из ${rows.length}',
+                    ),
+                    _previewPager(page, pageCount),
+                  ],
+                  if (rows.isEmpty) const Text('Все совпадения проверены.'),
                   const SizedBox(height: 8),
                 ],
-                for (final row in data.rows)
+                for (final row in visibleRows)
                   Container(
                     width: double.infinity,
                     margin: const EdgeInsets.only(bottom: 10),
@@ -848,6 +951,10 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                 ).colorScheme.onSurfaceVariant,
                               ),
                         ),
+                        if (row.currency != batch.accountCurrency)
+                          Text(
+                            'По счёту: ${Money.formatStored(row.accountAmount)} ${batch.accountCurrency}',
+                          ),
                         if (row.postingDate != null)
                           Text(
                             'Дата проводки: ${row.postingDate} · код: ${row.bankOperationCode ?? '—'}${row.mcc == null ? '' : ' · MCC: ${row.mcc}'}',
@@ -868,7 +975,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                           ),
 
                         if (batch.status == 'ready' &&
-                            (row.candidates.isNotEmpty ||
+                            (row.hasCandidates ||
                                 row.duplicateDecision != null)) ...[
                           Text(
                             row.needsReview
@@ -881,10 +988,14 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                   ? 'В этом файле: строка ${candidate.rowNumber} · ${candidate.date} · ${candidate.description ?? ''}'
                                   : 'В операциях: ${candidate.date} · ${candidate.description ?? ''} · ${candidate.source == 'manual' ? 'вручную' : 'выписка'}',
                             ),
+                          if ((row.candidateCount ?? 0) > row.candidates.length)
+                            Text(
+                              'Показано ${row.candidates.length} из ${row.candidateCount} возможных совпадений.',
+                            ),
                           Wrap(
                             spacing: 8,
                             children: [
-                              if (row.candidates.isNotEmpty) ...[
+                              if (row.hasCandidates) ...[
                                 TextButton(
                                   onPressed: _busy
                                       ? null
@@ -914,16 +1025,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                       ],
                     ),
                   ),
-                if (data.rows.any((r) => r.currency != batch.accountCurrency))
-                  const Text(
-                    'Для разных валют будет использована указанная в файле фактическая сумма по счёту.',
-                  ),
-                for (final row in data.rows.where(
-                  (r) => r.currency != batch.accountCurrency,
-                ))
-                  Text(
-                    'Строка ${row.rowNumber}, по счёту: ${Money.formatStored(row.accountAmount)} ${batch.accountCurrency}',
-                  ),
+                if (pageCount > 1) _previewPager(page, pageCount),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,

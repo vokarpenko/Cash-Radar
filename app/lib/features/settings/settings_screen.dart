@@ -181,7 +181,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 leading: const Icon(Icons.currency_exchange),
                 title: const Text('Основная валюта'),
                 subtitle: const Text(
-                  'Для будущей аналитики. Остатки счетов не пересчитываются.',
+                  'Валюта сводки доходов, расходов и бюджета.',
                 ),
                 trailing: currency.when(
                   skipLoadingOnRefresh: false,
@@ -238,7 +238,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         : !_notificationStatus!.permission
                         ? 'Нужен доступ к уведомлениям в настройках Android.'
                         : _notificationStatus!.enabled
-                        ? 'Включено. В очереди: ${_notificationStatus!.queued}.${_notificationStatus!.dropped > 0 ? ' Пропущено из-за переполнения: ${_notificationStatus!.dropped}.' : ''}'
+                        ? 'Включено. В очереди: ${_notificationStatus!.queued}.${_notificationStatus!.dropped > 0 ? ' Пропущено: ${_notificationStatus!.dropped}.' : ''}'
                         : 'Доступ выдан. Включите сбор в CashRadar.',
                   ),
                   trailing: TextButton(

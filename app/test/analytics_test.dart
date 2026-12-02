@@ -5,6 +5,7 @@ import 'package:cash_radar/features/analytics/period_report.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
+import 'package:cash_radar/widgets/currency_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -170,18 +171,22 @@ void main() {
       expect(budgets.savedCategory, 'food');
       expect(budgets.savedAmount, '250');
       expect(budgets.savedCurrency, 'AMD');
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SegmentedButton<bool>),
-          matching: find.text('Доходы'),
-        ),
+      final incomeToggle = find.descendant(
+        of: find.byType(SegmentedButton<bool>),
+        matching: find.text('Доходы'),
       );
+      await tester.scrollUntilVisible(incomeToggle, -320);
+      await tester.pumpAndSettle();
+      await tester.tap(incomeToggle);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Зарплата'));
       await tester.pumpAndSettle();
       expect(find.text('Зарплата'), findsOneWidget);
       expect(find.text('Еда'), findsNothing);
-      await tester.tap(find.text('AMD').first);
+      final currencySelector = find.byType(CurrencySelector);
+      await tester.scrollUntilVisible(currencySelector, -320);
+      await tester.pumpAndSettle();
+      await tester.tap(currencySelector);
       await tester.pumpAndSettle();
       await tester.tap(find.text('RUB').last);
       await tester.pumpAndSettle();
@@ -238,5 +243,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Текущий общий баланс'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opens period analytics when the monthly summary fails', (
+    tester,
+  ) async {
+    final auth = FakeAuth()..active = true;
+    addTearDown(auth.controller.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          monthlyAnalyticsProvider.overrideWith(
+            (ref, key) async => throw StateError('monthly summary unavailable'),
+          ),
+          periodReportRepositoryProvider.overrideWithValue(
+            MemoryPeriodReport(),
+          ),
+          currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+        ],
+        child: CashRadarApp(auth: auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+    GoRouter.of(tester.element(find.byType(AppShell))).go('/analytics');
+    await tester.pumpAndSettle();
+    expect(find.text('Текущий общий баланс'), findsOneWidget);
+    expect(
+      find.text('Не удалось загрузить аналитику или курсы валют.'),
+      findsOneWidget,
+    );
   });
 }

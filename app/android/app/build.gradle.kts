@@ -17,6 +17,8 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.cash_radar"
+        manifestPlaceholders["appLabel"] = "CashRadar"
+        manifestPlaceholders["authScheme"] = "io.cashradar.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -27,6 +29,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("cashRadarLocalTest").orNull == "true") {
+                applicationIdSuffix = ".localtest"
+                manifestPlaceholders["appLabel"] = "CashRadar Local"
+                manifestPlaceholders["authScheme"] = "io.cashradar.localtest"
+            }
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

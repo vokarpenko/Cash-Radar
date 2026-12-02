@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/auth_navigation.dart';
+import '../../app/ledger_updates.dart';
 import '../../shared/section_state.dart';
-import '../accounts/accounts_repository.dart';
 import '../accounts/money.dart';
 import 'transaction_form.dart';
 import 'pending_notifications_dialog.dart';
+import 'notification_matches_repository.dart';
 import '../transfers/transfers_dialog.dart';
 import 'transactions_repository.dart';
 
@@ -90,9 +91,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     setState(() => _busy.add(item.id));
     try {
       await ref.read(transactionsRepositoryProvider).deleteTransaction(item.id);
-      if (mounted) {
-        ref.invalidate(transactionsProvider);
-        ref.invalidate(accountsProvider);
+      if (mounted && _userId == owner) {
+        invalidateLedger(ref);
+        ref.invalidate(pendingNotificationsProvider(owner));
+        ref.invalidate(matchedNotificationsProvider(owner));
       }
     } catch (_) {
       if (mounted) {
@@ -110,6 +112,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   void _openNotifications() {
     final owner = _userId;
     if (owner == null) return;
+    ref.invalidate(pendingNotificationsProvider(owner));
     showAdaptiveAction<void>(
       context: context,
       builder: (_) => PendingNotificationsDialog(owner: owner),
@@ -248,296 +251,305 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   Widget build(BuildContext context) {
     final transactions = ref.watch(transactionsProvider);
     final pending = ref.watch(pendingNotificationsProvider(_userId ?? ''));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          runSpacing: 12,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Операции',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Все операции',
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-              ],
-            ),
-            pending.maybeWhen(
-              data: (items) => items.isEmpty
-                  ? const SizedBox.shrink()
-                  : MediaQuery.sizeOf(context).width < 500
-                  ? IconButton(
-                      tooltip: 'Предварительные уведомления (${items.length})',
-                      onPressed: _openNotifications,
-                      icon: Badge(
-                        label: Text('${items.length}'),
-                        child: const Icon(Icons.notifications_none_outlined),
-                      ),
-                    )
-                  : OutlinedButton.icon(
-                      onPressed: _openNotifications,
-                      icon: const Icon(Icons.notifications_none_outlined),
-                      label: Text('Уведомления (${items.length})'),
-                    ),
-              orElse: () => const SizedBox.shrink(),
-            ),
-            if (MediaQuery.sizeOf(context).width < 500)
-              IconButton(
-                tooltip: 'Переводы',
-                onPressed: () => showAdaptiveAction<void>(
-                  context: context,
-                  builder: (_) => const TransfersDialog(),
-                ),
-                icon: const Icon(Icons.swap_horiz),
-              )
-            else
-              TextButton(
-                onPressed: () => showAdaptiveAction<void>(
-                  context: context,
-                  builder: (_) => const TransfersDialog(),
-                ),
-                child: const Text('Переводы'),
-              ),
-            if (MediaQuery.sizeOf(context).width < 500)
-              IconButton.filled(
-                style: IconButton.styleFrom(
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.primaryContainer,
-                  foregroundColor: Theme.of(
-                    context,
-                  ).colorScheme.onPrimaryContainer,
-                ),
-                tooltip: 'Добавить операцию',
-                onPressed: () => _edit(),
-                icon: const Icon(Icons.add),
-              )
-            else
-              FilledButton.icon(
-                onPressed: () => _edit(),
-                icon: const Icon(Icons.add),
-                label: const Text('Добавить операцию'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Expanded(
-          child: transactions.when(
-            skipLoadingOnRefresh: false,
-            skipLoadingOnReload: false,
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, s) => SectionState(
-              icon: Icons.cloud_off_outlined,
-              title: 'Не удалось загрузить операции',
-              message:
-                  'Проверьте подключение к интернету и попробуйте ещё раз.',
-              action: OutlinedButton(
-                onPressed: () => ref.invalidate(transactionsProvider),
-                child: const Text('Повторить'),
-              ),
-            ),
-            data: (items) {
-              final accounts = <String, String>{
-                for (final t in items) t.accountId: t.accountName,
-              };
-              final categories = <String, String>{
-                for (final t in items) t.categoryId: t.categoryName,
-              };
-              final currencies = <String, String>{
-                for (final t in items) t.currency: t.currency,
-              };
-              final selectedAccount = accounts.containsKey(_account)
-                  ? _account
-                  : '';
-              final selectedCategory = categories.containsKey(_category)
-                  ? _category
-                  : '';
-              final selectedCurrency = currencies.containsKey(_currency)
-                  ? _currency
-                  : '';
-              final query = _search.text.trim().toLowerCase();
-              final hasFilters =
-                  _type.isNotEmpty ||
-                  _account.isNotEmpty ||
-                  _category.isNotEmpty ||
-                  _currency.isNotEmpty ||
-                  _dates != null ||
-                  query.isNotEmpty;
-              final filtered = items
-                  .where(
-                    (t) =>
-                        (_type.isEmpty ||
-                            (_type == 'transfer'
-                                ? t.transferGroupId != null
-                                : t.transferGroupId == null &&
-                                      t.type == _type)) &&
-                        (selectedAccount.isEmpty ||
-                            t.accountId == selectedAccount) &&
-                        (selectedCategory.isEmpty ||
-                            t.categoryId == selectedCategory) &&
-                        (selectedCurrency.isEmpty ||
-                            t.currency == selectedCurrency) &&
-                        (_dates == null ||
-                            (t.date.compareTo(_day(_dates!.start)) >= 0 &&
-                                t.date.compareTo(_day(_dates!.end)) <= 0)) &&
-                        (query.isEmpty ||
-                            '${t.description ?? ''} ${t.accountName} ${t.categoryName}'
-                                .toLowerCase()
-                                .contains(query)),
-                  )
-                  .toList();
-              final mobile = MediaQuery.sizeOf(context).width < 560;
-              final activeCount = [
-                _type.isNotEmpty,
-                _account.isNotEmpty,
-                _category.isNotEmpty,
-                _currency.isNotEmpty,
-                _dates != null,
-              ].where((active) => active).length;
-              return ListView(
+    final pendingCount = pending.asData?.value.length ?? 0;
+    final notificationLabel = pendingCount == 0 ? '' : ' ($pendingCount)';
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 12,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _search,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            hintText: mobile
-                                ? 'Поиск операций'
-                                : 'Поиск по операциям, счетам и категориям',
-                            prefixIcon: const Icon(Icons.search),
-                            filled: true,
-                            fillColor: Theme.of(context).colorScheme.surface,
-                          ),
+                  Text(
+                    'Операции',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Все операции',
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                ],
+              ),
+              if (MediaQuery.sizeOf(context).width < 500)
+                IconButton(
+                  tooltip: 'Предварительные уведомления$notificationLabel',
+                  onPressed: _openNotifications,
+                  icon: Badge.count(
+                    count: pendingCount,
+                    isLabelVisible: pendingCount > 0,
+                    child: const Icon(Icons.notifications_none_outlined),
+                  ),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: _openNotifications,
+                  icon: const Icon(Icons.notifications_none_outlined),
+                  label: Text('Уведомления$notificationLabel'),
+                ),
+              if (MediaQuery.sizeOf(context).width < 500)
+                IconButton(
+                  tooltip: 'Переводы',
+                  onPressed: () => showAdaptiveAction<void>(
+                    context: context,
+                    builder: (_) => const TransfersDialog(),
+                  ),
+                  icon: const Icon(Icons.swap_horiz),
+                )
+              else
+                TextButton(
+                  onPressed: () => showAdaptiveAction<void>(
+                    context: context,
+                    builder: (_) => const TransfersDialog(),
+                  ),
+                  child: const Text('Переводы'),
+                ),
+              if (MediaQuery.sizeOf(context).width < 500)
+                IconButton.filled(
+                  style: IconButton.styleFrom(
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.primaryContainer,
+                    foregroundColor: Theme.of(
+                      context,
+                    ).colorScheme.onPrimaryContainer,
+                  ),
+                  tooltip: 'Добавить операцию',
+                  onPressed: () => _edit(),
+                  icon: const Icon(Icons.add),
+                )
+              else
+                FilledButton.icon(
+                  onPressed: () => _edit(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Добавить операцию'),
+                ),
+            ],
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        ...transactions.when<List<Widget>>(
+          skipLoadingOnRefresh: false,
+          skipLoadingOnReload: false,
+          loading: () => const [
+            SliverToBoxAdapter(
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ],
+          error: (e, s) => [
+            SliverToBoxAdapter(
+              child: SectionState(
+                icon: Icons.cloud_off_outlined,
+                title: 'Не удалось загрузить операции',
+                message:
+                    'Проверьте подключение к интернету и попробуйте ещё раз.',
+                action: OutlinedButton(
+                  onPressed: () => ref.invalidate(transactionsProvider),
+                  child: const Text('Повторить'),
+                ),
+              ),
+            ),
+          ],
+          data: (items) {
+            final accounts = <String, String>{
+              for (final t in items) t.accountId: t.accountName,
+            };
+            final categories = <String, String>{
+              for (final t in items) t.categoryId: t.categoryName,
+            };
+            final currencies = <String, String>{
+              for (final t in items) t.currency: t.currency,
+            };
+            final selectedAccount = accounts.containsKey(_account)
+                ? _account
+                : '';
+            final selectedCategory = categories.containsKey(_category)
+                ? _category
+                : '';
+            final selectedCurrency = currencies.containsKey(_currency)
+                ? _currency
+                : '';
+            final query = _search.text.trim().toLowerCase();
+            final from = _dates == null ? null : _day(_dates!.start);
+            final to = _dates == null ? null : _day(_dates!.end);
+            final hasFilters =
+                _type.isNotEmpty ||
+                _account.isNotEmpty ||
+                _category.isNotEmpty ||
+                _currency.isNotEmpty ||
+                _dates != null ||
+                query.isNotEmpty;
+            final filtered = items
+                .where(
+                  (t) =>
+                      (_type.isEmpty ||
+                          (_type == 'transfer'
+                              ? t.isTransfer
+                              : !t.isTransfer && t.type == _type)) &&
+                      (selectedAccount.isEmpty ||
+                          t.accountId == selectedAccount) &&
+                      (selectedCategory.isEmpty ||
+                          t.categoryId == selectedCategory) &&
+                      (selectedCurrency.isEmpty ||
+                          t.currency == selectedCurrency) &&
+                      (from == null ||
+                          (t.date.compareTo(from) >= 0 &&
+                              t.date.compareTo(to!) <= 0)) &&
+                      (query.isEmpty ||
+                          '${t.merchantName ?? ''} ${t.description ?? ''} ${t.accountName} ${t.categoryName}'
+                              .toLowerCase()
+                              .contains(query)),
+                )
+                .toList();
+            final mobile = MediaQuery.sizeOf(context).width < 560;
+            final activeCount = [
+              _type.isNotEmpty,
+              _account.isNotEmpty,
+              _category.isNotEmpty,
+              _currency.isNotEmpty,
+              _dates != null,
+            ].where((active) => active).length;
+            final header = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _search,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          hintText: mobile
+                              ? 'Поиск операций'
+                              : 'Поиск по операциям, счетам и категориям',
+                          prefixIcon: const Icon(Icons.search),
+                          filled: true,
+                          fillColor: Theme.of(context).colorScheme.surface,
                         ),
                       ),
-                      if (mobile) ...[
-                        const SizedBox(width: 10),
-                        Badge(
-                          isLabelVisible: activeCount > 0,
-                          label: Text('$activeCount'),
-                          child: IconButton.outlined(
-                            tooltip: 'Показать фильтры',
-                            onPressed: () =>
-                                _openFilters(accounts, categories, currencies),
-                            icon: const Icon(Icons.tune_rounded),
-                          ),
+                    ),
+                    if (mobile) ...[
+                      const SizedBox(width: 10),
+                      Badge(
+                        isLabelVisible: activeCount > 0,
+                        label: Text('$activeCount'),
+                        child: IconButton.outlined(
+                          tooltip: 'Показать фильтры',
+                          onPressed: () =>
+                              _openFilters(accounts, categories, currencies),
+                          icon: const Icon(Icons.tune_rounded),
                         ),
-                      ],
+                      ),
+                    ],
+                  ],
+                ),
+                if (!mobile) ...[
+                  const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 16,
+                    children: [
+                      _filter('Тип', _type, {
+                        'income': 'Доход',
+                        'expense': 'Расход',
+                        'transfer': 'Перевод',
+                      }, (v) => _type = v),
+                      _filter('Счёт', _account, accounts, (v) => _account = v),
+                      _filter(
+                        'Категория',
+                        _category,
+                        categories,
+                        (v) => _category = v,
+                      ),
+                      _filter(
+                        'Валюта',
+                        _currency,
+                        currencies,
+                        (v) => _currency = v,
+                      ),
+                      TextButton.icon(
+                        style: _dates == null
+                            ? null
+                            : TextButton.styleFrom(
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.primaryContainer,
+                                foregroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.onPrimaryContainer,
+                              ),
+                        onPressed: _selectDates,
+                        icon: const Icon(Icons.date_range),
+                        label: Text(
+                          _dates == null
+                              ? 'Период'
+                              : '${_day(_dates!.start)} — ${_day(_dates!.end)}',
+                        ),
+                      ),
+                      if (_dates != null)
+                        TextButton(
+                          onPressed: () => setState(() => _dates = null),
+                          child: const Text('Сбросить период'),
+                        ),
+                      TextButton(
+                        style: !hasFilters
+                            ? null
+                            : TextButton.styleFrom(
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.primaryContainer,
+                                foregroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.onPrimaryContainer,
+                              ),
+                        onPressed: () => setState(() {
+                          _type = '';
+                          _account = '';
+                          _category = '';
+                          _currency = '';
+                          _dates = null;
+                          _search.clear();
+                        }),
+                        child: const Text('Сбросить фильтры'),
+                      ),
                     ],
                   ),
-                  if (!mobile) ...[
-                    const SizedBox(height: 20),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 16,
-                      children: [
-                        _filter('Тип', _type, {
-                          'income': 'Доход',
-                          'expense': 'Расход',
-                          'transfer': 'Перевод',
-                        }, (v) => _type = v),
-                        _filter(
-                          'Счёт',
-                          _account,
-                          accounts,
-                          (v) => _account = v,
-                        ),
-                        _filter(
-                          'Категория',
-                          _category,
-                          categories,
-                          (v) => _category = v,
-                        ),
-                        _filter(
-                          'Валюта',
-                          _currency,
-                          currencies,
-                          (v) => _currency = v,
-                        ),
-                        TextButton.icon(
-                          style: _dates == null
-                              ? null
-                              : TextButton.styleFrom(
-                                  backgroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.primaryContainer,
-                                  foregroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.onPrimaryContainer,
-                                ),
-                          onPressed: _selectDates,
-                          icon: const Icon(Icons.date_range),
-                          label: Text(
-                            _dates == null
-                                ? 'Период'
-                                : '${_day(_dates!.start)} — ${_day(_dates!.end)}',
-                          ),
-                        ),
-                        if (_dates != null)
-                          TextButton(
-                            onPressed: () => setState(() => _dates = null),
-                            child: const Text('Сбросить период'),
-                          ),
-                        TextButton(
-                          style: !hasFilters
-                              ? null
-                              : TextButton.styleFrom(
-                                  backgroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.primaryContainer,
-                                  foregroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.onPrimaryContainer,
-                                ),
-                          onPressed: () => setState(() {
-                            _type = '';
-                            _account = '';
-                            _category = '';
-                            _currency = '';
-                            _dates = null;
-                            _search.clear();
-                          }),
-                          child: const Text('Сбросить фильтры'),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  if (filtered.isNotEmpty) ...[
-                    Text(
-                      'История операций',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (filtered.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: SectionState(
-                        icon: Icons.receipt_long_outlined,
-                        title: items.isEmpty
-                            ? 'История операций'
-                            : 'Операции не найдены',
-                        message: items.isEmpty
-                            ? 'Добавьте первый доход или расход.'
-                            : 'Измените параметры фильтра.',
-                      ),
-                    ),
-                  for (final item in filtered) _card(item),
                 ],
-              );
-            },
-          ),
+                const SizedBox(height: 24),
+                if (filtered.isNotEmpty) ...[
+                  Text(
+                    'История операций',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (filtered.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: SectionState(
+                      icon: Icons.receipt_long_outlined,
+                      title: items.isEmpty
+                          ? 'История операций'
+                          : 'Операции не найдены',
+                      message: items.isEmpty
+                          ? 'Добавьте первый доход или расход.'
+                          : 'Измените параметры фильтра.',
+                    ),
+                  ),
+              ],
+            );
+            return [
+              SliverToBoxAdapter(child: header),
+              SliverList.builder(
+                itemCount: filtered.length,
+                itemBuilder: (context, index) => _card(filtered[index]),
+              ),
+            ];
+          },
         ),
       ],
     );
@@ -734,10 +746,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final amount = Money.formatStored(item.amount);
     final accountAmount = Money.formatStored(item.accountAmount);
     final sign = item.type == 'income' ? '+' : '−';
-    final transfer = item.transferGroupId != null;
+    final transfer = item.isTransfer;
     final canEdit =
         !_busy.contains(item.id) &&
-        !transfer &&
+        item.transferGroupId == null &&
         item.transferFeeGroupId == null;
     final description = item.description?.isNotEmpty == true
         ? item.description!

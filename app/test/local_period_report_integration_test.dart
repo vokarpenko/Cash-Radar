@@ -35,6 +35,7 @@ void main() {
             .from('categories')
             .select('id')
             .eq('kind', 'expense')
+            .eq('is_internal_transfer', false)
             .limit(1)
             .single())['id'];
         Future<String> account(

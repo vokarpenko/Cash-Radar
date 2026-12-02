@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/postgrest_pages.dart';
+
 class AccountSummary {
   const AccountSummary({
     required this.id,
@@ -81,11 +83,12 @@ class SupabaseAccountsRepository implements AccountsRepository {
 
   @override
   Future<List<AccountSummary>> loadAccounts() async {
-    final rows = await client
+    final query = client
         .from('account_balances')
         .select()
         .order('created_at')
         .order('id');
+    final rows = await readPostgrestPages(query.range);
     return rows.map(AccountSummary.fromJson).toList(growable: false);
   }
 
