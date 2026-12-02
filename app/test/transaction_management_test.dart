@@ -147,6 +147,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openDetails(WidgetTester tester, String title) async {
+    await tester.tap(find.text(title));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('mobile filters and operation details are available on demand', (
     tester,
   ) async {
@@ -177,13 +182,84 @@ void main() {
     );
     await tester.tap(find.text('Показать операции'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Покупка'));
-    await tester.pumpAndSettle();
+    expect(find.text('Еда'), findsOneWidget);
+    expect(find.text('2026-11-10'), findsOneWidget);
+    expect(find.text('−12.00 AMD'), findsOneWidget);
+    expect(find.text('Изменить'), findsNothing);
+    await openDetails(tester, 'Покупка');
     expect(find.text('Детали операции'), findsOneWidget);
     expect(tester.getSize(find.byType(BottomSheet)).width, 390);
     expect(find.text('Изменить'), findsOneWidget);
     expect(find.text('Удалить'), findsOneWidget);
   });
+
+  testWidgets(
+    'history shows distinct category badges and keeps bank data in details',
+    (tester) async {
+      repository.entries.addAll(const [
+        TransactionEntry(
+          id: 'salary',
+          accountId: 'a1',
+          accountName: 'Альфа',
+          accountActive: true,
+          categoryId: 'salary',
+          categoryName: 'Зарплата',
+          type: 'income',
+          date: '2026-11-13',
+          amount: '251511',
+          currency: 'RUB',
+          accountAmount: '251511',
+          accountCurrency: 'RUB',
+          description: 'Заработная плата',
+          postingDate: '2026-11-14',
+          bankOperationCode: 'TEST-123',
+          originalAmountKnown: false,
+        ),
+        TransactionEntry(
+          id: 'food',
+          accountId: 'a1',
+          accountName: 'Альфа',
+          accountActive: true,
+          categoryId: 'food',
+          categoryName: 'Еда',
+          type: 'expense',
+          date: '2026-11-15',
+          amount: '12',
+          currency: 'RUB',
+          accountAmount: '12',
+          accountCurrency: 'RUB',
+          description: 'Обед',
+        ),
+      ]);
+      await open(tester);
+
+      Color? badgeColor(String category) {
+        final badge = tester.widget<DecoratedBox>(
+          find.byWidgetPredicate(
+            (widget) => switch (widget) {
+              DecoratedBox(child: Padding(child: Text(data: final label))) =>
+                label == category,
+              _ => false,
+            },
+          ),
+        );
+        return (badge.decoration as BoxDecoration).color;
+      }
+
+      expect(badgeColor('Зарплата'), isNot(badgeColor('Еда')));
+      expect(find.text('2026-11-13'), findsOneWidget);
+      expect(find.text('+251\u00a0511.00 RUB'), findsOneWidget);
+      expect(find.textContaining('TEST-123'), findsNothing);
+      expect(find.textContaining('Альфа'), findsNothing);
+      expect(find.text('Изменить'), findsNothing);
+
+      await openDetails(tester, 'Заработная плата');
+      expect(find.text('Детали операции'), findsOneWidget);
+      expect(find.textContaining('TEST-123'), findsOneWidget);
+      expect(find.textContaining('Альфа'), findsOneWidget);
+      expect(find.textContaining('сумма и валюта покупки'), findsOneWidget);
+    },
+  );
 
   Finder dropdown(int index) => find
       .descendant(
@@ -212,6 +288,7 @@ void main() {
       ),
     );
     await open(tester, rules: rules);
+    await openDetails(tester, 'Pet Shop');
     await tester.tap(find.text('Изменить'));
     await tester.pumpAndSettle();
     await tester.tap(dropdown(2));
@@ -327,6 +404,8 @@ void main() {
       expect(repository.lastInput!.accountAmount, '5000.01');
       expect(find.text('Завтрак'), findsOneWidget);
       expect(find.text('−12.34 EUR'), findsOneWidget);
+      expect(find.text('По счёту: −5 000.01 AMD'), findsNothing);
+      await openDetails(tester, 'Завтрак');
       expect(find.text('По счёту: −5 000.01 AMD'), findsOneWidget);
       await tester.tap(find.text('Изменить'));
       await tester.pumpAndSettle();
@@ -338,11 +417,13 @@ void main() {
       await tester.tap(find.text('Сохранить'));
       await tester.pumpAndSettle();
       expect(repository.lastInput!.accountAmount, '4999');
+      await openDetails(tester, 'Завтрак');
       await tester.tap(find.text('Удалить'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Отмена'));
       await tester.pumpAndSettle();
       expect(repository.entries, hasLength(1));
+      await openDetails(tester, 'Завтрак');
       await tester.tap(find.text('Удалить'));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -482,6 +563,7 @@ void main() {
     );
     await open(tester);
     expect(find.text('−12.34 AMD'), findsOneWidget);
+    await openDetails(tester, 'Ранее сохранено');
     await tester.tap(find.text('Изменить'));
     await tester.pumpAndSettle();
     expect(find.text('12.34'), findsOneWidget);

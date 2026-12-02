@@ -12,6 +12,8 @@ import 'notification_matches_repository.dart';
 import '../transfers/transfers_dialog.dart';
 import 'transactions_repository.dart';
 
+enum _TransactionAction { edit, delete }
+
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
   @override
@@ -25,6 +27,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final Set<String> _busy = {};
   late final AuthNavigation _navigation;
   String? _userId;
+  ModalRoute<_TransactionAction>? _detailsRoute;
 
   @override
   void initState() {
@@ -37,6 +40,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   void _onSessionChanged() {
     if (_userId == _navigation.userId) return;
     _userId = _navigation.userId;
+    final details = _detailsRoute;
+    if (details != null) {
+      _detailsRoute = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (details.isActive) details.navigator?.removeRoute(details);
+      });
+    }
     _search.clear();
     setState(() {
       _type = '';
@@ -736,257 +746,241 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
-  Widget _card(
-    TransactionEntry item, {
-    bool details = false,
-    VoidCallback? closeDetails,
-  }) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final amount = Money.formatStored(item.amount);
-    final accountAmount = Money.formatStored(item.accountAmount);
+  String _description(TransactionEntry item) {
+    if (item.description?.isNotEmpty == true) return item.description!;
+    if (item.isTransfer) return 'Внутренний перевод';
+    return item.type == 'income' ? 'Доход' : 'Расход';
+  }
+
+  String _amountLabel(TransactionEntry item, String amount, String currency) {
     final sign = item.type == 'income' ? '+' : '−';
-    final transfer = item.isTransfer;
-    final canEdit =
-        !_busy.contains(item.id) &&
-        item.transferGroupId == null &&
-        item.transferFeeGroupId == null;
-    final description = item.description?.isNotEmpty == true
-        ? item.description!
-        : transfer
-        ? 'Внутренний перевод'
-        : item.type == 'income'
-        ? 'Доход'
-        : 'Расход';
-    if (!details && MediaQuery.sizeOf(context).width < 560) {
-      return Card(
-        margin: const EdgeInsets.only(bottom: 10),
-        child: InkWell(
-          onTap: () => _showDetails(item),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    transfer
-                        ? Icons.swap_horiz_rounded
-                        : item.type == 'income'
-                        ? Icons.south_west_rounded
-                        : Icons.north_east_rounded,
-                    size: 20,
-                    color: scheme.primary,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${item.date} · ${item.accountName}${item.accountActive ? '' : ' · архив'} · ${item.categoryName}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '$sign$amount ${item.currency}',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    final amountWidget = Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          '$sign$amount ${item.currency}',
-          textAlign: TextAlign.end,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        if (item.currency != item.accountCurrency)
-          Text(
-            'По счёту: $sign$accountAmount ${item.accountCurrency}',
-            textAlign: TextAlign.end,
-            style: theme.textTheme.bodySmall,
-          ),
-      ],
+    return '$sign${Money.formatStored(amount)} $currency';
+  }
+
+  Widget _card(TransactionEntry item) {
+    final theme = Theme.of(context);
+    final amount = Text(
+      _amountLabel(item, item.amount, item.currency),
+      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
     );
+
     return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 560;
-            final details = Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(description, style: theme.textTheme.titleMedium),
-                const SizedBox(height: 6),
-                Text(
-                  '${item.date} · ${item.accountName}${item.accountActive ? '' : ' · архив'} · ${item.categoryName}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                if (item.postingDate != null)
-                  Text(
-                    'Дата проводки: ${item.postingDate} · код: ${item.bankOperationCode ?? '—'}',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                if (!item.originalAmountKnown)
-                  Text(
-                    'Сумма по счёту; сумма и валюта покупки в выписке не указаны.',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                if (transfer)
-                  Text(
-                    'Внутренний перевод · не доход и не расход',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                if (item.transferFeeGroupId != null)
-                  Text(
-                    'Комиссия перевода · расход',
-                    style: theme.textTheme.bodySmall,
-                  ),
-              ],
-            );
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        transfer
-                            ? Icons.swap_horiz_rounded
-                            : item.type == 'income'
-                            ? Icons.south_west_rounded
-                            : Icons.north_east_rounded,
-                        size: 20,
-                        color: scheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(child: details),
-                    if (wide) ...[
-                      const SizedBox(width: 20),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth * .38,
+      margin: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        onTap: () => _showDetails(item),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final textScale =
+                        MediaQuery.textScalerOf(context).scale(16) / 16;
+                    final inlineAmount =
+                        constraints.maxWidth >= 460 * textScale;
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _description(item),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              if (!inlineAmount) ...[
+                                const SizedBox(height: 2),
+                                amount,
+                              ],
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  _CategoryBadge(item.categoryName),
+                                  Text(
+                                    item.date,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                        child: amountWidget,
-                      ),
-                    ],
-                  ],
+                        if (inlineAmount) ...[
+                          const SizedBox(width: 16),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth * .40,
+                            ),
+                            child: amount,
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
-                if (!wide) ...[
-                  const SizedBox(height: 12),
-                  Align(alignment: Alignment.centerLeft, child: amountWidget),
-                ],
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton.icon(
-                      onPressed: canEdit
-                          ? () {
-                              closeDetails?.call();
-                              _edit(item);
-                            }
-                          : null,
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('Изменить'),
-                    ),
-                    TextButton.icon(
-                      onPressed: canEdit
-                          ? () {
-                              closeDetails?.call();
-                              _delete(item);
-                            }
-                          : null,
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('Удалить'),
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  void _showDetails(TransactionEntry item) {
-    showModalBottomSheet<void>(
+  Future<void> _showDetails(TransactionEntry item) async {
+    final owner = _userId;
+    if (owner == null) return;
+    final canEdit =
+        !_busy.contains(item.id) &&
+        item.transferGroupId == null &&
+        item.transferFeeGroupId == null;
+
+    ModalRoute<_TransactionAction>? route;
+    final action = await showAdaptiveAction<_TransactionAction>(
       context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (sheetContext) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * .85,
+      builder: (dialogContext) {
+        route = _detailsRoute = ModalRoute.of<_TransactionAction>(
+          dialogContext,
+        );
+        final theme = Theme.of(dialogContext);
+        return AdaptiveFormDialog(
+          title: const Text('Детали операции'),
+          width: 460,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_description(item), style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              Text(
+                _amountLabel(item, item.amount, item.currency),
+                style: theme.textTheme.titleLarge,
+              ),
+              if (item.currency != item.accountCurrency)
+                Text(
+                  'По счёту: ${_amountLabel(item, item.accountAmount, item.accountCurrency)}',
+                ),
+              const SizedBox(height: 12),
+              _CategoryBadge(item.categoryName),
+              const SizedBox(height: 8),
+              Text(
+                '${item.date} · ${item.accountName}${item.accountActive ? '' : ' · архив'}',
+              ),
+              if (item.postingDate != null)
+                Text(
+                  'Дата проводки: ${item.postingDate} · код: ${item.bankOperationCode ?? '—'}',
+                ),
+              if (!item.originalAmountKnown)
+                const Text(
+                  'Сумма по счёту; сумма и валюта покупки в выписке не указаны.',
+                ),
+              if (item.isTransfer)
+                const Text('Внутренний перевод · не доход и не расход'),
+              if (item.transferFeeGroupId != null)
+                const Text('Комиссия перевода · расход'),
+            ],
           ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-                  child: Text(
-                    'Детали операции',
-                    style: Theme.of(sheetContext).textTheme.titleLarge,
-                  ),
-                ),
-                _card(
-                  item,
-                  details: true,
-                  closeDetails: () => Navigator.of(sheetContext).pop(),
-                ),
-              ],
+          actions: [
+            if (canEdit) ...[
+              TextButton.icon(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, _TransactionAction.edit),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Изменить'),
+              ),
+              TextButton.icon(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, _TransactionAction.delete),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Удалить'),
+              ),
+            ],
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Закрыть'),
             ),
+          ],
+        );
+      },
+    );
+    if (_detailsRoute == route) _detailsRoute = null;
+    if (!mounted || _userId != owner) return;
+    switch (action) {
+      case _TransactionAction.edit:
+        await _edit(item);
+      case _TransactionAction.delete:
+        await _delete(item);
+      case null:
+        break;
+    }
+  }
+}
+
+class _CategoryBadge extends StatelessWidget {
+  const _CategoryBadge(this.name);
+
+  static const _palette = [
+    Color(0xff2d9466),
+    Color(0xffb4721b),
+    Color(0xff517ac6),
+    Color(0xffac5739),
+    Color(0xff198d96),
+    Color(0xff8457c5),
+    Color(0xffb75088),
+    Color(0xff6e8a32),
+    Color(0xffbc554e),
+    Color(0xff735ea4),
+    Color(0xff4978a0),
+  ];
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    // Keep the same color for a category across runs and platforms.
+    var hash = 5381;
+    for (final unit in name.trim().toLowerCase().codeUnits) {
+      hash = (33 * hash + unit) & 0xffffff;
+    }
+    final accent = _palette[hash % _palette.length];
+    final background = Color.alphaBlend(
+      accent.withValues(alpha: dark ? .37 : .25),
+      theme.colorScheme.surface,
+    );
+    final foreground = Color.alphaBlend(
+      accent.withValues(alpha: dark ? .24 : .42),
+      dark ? Colors.white : Colors.black,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        child: Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: foreground,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
