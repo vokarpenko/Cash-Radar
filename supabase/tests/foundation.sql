@@ -15,7 +15,8 @@ begin
   if (select count(*) from public.categories where user_id = '10000000-0000-4000-8000-000000000001') <> 19
     or (select count(*) from public.categories where user_id = '10000000-0000-4000-8000-000000000002') <> 19
   then raise exception 'Default category bootstrap failed'; end if;
-  if (select count(*) from public.banks) <> 3 then raise exception 'Bank seed failed'; end if;
+  if (select count(*) from public.banks where code in ('alfa_ru', 'acba_am', 'ameria_am', 'sber_ru', 'raiffeisen_ru')) <> 5
+  then raise exception 'Bank seed failed'; end if;
   if exists (select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relname in ('profiles','banks','accounts','categories') and not c.relrowsecurity)
   then raise exception 'RLS is not enabled'; end if;
@@ -52,7 +53,8 @@ begin
   if (select count(*) from public.profiles) <> 1 then raise exception 'Profile isolation failed'; end if;
   if (select count(*) from public.categories) <> 19 then raise exception 'Category isolation failed'; end if;
   if (select count(*) from public.accounts) <> 1 then raise exception 'Account isolation failed'; end if;
-  if (select count(*) from public.banks) <> 3 then raise exception 'Authenticated user cannot read banks'; end if;
+  if (select count(*) from public.banks where code in ('alfa_ru', 'acba_am', 'ameria_am', 'sber_ru', 'raiffeisen_ru')) <> 5
+  then raise exception 'Authenticated user cannot read banks'; end if;
 
   update public.profiles set display_name = 'Owner A' where id = '10000000-0000-4000-8000-000000000001';
   get diagnostics changed = row_count;
