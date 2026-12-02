@@ -1,4 +1,4 @@
-import { getDocument } from "npm:pdfjs-dist@5.6.205/legacy/build/pdf.mjs";
+import { getDocument } from "npm:pdfjs-dist@4.2.67/legacy/build/pdf.mjs";
 import {
   type Category,
   ImportFormatError,
