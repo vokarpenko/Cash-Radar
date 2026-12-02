@@ -25,6 +25,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
   final _rowsAnchor = GlobalKey();
   int _previewPage = 0;
   bool _reviewOnly = false;
+  final _editedCategories = <String, String>{};
   SelectedStatement? _file;
   final _password = TextEditingController();
   bool _busy = false;
@@ -49,6 +50,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       _file = null;
       _accountId = null;
       _selectedBatch = null;
+      _editedCategories.clear();
       _previewPage = 0;
       _reviewOnly = false;
       _error = null;
@@ -76,7 +78,9 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
   }
 
   void _openPreview(String id) {
+    ref.invalidate(importDetailProvider(id));
     setState(() {
+      _editedCategories.clear();
       _selectedBatch = id;
       _previewPage = 0;
       _reviewOnly = false;
@@ -306,7 +310,11 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       if (mounted &&
           version == _sessionVersion &&
           owner == _navigation.userId) {
-        ref.invalidate(importDetailProvider(batchId));
+        if (_selectedBatch == batchId) {
+          setState(() => _editedCategories[row.id!] = category.name);
+        } else {
+          ref.invalidate(importDetailProvider(batchId));
+        }
       }
     } catch (_) {
       if (mounted &&
@@ -319,7 +327,6 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
             ),
           ),
         );
-        ref.invalidate(importDetailProvider(batchId));
       }
     } finally {
       if (mounted && version == _sessionVersion) setState(() => _busy = false);
@@ -1039,7 +1046,8 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                             if (batch.status == 'ready' && row.id != null)
                               Semantics(
                                 button: true,
-                                label: 'Изменить категорию: ${row.category}',
+                                label:
+                                    'Изменить категорию: ${_editedCategories[row.id] ?? row.category}',
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(8),
                                   onTap: _busy
@@ -1049,7 +1057,10 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Flexible(
-                                        child: CategoryBadge(row.category),
+                                        child: CategoryBadge(
+                                          _editedCategories[row.id] ??
+                                              row.category,
+                                        ),
                                       ),
                                       const SizedBox(width: 4),
                                       Icon(
@@ -1102,9 +1113,10 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                           Text(
                             'Дата проводки: ${row.postingDate} · код: ${row.bankOperationCode ?? '—'}${row.mcc == null ? '' : ' · MCC: ${row.mcc}'}',
                           ),
-                        if (row.categorizationSource != null)
+                        if (row.categorizationSource != null ||
+                            _editedCategories.containsKey(row.id))
                           Text(
-                            'Категория: ${switch (row.categorizationSource) {
+                            'Категория: ${switch (_editedCategories.containsKey(row.id) ? 'manual' : row.categorizationSource) {
                               'rule' => 'автоматически по вашему правилу · запрос к Gemini не нужен',
                               'alias' => 'алиас',
                               'mcc' => 'MCC',

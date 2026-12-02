@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/features/transactions/transactions_screen.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/categorization/rules_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
@@ -58,13 +61,15 @@ class MemoryTransactions implements TransactionsRepository {
 
   final List<TransactionEntry> entries = [];
   TransactionInput? lastInput;
+  Completer<List<TransactionEntry>>? pendingLoad;
   @override
   Future<List<TransactionCategory>> loadCategories() async => [
     const TransactionCategory(id: 'food', name: 'Еда', kind: 'expense'),
     const TransactionCategory(id: 'salary', name: 'Зарплата', kind: 'income'),
   ];
   @override
-  Future<List<TransactionEntry>> loadTransactions() async => List.of(entries);
+  Future<List<TransactionEntry>> loadTransactions() async =>
+      pendingLoad == null ? List.of(entries) : await pendingLoad!.future;
   TransactionEntry entry(String id, TransactionInput input) => TransactionEntry(
     id: id,
     accountId: input.accountId,
@@ -151,6 +156,68 @@ void main() {
     await tester.tap(find.text(title));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('keeps the transaction list visible while refreshing', (
+    tester,
+  ) async {
+    repository.entries.add(
+      repository.entry(
+        't1',
+        const TransactionInput(
+          accountId: 'a1',
+          categoryId: 'food',
+          type: 'expense',
+          date: '2026-11-10',
+          amount: '12',
+          currency: 'AMD',
+          accountAmount: '12',
+          accountCurrency: 'AMD',
+          description: 'Покупка',
+        ),
+      ),
+    );
+    await open(tester);
+    final before = tester.getTopLeft(find.text('Покупка'));
+    repository.pendingLoad = Completer<List<TransactionEntry>>();
+    ProviderScope.containerOf(
+      tester.element(find.byType(TransactionsScreen)),
+    ).invalidate(transactionsProvider);
+    await tester.pump();
+    expect(find.text('Покупка'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Покупка')), before);
+    repository.pendingLoad!.complete(List.of(repository.entries));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Покупка')), before);
+  });
+
+  testWidgets('hides transactions from the previous user during loading', (
+    tester,
+  ) async {
+    repository.entries.add(
+      repository.entry(
+        't1',
+        const TransactionInput(
+          accountId: 'a1',
+          categoryId: 'food',
+          type: 'expense',
+          date: '2026-11-10',
+          amount: '12',
+          currency: 'AMD',
+          accountAmount: '12',
+          accountCurrency: 'AMD',
+          description: 'Личная покупка',
+        ),
+      ),
+    );
+    await open(tester);
+    expect(find.text('Личная покупка'), findsOneWidget);
+    repository.pendingLoad = Completer<List<TransactionEntry>>();
+    auth.changeUser('another-user');
+    await tester.pump();
+    expect(find.text('Личная покупка'), findsNothing);
+    repository.pendingLoad!.complete([]);
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('mobile filters and operation details are available on demand', (
     tester,

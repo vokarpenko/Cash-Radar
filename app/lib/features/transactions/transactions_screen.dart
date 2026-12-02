@@ -345,7 +345,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ...transactions.when<List<Widget>>(
-          skipLoadingOnRefresh: false,
+          skipLoadingOnRefresh: true,
           skipLoadingOnReload: false,
           loading: () => const [SliverToBoxAdapter(child: SkeletonList())],
           error: (e, s) => [

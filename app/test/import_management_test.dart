@@ -57,6 +57,8 @@ class MemoryImports implements ImportsRepository {
   String? reviewDecision;
   String selectedCategory = 'Продукты';
   String? savedCategoryId;
+  int detailLoads = 0;
+  Completer<void>? categorySave;
   List<ImportRow>? fixtureRows;
   int confirms = 0, cancellations = 0;
   String? submittedOwner, submittedAccount, submittedPassword;
@@ -78,41 +80,45 @@ class MemoryImports implements ImportsRepository {
   @override
   Future<List<ImportBatch>> loadBatches() async => prepared ? [batch] : [];
   @override
-  Future<ImportDetail> loadDetail(String id) async => ImportDetail(
-    batch,
-    status == 'cancelled'
-        ? []
-        : fixtureRows ??
-              [
-                ImportRow(
-                  id: 'item',
-                  candidates: hasCandidate
-                      ? [
-                          const ImportCandidate(
-                            itemId: 'item',
-                            type: 'transaction',
-                            date: '2026-11-10',
-                            source: 'manual',
-                            description: 'Покупка',
-                          ),
-                        ]
-                      : const [],
-                  candidateSignature: hasCandidate ? 'signature' : null,
-                  duplicateDecision: reviewDecision,
-                  duplicateSignature: reviewDecision == null
-                      ? null
-                      : 'signature',
-                  rowNumber: 2,
-                  date: '2026-11-11',
-                  type: 'expense',
-                  amount: '12.34',
-                  currency: 'EUR',
-                  accountAmount: '5000.00',
-                  category: selectedCategory,
-                  description: 'Покупка',
-                ),
-              ],
-  );
+  Future<ImportDetail> loadDetail(String id) async {
+    detailLoads++;
+    return ImportDetail(
+      batch,
+      status == 'cancelled'
+          ? []
+          : fixtureRows ??
+                [
+                  ImportRow(
+                    id: 'item',
+                    candidates: hasCandidate
+                        ? [
+                            const ImportCandidate(
+                              itemId: 'item',
+                              type: 'transaction',
+                              date: '2026-11-10',
+                              source: 'manual',
+                              description: 'Покупка',
+                            ),
+                          ]
+                        : const [],
+                    candidateSignature: hasCandidate ? 'signature' : null,
+                    duplicateDecision: reviewDecision,
+                    duplicateSignature: reviewDecision == null
+                        ? null
+                        : 'signature',
+                    rowNumber: 2,
+                    date: '2026-11-11',
+                    type: 'expense',
+                    amount: '12.34',
+                    currency: 'EUR',
+                    accountAmount: '5000.00',
+                    category: selectedCategory,
+                    description: 'Покупка',
+                  ),
+                ],
+    );
+  }
+
   @override
   Future<PrepareResult> prepare(
     String accountId,
@@ -130,6 +136,7 @@ class MemoryImports implements ImportsRepository {
   @override
   Future<void> setItemCategory(String itemId, String categoryId) async {
     savedCategoryId = categoryId;
+    if (categorySave != null) await categorySave!.future;
     selectedCategory = 'Транспорт';
   }
 
@@ -254,14 +261,42 @@ void main() {
     await open(tester);
     await prepare(tester);
     await tester.ensureVisible(find.text('Продукты'));
+    await tester.pumpAndSettle();
+    final rowPosition = tester.getTopLeft(find.text('Строка 2'));
+    final loadsBefore = imports.detailLoads;
+    imports.categorySave = Completer<void>();
     await tester.tap(find.text('Продукты'));
     await tester.pumpAndSettle();
     expect(find.text('Транспорт'), findsOneWidget);
     expect(find.text('Зарплата'), findsNothing);
     await tester.tap(find.text('Транспорт'));
     await tester.pumpAndSettle();
+    expect(find.text('Продукты'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Строка 2')), rowPosition);
+    imports.categorySave!.complete();
+    await tester.pumpAndSettle();
     expect(imports.savedCategoryId, 'transport');
     expect(find.text('Транспорт'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Строка 2')), rowPosition);
+    expect(imports.detailLoads, loadsBefore);
+  });
+
+  testWidgets('keeps the previous category if saving fails', (tester) async {
+    await open(tester);
+    await prepare(tester);
+    imports.categorySave = Completer<void>();
+    await tester.ensureVisible(find.text('Продукты'));
+    await tester.tap(find.text('Продукты'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Транспорт'));
+    await tester.pumpAndSettle();
+    imports.categorySave!.completeError(Exception('save failed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Продукты'), findsOneWidget);
+    expect(
+      find.text('Не удалось сохранить категорию. Попробуйте ещё раз.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

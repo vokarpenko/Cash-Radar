@@ -88,7 +88,7 @@ final authNavigationProvider = Provider<AuthNavigation>(
         ref.invalidate(monthlyAnalyticsProvider);
         ref.invalidate(periodReportProvider);
         ref.invalidate(baseCurrencyProvider);
-        ref.invalidate(transactionsProvider);
+        ref.invalidate(transactionsProvider, asReload: true);
         ref.invalidate(pendingNotificationsProvider);
         ref.invalidate(matchedNotificationsProvider);
         ref.invalidate(notificationMatchCandidatesProvider);
