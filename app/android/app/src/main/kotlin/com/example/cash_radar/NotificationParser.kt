@@ -12,7 +12,7 @@ object NotificationParser {
     const val ACBA = "am.acba.ACBA_Mobile"
     const val ALFA = "ru.alfabank.mobile.android"
     val allowedPackages = setOf(WALLET, AMERIA, ACBA, ALFA)
-    private val sensitive = Regex("(?iu)(\\botp\\b|one[ -]?time|pass(?:word|code)|verification code|\\bcode\\b|\\bкод\\b|одноразов|парол)")
+    private val sensitive = Regex("(?iu)(\\botp\\b|one[ -]?time|pass(?:word|code)|verification|authentication|security code|\\bcode\\b|\\bкод\\b|одноразов|парол|подтверждени[ея]|вход в (?:аккаунт|приложение))")
     private val currency = "(AMD|RUB|USD|EUR)"
     private val money = "([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)"
     private val maskedCard = "[0-9]{4}\\*{3}([0-9]{4}),?"
@@ -23,6 +23,17 @@ object NotificationParser {
     private val alfaTransfer = Regex("(?i)^Перевод на сумму ([0-9]+(?:[.,][0-9]{1,2})?) (?:RUR|RUB|₽) из .{2,120} от .{2,120} по СБП\\.$")
     private val alfaSalary = Regex("(?i)^Пополнение \\+([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽$")
     private val alfaSalaryBody = Regex("(?i)^Карта [•·*]{1,4}([0-9]{4})\\. Зачисление зарплаты\\. Доступно [0-9 ,\\.]+\\s*₽$")
+    fun acceptsTitle(packageName:String, title:String?):Boolean {
+        if (title == null || title.length > 500 || sensitive.containsMatchIn(title)) return false
+        val t = title.trim()
+        return when (packageName) {
+            WALLET -> t.isNotEmpty()
+            AMERIA -> t.equals("АРКА транзакции", true) || t.equals("ARKA transactions", true)
+            ACBA -> t.equals("ACBA BANK", true)
+            ALFA -> t.equals("Уведомление", true) || alfaSalary.matches(t)
+            else -> false
+        }
+    }
     data class Event(val source:String, val kind:String, val amount:String, val currency:String, val merchant:String, val cardLast4:String?, val occurredAtMillis:Long, val timeSource:String)
     private fun amount(value:String):String? {
         val plain = value.replace(",", "")
@@ -33,7 +44,7 @@ object NotificationParser {
     }
     private fun merchant(value:String):String? {
         val x=value.trim().replace(Regex("\\s+")," ")
-        if(x.length !in 2..120 || x.count { it in '0'..'9' } >= 8 || Regex("(?i)https?://|www\\.|@").containsMatchIn(x) || sensitive.containsMatchIn(x)) return null
+        if(x.length !in 2..120 || x.count { it in '0'..'9' } >= 4 || Regex("(?i)https?://|www\\.|@").containsMatchIn(x) || sensitive.containsMatchIn(x)) return null
         return x
     }
     private fun date(value:String):Long? = try {
@@ -42,7 +53,7 @@ object NotificationParser {
         format.parse(value)?.time
     } catch (_:Exception) { null }
     fun parse(packageName:String, title:String?, body:String?, postedAtMillis:Long):Event? {
-        if(packageName !in allowedPackages || title == null || body == null || title.length>500 || body.length>2000) return null
+        if(!acceptsTitle(packageName, title) || title == null || body == null || body.length>2000) return null
         if(sensitive.containsMatchIn(title) || sensitive.containsMatchIn(body)) return null
         val t=title.trim(); val text=body.trim().replace(Regex("\\s+")," ")
         if(postedAtMillis<=0) return null

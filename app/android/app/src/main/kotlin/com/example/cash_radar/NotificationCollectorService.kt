@@ -22,6 +22,7 @@ class NotificationCollectorService : NotificationListenerService() {
         val installation=NotificationStore.installation(this) ?: return
         val extras=sbn.notification.extras ?: return
         val title=extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        if(!NotificationParser.acceptsTitle(sbn.packageName,title)) return
         val body=(extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()
         val parsed=NotificationParser.parse(sbn.packageName,title,body,sbn.postTime) ?: return
         val notificationKey=sbn.key

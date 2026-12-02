@@ -30,6 +30,10 @@ class NotificationParserTest {
         assertEquals("pre_purchase",hold.kind);assertEquals("pre_purchase_completion",completion.kind);assertNotEquals(hold.amount,completion.amount)
     }
     @Test fun rejectsMessagesOtpUnknownTruncatedAndFullCardNumbers() {
+        assertFalse(NotificationParser.acceptsTitle(NotificationParser.ALFA,"Код подтверждения"))
+        assertFalse(NotificationParser.acceptsTitle(NotificationParser.AMERIA,"Код для входа"))
+        assertNull(NotificationParser.parse(NotificationParser.ALFA,"Уведомление","Код подтверждения: 123456",time))
+        assertNull(NotificationParser.parse(NotificationParser.WALLET,"Shop 123456","AMD 10.00 with Mastercard ••1111",time))
         assertNull(NotificationParser.parse(NotificationParser.WALLET,"Synthetic Shop","DECLINED - AMD 3,289.60 with Ameriabank Mastercard Standard ••1111",time))
         assertNull(NotificationParser.parse("com.google.android.apps.messaging","Synthetic sender","Your OTP for purchase is 123456",time))
         assertNull(NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK","OTP 123456 PRE-PURCHASE 10.00 AMD 4355***2222, SYNTHETIC SHOP 11.11.2026 22:47",time))
