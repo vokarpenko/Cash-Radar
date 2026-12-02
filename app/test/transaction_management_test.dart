@@ -246,6 +246,51 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets(
+    'transaction list reaches the navigation bar and has space at the end',
+    (tester) async {
+      for (var i = 0; i < 12; i++) {
+        repository.entries.add(
+          repository.entry(
+            '$i',
+            TransactionInput(
+              accountId: 'a1',
+              categoryId: 'food',
+              type: 'expense',
+              date: '2026-11-10',
+              amount: '12',
+              currency: 'AMD',
+              accountAmount: '12',
+              accountCurrency: 'AMD',
+              description: 'Покупка $i',
+            ),
+          ),
+        );
+      }
+      await open(tester, size: const Size(390, 800));
+      final list = find.descendant(
+        of: find.byType(TransactionsScreen),
+        matching: find.byType(CustomScrollView),
+      );
+      final bottomBar = find.byType(NavigationBar);
+      expect(tester.getBottomLeft(list).dy, tester.getTopLeft(bottomBar).dy);
+      final scrollable = find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scrollable).position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.text('Покупка 11'), findsOneWidget);
+      final lastCard = find
+          .ancestor(of: find.text('Покупка 11'), matching: find.byType(Card))
+          .first;
+      expect(
+        tester.getTopLeft(bottomBar).dy - tester.getBottomLeft(lastCard).dy,
+        16,
+      );
+    },
+  );
+
   testWidgets('mobile filters and operation details are available on demand', (
     tester,
   ) async {
