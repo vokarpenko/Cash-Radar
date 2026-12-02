@@ -882,11 +882,13 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                   ),
                 if ((batch.status == 'ready' || batch.status == 'completed') &&
                     (batch.format == 'ameria_xlsx_v1' ||
-                        batch.format == 'acba_xlsx_v1'))
+                        batch.format == 'acba_xlsx_v1' ||
+                        batch.format == 'raiffeisen_csv_v1'))
                   AiImportPanel(
                     key: ValueKey(batch.id),
                     batchId: batch.id,
                     completed: batch.status == 'completed',
+                    preselect: batch.format != 'raiffeisen_csv_v1',
                   ),
                 if (data.rows.isNotEmpty) ...[
                   SizedBox(key: _rowsAnchor, height: 16),

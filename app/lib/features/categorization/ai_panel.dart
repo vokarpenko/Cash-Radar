@@ -12,9 +12,11 @@ class AiImportPanel extends ConsumerStatefulWidget {
     super.key,
     required this.batchId,
     required this.completed,
+    this.preselect = true,
   });
   final String batchId;
   final bool completed;
+  final bool preselect;
   @override
   ConsumerState<AiImportPanel> createState() => _AiImportPanelState();
 }
@@ -53,7 +55,9 @@ class _AiImportPanelState extends ConsumerState<AiImportPanel> {
             .toList();
         _selected
           ..clear()
-          ..addAll(initiallySelectedAiGroups(_candidates!));
+          ..addAll(
+            widget.preselect ? initiallySelectedAiGroups(_candidates!) : {},
+          );
       });
     } catch (_) {
       if (_sameUser) {
@@ -125,6 +129,10 @@ class _AiImportPanelState extends ConsumerState<AiImportPanel> {
         const Text(
           'Выбранные описания и тип операции будут отправлены в Google целиком, включая номера и личные данные, если они есть в описании. На бесплатном тарифе Google может использовать запросы для улучшения сервисов. Снимите отметки с описаний, которые не хотите отправлять.',
         ),
+        if (!widget.preselect)
+          const Text(
+            'Для Райффайзенбанка выберите описания вручную. Описания длиннее 80 символов в список не входят.',
+          ),
         if (widget.completed)
           const Text(
             'Созданные правила применятся к следующим импортам. Уже импортированные операции автоматически не изменятся.',
