@@ -595,24 +595,48 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      const ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        childrenPadding: EdgeInsets.only(bottom: 8),
-                        title: Text('Формат CSV и особенности импорта'),
+                      ExpansionTile(
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          12,
+                          0,
+                          12,
+                          12,
+                        ),
+                        title: Text(
+                          'Формат CSV',
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
                         children: [
-                          Text(
-                            'Банковские операции без категории относятся к прочим доходам или расходам. Блокировки без проводки не создают операцию.',
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Дата — ГГГГ-ММ-ДД, тип — income или expense. '
+                              'Укажите существующую категорию и сумму до двух знаков. '
+                              'Сумму с запятой заключите в кавычки. '
+                              'При другой валюте заполните account_amount.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
                           ),
-                          SizedBox(height: 8),
-                          Text(
-                            'Для CSV укажите дату в формате ГГГГ-ММ-ДД, тип income или expense и существующую категорию. Суммы — с точкой и не более двух знаков после неё. Для другой валюты заполните account_amount.',
-                          ),
-                          SizedBox(height: 8),
-                          SelectableText(
-                            'date,type,amount,currency,account_amount,category,description',
-                          ),
-                          SelectableText(
-                            '2026-11-11,expense,12.34,AMD,,Продукты,Покупка',
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: SelectableText(
+                                'date,type,amount,currency,account_amount,category,description\n'
+                                '2026-11-11,expense,12.34,AMD,,Продукты,Покупка',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(fontFamily: 'monospace'),
+                              ),
+                            ),
                           ),
                         ],
                       ),
