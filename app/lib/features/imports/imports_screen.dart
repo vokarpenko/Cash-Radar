@@ -8,6 +8,7 @@ import '../../app/ledger_updates.dart';
 import '../accounts/accounts_repository.dart';
 import '../accounts/money.dart';
 import '../categorization/ai_panel.dart';
+import '../transactions/transactions_repository.dart';
 import 'import_repository.dart';
 
 class ImportsScreen extends ConsumerStatefulWidget {
@@ -229,6 +230,99 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       }
     } finally {
       if (mounted && _sessionVersion == version) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _chooseCategory(ImportRow row, String batchId) async {
+    final owner = _navigation.userId;
+    final version = _sessionVersion;
+    if (row.id == null || owner == null || _busy) return;
+    final category = await showDialog<TransactionCategory>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Выберите категорию'),
+        content: SizedBox(
+          width: 400,
+          child: Consumer(
+            builder: (context, ref, _) {
+              return ref
+                  .watch(transactionCategoriesProvider)
+                  .when(
+                    loading: () => const SkeletonList(card: false),
+                    error: (_, _) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Не удалось загрузить категории.'),
+                        TextButton(
+                          onPressed: () =>
+                              ref.invalidate(transactionCategoriesProvider),
+                          child: const Text('Повторить'),
+                        ),
+                      ],
+                    ),
+                    data: (categories) {
+                      final matching = categories
+                          .where((c) => c.kind == row.type)
+                          .toList();
+                      if (matching.isEmpty) {
+                        return const Text('Нет доступных категорий.');
+                      }
+                      return SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final category in matching)
+                              ListTile(
+                                title: Text(category.name),
+                                onTap: () => Navigator.pop(context, category),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
+        ],
+      ),
+    );
+    if (category == null ||
+        !mounted ||
+        version != _sessionVersion ||
+        owner != _navigation.userId) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(importsRepositoryProvider)
+          .setItemCategory(row.id!, category.id);
+      if (mounted &&
+          version == _sessionVersion &&
+          owner == _navigation.userId) {
+        ref.invalidate(importDetailProvider(batchId));
+      }
+    } catch (_) {
+      if (mounted &&
+          version == _sessionVersion &&
+          owner == _navigation.userId) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Не удалось сохранить категорию. Попробуйте ещё раз.',
+            ),
+          ),
+        );
+        ref.invalidate(importDetailProvider(batchId));
+      }
+    } finally {
+      if (mounted && version == _sessionVersion) setState(() => _busy = false);
     }
   }
 
@@ -942,7 +1036,35 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                           ).colorScheme.onSurface,
                                   ),
                             ),
-                            CategoryBadge(row.category),
+                            if (batch.status == 'ready' && row.id != null)
+                              Semantics(
+                                button: true,
+                                label: 'Изменить категорию: ${row.category}',
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: _busy
+                                      ? null
+                                      : () => _chooseCategory(row, batch.id),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: CategoryBadge(row.category),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.edit_outlined,
+                                        size: 15,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            else
+                              CategoryBadge(row.category),
                             Text(
                               row.date,
                               style: Theme.of(context).textTheme.bodySmall

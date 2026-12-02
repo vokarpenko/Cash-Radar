@@ -5,6 +5,7 @@ import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/imports/import_repository.dart';
 import 'package:cash_radar/main.dart';
+import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,6 +55,8 @@ class MemoryImports implements ImportsRepository {
   bool prepared = false, duplicate = false, hasCandidate = false;
   bool needsCategoryReview = false;
   String? reviewDecision;
+  String selectedCategory = 'Продукты';
+  String? savedCategoryId;
   List<ImportRow>? fixtureRows;
   int confirms = 0, cancellations = 0;
   String? submittedOwner, submittedAccount, submittedPassword;
@@ -105,7 +108,7 @@ class MemoryImports implements ImportsRepository {
                   amount: '12.34',
                   currency: 'EUR',
                   accountAmount: '5000.00',
-                  category: 'Продукты',
+                  category: selectedCategory,
                   description: 'Покупка',
                 ),
               ],
@@ -122,6 +125,12 @@ class MemoryImports implements ImportsRepository {
     submittedPassword = password;
     prepared = true;
     return PrepareResult('batch', duplicate);
+  }
+
+  @override
+  Future<void> setItemCategory(String itemId, String categoryId) async {
+    savedCategoryId = categoryId;
+    selectedCategory = 'Транспорт';
   }
 
   @override
@@ -186,6 +195,20 @@ void main() {
           ),
           statementFilePickerProvider.overrideWithValue(picker),
           importsRepositoryProvider.overrideWithValue(imports),
+          transactionCategoriesProvider.overrideWith(
+            (ref) async => [
+              const TransactionCategory(
+                id: 'transport',
+                name: 'Транспорт',
+                kind: 'expense',
+              ),
+              const TransactionCategory(
+                id: 'salary',
+                name: 'Зарплата',
+                kind: 'income',
+              ),
+            ],
+          ),
         ],
         child: CashRadarApp(auth: auth),
       ),
@@ -226,6 +249,20 @@ void main() {
     await tester.tap(find.text('Подготовить импорт'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('changes a preview category before confirmation', (tester) async {
+    await open(tester);
+    await prepare(tester);
+    await tester.ensureVisible(find.text('Продукты'));
+    await tester.tap(find.text('Продукты'));
+    await tester.pumpAndSettle();
+    expect(find.text('Транспорт'), findsOneWidget);
+    expect(find.text('Зарплата'), findsNothing);
+    await tester.tap(find.text('Транспорт'));
+    await tester.pumpAndSettle();
+    expect(imports.savedCategoryId, 'transport');
+    expect(find.text('Транспорт'), findsOneWidget);
+  });
 
   testWidgets(
     'shows Gmail authorization failure without exposing message data',

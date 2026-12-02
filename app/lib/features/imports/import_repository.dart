@@ -257,6 +257,7 @@ abstract interface class ImportsRepository {
     String? password,
   });
   Future<void> resolveDuplicate(String itemId, String decision);
+  Future<void> setItemCategory(String itemId, String categoryId);
   Future<void> reapplyCategories(String batchId);
   Future<String> repeat(String batchId);
   Future<void> confirm(String id);
@@ -449,6 +450,14 @@ class SupabaseImportsRepository implements ImportsRepository {
     await client.rpc(
       'resolve_import_duplicate',
       params: {'p_item_id': itemId, 'p_decision': decision},
+    );
+  }
+
+  @override
+  Future<void> setItemCategory(String itemId, String categoryId) async {
+    await client.rpc(
+      'set_import_item_category',
+      params: {'p_item_id': itemId, 'p_category_id': categoryId},
     );
   }
 
