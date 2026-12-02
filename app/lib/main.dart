@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -98,23 +99,54 @@ class _StartupAppState extends State<StartupApp> {
       MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(Brightness.light),
-        home: const Scaffold(
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+        home: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: const SystemUiOverlayStyle(
+            statusBarColor: Color(0xffffd000),
+            statusBarIconBrightness: Brightness.dark,
+            systemNavigationBarColor: Color(0xffffd000),
+            systemNavigationBarIconBrightness: Brightness.dark,
+          ),
+          child: Scaffold(
+            backgroundColor: const Color(0xffffd000),
+            body: Stack(
+              alignment: Alignment.center,
               children: [
-                Image(
-                  image: AssetImage('assets/brand/icon.png'),
-                  width: 96,
-                  height: 96,
+                const Center(
+                  child: Image(
+                    image: AssetImage('assets/brand/startup_logo.png'),
+                    width: 192,
+                    height: 192,
+                  ),
                 ),
-                SizedBox(height: 16),
-                Text(
-                  'CashRadar',
-                  style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
+                Center(
+                  child: Transform.translate(
+                    offset: const Offset(0, 128),
+                    child: Builder(
+                      builder: (context) => TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: 1),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 550),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, value, child) => Opacity(
+                          opacity: value,
+                          child: Transform.translate(
+                            offset: Offset(0, 18 * (1 - value)),
+                            child: child,
+                          ),
+                        ),
+                        child: const Text(
+                          'CashRadar',
+                          style: TextStyle(
+                            color: Color(0xff20201e),
+                            fontSize: 32,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-                SizedBox(height: 24),
-                CircularProgressIndicator(),
               ],
             ),
           ),

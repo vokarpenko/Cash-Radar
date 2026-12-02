@@ -96,6 +96,19 @@ void main() {
     expect(find.text('CashRadar'), findsOneWidget);
     expect(find.byType(AuthScreen), findsNothing);
     expect(find.byType(DashboardScreen), findsNothing);
+    final logo = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName ==
+              'assets/brand/startup_logo.png',
+    );
+    final center = tester.getCenter(logo);
+    expect(center, tester.getCenter(find.byType(Scaffold)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getCenter(logo), center);
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    expect(scaffold.backgroundColor, const Color(0xffffd000));
 
     initialization.complete(app());
     await tester.pumpAndSettle();
