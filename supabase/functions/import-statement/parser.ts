@@ -31,10 +31,23 @@ const header = [
 ];
 const currencies = new Set(["AMD", "RUB", "USD", "EUR"]);
 const limitRows = 500;
+export const raiffeisenHeader = [
+  "Дата операции",
+  "Выполнено банком",
+  "Номер документа",
+  "Сумма в валюте операции (поступления)",
+  "Сумма в валюте операции (расходы)",
+  "Валюта операции",
+  "Сумма в валюте счета (поступления)",
+  "Сумма в валюте счета (расходы)",
+  "Валюта счета",
+  "Детали операции (назначение платежа)",
+  "Номер карты",
+];
 
 export function detectFormat(
   bytes: Uint8Array,
-): "pdf" | "xlsx" | "encrypted_xlsx" | "csv" | "unknown" {
+): "pdf" | "xlsx" | "encrypted_xlsx" | "csv" | "raiffeisen_csv" | "unknown" {
   if (
     bytes.length >= 5 && new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-"
   ) return "pdf";
@@ -52,13 +65,18 @@ export function detectFormat(
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
       .replace(/^\uFEFF/, "");
     const first = text.split(/\r?\n/, 1)[0];
-    return first === header.join(",") ? "csv" : "unknown";
+    if (first === header.join(",")) return "csv";
+    return first === raiffeisenHeader.join(";") ? "raiffeisen_csv" : "unknown";
   } catch {
     return "unknown";
   }
 }
 
-function parseRows(text: string): Array<{ values: string[]; line: number }> {
+export function parseRows(
+  text: string,
+  delimiter = ",",
+  maxColumns = header.length,
+): Array<{ values: string[]; line: number }> {
   if (text.includes("\u0000")) {
     throw new ImportFormatError("CSV содержит недопустимый символ.");
   }
@@ -95,7 +113,7 @@ function parseRows(text: string): Array<{ values: string[]; line: number }> {
         field += c;
         if (c === "\n" || (c === "\r" && text[i + 1] !== "\n")) line++;
       }
-    } else if (c === ",") pushField();
+    } else if (c === delimiter) pushField();
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && text[i + 1] === "\n") i++;
       pushRow();
@@ -108,7 +126,7 @@ function parseRows(text: string): Array<{ values: string[]; line: number }> {
       }
       field += c;
     }
-    if (field.length > 8192 || row.length > header.length) {
+    if (field.length > 8192 || row.length > maxColumns) {
       throw new ImportFormatError(
         "CSV содержит слишком длинное поле или лишние столбцы.",
       );

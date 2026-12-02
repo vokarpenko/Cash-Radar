@@ -3,6 +3,7 @@ import { parseAcbaXlsx } from "./acba.ts";
 import { decryptAcba } from "./encrypted.ts";
 import { parseAmeriaXlsx } from "./ameria.ts";
 import { parseSberPdf } from "./sber.ts";
+import { parseRaiffeisenCsv } from "./raiffeisen.ts";
 import {
   type Category,
   detectFormat,
@@ -156,11 +157,11 @@ export async function handleImport(
     const format = detectFormat(bytes);
     if (
       format !== "csv" && format !== "xlsx" && format !== "encrypted_xlsx" &&
-      format !== "pdf"
+      format !== "pdf" && format !== "raiffeisen_csv"
     ) {
       throw new HttpError(
         422,
-        "Формат не распознан. Поддерживаются CashRadar CSV и выписки Ameria, ACBA и Альфа-Банка XLSX.",
+        "Формат не распознан. Поддерживаются выписки Райффайзенбанка, Сбербанка, Ameria, ACBA, Альфа-Банка и CashRadar CSV.",
       );
     }
     const headers = { apikey: service, Authorization: `Bearer ${service}` };
@@ -196,17 +197,24 @@ export async function handleImport(
       const banks = await bankResponse.json();
       bankCode = banks[0]?.code ?? null;
       if (
-        !["ameria_am", "acba_am", "alfa_ru", "sber_ru"].includes(bankCode ?? "")
+        !["ameria_am", "acba_am", "alfa_ru", "sber_ru", "raiffeisen_ru"]
+          .includes(bankCode ?? "")
       ) {
         throw new HttpError(
           400,
-          "Для банковской выписки выберите счёт Ameria, ACBA или Альфа-Банка.",
+          "Выберите счёт соответствующего банка.",
         );
       }
       if ((format === "pdf") !== (bankCode === "sber_ru")) {
         throw new HttpError(
           400,
           "PDF-выписку Сбербанка импортируйте на счёт Сбербанка.",
+        );
+      }
+      if ((format === "raiffeisen_csv") !== (bankCode === "raiffeisen_ru")) {
+        throw new HttpError(
+          400,
+          "CSV-выписку Райффайзенбанка импортируйте на его счёт.",
         );
       }
       if (format === "encrypted_xlsx" && bankCode !== "acba_am") {
@@ -250,6 +258,8 @@ export async function handleImport(
     let parsed;
     if (format === "csv") {
       parsed = parseCashRadarCsv(bytes, account.currency, categories);
+    } else if (format === "raiffeisen_csv") {
+      parsed = parseRaiffeisenCsv(bytes, account.currency, categories);
     } else if (format === "pdf") {
       parsed = await parseSberPdf(bytes, account.currency, categories);
     } else {
@@ -264,6 +274,8 @@ export async function handleImport(
     }
     const importFormat = format === "csv"
       ? "cashradar_csv_v1"
+      : format === "raiffeisen_csv"
+      ? "raiffeisen_csv_v1"
       : format === "pdf"
       ? "sber_pdf_v1"
       : bankCode === "alfa_ru"
@@ -272,7 +284,11 @@ export async function handleImport(
       ? "acba_xlsx_v1"
       : "ameria_xlsx_v1";
     const objectPath = `${user.id}/${hash}.${
-      format === "csv" ? "csv" : format === "pdf" ? "pdf" : "xlsx"
+      format === "csv" || format === "raiffeisen_csv"
+        ? "csv"
+        : format === "pdf"
+        ? "pdf"
+        : "xlsx"
     }`;
     const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
     const upload = await fetch(

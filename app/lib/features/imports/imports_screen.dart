@@ -496,14 +496,14 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Ameria, ACBA, Альфа-Банк · XLSX; Сбербанк · PDF; CashRadar CSV · до 1 МиБ и 500 операций',
+                        'Ameria, ACBA, Альфа-Банк · XLSX; Сбербанк · PDF; Райффайзенбанк и CashRadar · CSV. До 1 МиБ и 500 операций.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'Сверьте счёт Сбербанка с номером в выписке: приложение не проверяет номер автоматически.',
+                        'Для Сбербанка и Райффайзенбанка проверьте выбранный счёт: номер автоматически не сверяется.',
                       ),
                       const SizedBox(height: 20),
                       accounts.when(
@@ -818,6 +818,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                         'acba_xlsx_v1' => 'ACBA XLSX',
                         'alfa_xlsx_v1' => 'Альфа-Банк XLSX',
                         'sber_pdf_v1' => 'Сбербанк PDF',
+                        'raiffeisen_csv_v1' => 'Райффайзенбанк CSV',
                         _ => 'CashRadar CSV',
                       },
                       icon: Icons.description_outlined,
