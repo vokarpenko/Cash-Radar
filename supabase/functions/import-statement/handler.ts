@@ -2,6 +2,7 @@ import { parseAlfaXlsx } from "./alfa.ts";
 import { parseAcbaXlsx } from "./acba.ts";
 import { decryptAcba } from "./encrypted.ts";
 import { parseAmeriaXlsx } from "./ameria.ts";
+import { parseSberPdf } from "./sber.ts";
 import {
   type Category,
   detectFormat,
@@ -153,13 +154,10 @@ export async function handleImport(
     }
     const bytes = decodeFile(body.file_base64);
     const format = detectFormat(bytes);
-    if (format === "pdf") {
-      throw new HttpError(
-        422,
-        "PDF распознан; поддержка банковских PDF-выписок появится на следующем этапе.",
-      );
-    }
-    if (format !== "csv" && format !== "xlsx" && format !== "encrypted_xlsx") {
+    if (
+      format !== "csv" && format !== "xlsx" && format !== "encrypted_xlsx" &&
+      format !== "pdf"
+    ) {
       throw new HttpError(
         422,
         "Формат не распознан. Поддерживаются CashRadar CSV и выписки Ameria, ACBA и Альфа-Банка XLSX.",
@@ -197,10 +195,18 @@ export async function handleImport(
       }
       const banks = await bankResponse.json();
       bankCode = banks[0]?.code ?? null;
-      if (!["ameria_am", "acba_am", "alfa_ru"].includes(bankCode ?? "")) {
+      if (
+        !["ameria_am", "acba_am", "alfa_ru", "sber_ru"].includes(bankCode ?? "")
+      ) {
         throw new HttpError(
           400,
           "Для банковской выписки выберите счёт Ameria, ACBA или Альфа-Банка.",
+        );
+      }
+      if ((format === "pdf") !== (bankCode === "sber_ru")) {
+        throw new HttpError(
+          400,
+          "PDF-выписку Сбербанка импортируйте на счёт Сбербанка.",
         );
       }
       if (format === "encrypted_xlsx" && bankCode !== "acba_am") {
@@ -244,6 +250,8 @@ export async function handleImport(
     let parsed;
     if (format === "csv") {
       parsed = parseCashRadarCsv(bytes, account.currency, categories);
+    } else if (format === "pdf") {
+      parsed = await parseSberPdf(bytes, account.currency, categories);
     } else {
       const content = format === "encrypted_xlsx"
         ? await decryptAcba(bytes, body.password)
@@ -256,13 +264,15 @@ export async function handleImport(
     }
     const importFormat = format === "csv"
       ? "cashradar_csv_v1"
+      : format === "pdf"
+      ? "sber_pdf_v1"
       : bankCode === "alfa_ru"
       ? "alfa_xlsx_v1"
       : bankCode === "acba_am"
       ? "acba_xlsx_v1"
       : "ameria_xlsx_v1";
     const objectPath = `${user.id}/${hash}.${
-      format === "csv" ? "csv" : "xlsx"
+      format === "csv" ? "csv" : format === "pdf" ? "pdf" : "xlsx"
     }`;
     const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
     const upload = await fetch(
@@ -273,6 +283,8 @@ export async function handleImport(
           ...headers,
           "Content-Type": format === "encrypted_xlsx"
             ? "application/vnd.ms-excel"
+            : format === "pdf"
+            ? "application/pdf"
             : format === "xlsx"
             ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             : "text/csv",

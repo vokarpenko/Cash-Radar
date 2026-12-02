@@ -246,7 +246,7 @@ try:
     code, _ = invoke(a, b['account'], content+b'\n')
     require(code >= 400, 'Other user account accepted')
     code, _ = invoke(a, a['account'], b'%PDF-1.7 example')
-    require(code == 422, 'Unsupported PDF not detected')
+    require(code in (400, 422), 'Unsupported PDF not detected')
     code, _ = invoke(a, ameria_id, b'PK\x03\x04 example')
     require(code == 422, 'Unsupported XLSX/ZIP not detected')
     code, _ = request('/functions/v1/import-statement', 'POST', data={'account_id':a['account'],'file_base64':''})

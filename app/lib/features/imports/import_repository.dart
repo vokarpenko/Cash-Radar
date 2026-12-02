@@ -41,7 +41,7 @@ class PlatformStatementFilePicker implements StatementFilePicker {
   Future<SelectedStatement?> pick() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: ['csv', 'xlsx'],
+      allowedExtensions: ['csv', 'xlsx', 'pdf'],
     );
     if (file == null) return null;
     final size = file.lengthSync() ?? await file.length();

@@ -141,7 +141,7 @@ SQL-тест откатывает свои фикстуры; конкурент�
 
 ## Локальная проверка импорта
 
-Формат и пример файла описаны в [CashRadar CSV](cashradar_csv.md), особенности выписок — в [Ameria XLSX](ameria_xlsx.md), [ACBA XLSX](acba_xlsx.md) и в [разделе Альфа-Банка](gmail_collector.md). В отдельном терминале из корня репозитория запустите Edge Functions в той же сети, что и локальный Supabase. Для проверок без Gmail и Gemini явно передайте пустой файл переменных:
+Формат и пример файла описаны в [CashRadar CSV](cashradar_csv.md), особенности выписок — в [Сбербанк PDF](sber_pdf.md), [Ameria XLSX](ameria_xlsx.md), [ACBA XLSX](acba_xlsx.md) и в [разделе Альфа-Банка](gmail_collector.md). В отдельном терминале из корня репозитория запустите Edge Functions в той же сети, что и локальный Supabase. Для проверок без Gmail и Gemini явно передайте пустой файл переменных:
 
 ```sh
 SUPABASE_EXPERIMENTAL_STACK=0 npx --yes supabase@3 functions serve \
