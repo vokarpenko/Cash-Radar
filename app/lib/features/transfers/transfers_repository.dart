@@ -37,6 +37,8 @@ class TransfersRepository {
   );
   Future<void> unlink(String id) async =>
       client.rpc('unlink_transfer', params: {'p_id': id});
+  Future<int> autoLink() async =>
+      await client.rpc('auto_link_transfers') as int;
   Future<void> cash(
     String debit,
     String wallet, {

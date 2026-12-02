@@ -30,6 +30,8 @@ class _Accounts implements AccountsRepository {
 
 class _Transfers implements TransfersRepository {
   @override
+  Future<int> autoLink() async => 0;
+  @override
   SupabaseClient get client => throw UnimplementedError();
   bool confirmed = false;
   bool failFirst = false;

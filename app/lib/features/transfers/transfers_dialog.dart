@@ -133,6 +133,21 @@ class _TransfersDialogState extends ConsumerState<TransfersDialog> {
                 OutlinedButton(
                   onPressed: _busy
                       ? null
+                      : () => _run((repository) async {
+                          final count = await repository.autoLink();
+                          if (context.mounted && _nav.userId == _owner) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Связано переводов: $count'),
+                              ),
+                            );
+                          }
+                        }),
+                  child: const Text('Связать распознанные'),
+                ),
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
                       : () => _openForm(const CashTransferForm()),
                   child: const Text('Снятие наличных'),
                 ),
