@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -110,13 +111,7 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
         const SizedBox(height: 16),
         report.when(
           loading: () => Column(
-            children: [
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
-              ),
-              widget.monthlyOverview,
-            ],
+            children: [const SkeletonList(count: 2), widget.monthlyOverview],
           ),
           error: (_, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import '../../widgets/currency_selector.dart';
 import 'package:flutter/material.dart';
@@ -186,11 +187,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 trailing: currency.when(
                   skipLoadingOnRefresh: false,
                   skipLoadingOnReload: false,
-                  loading: () => const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                  loading: () => const SkeletonLine(width: 64, height: 24),
                   error: (e, s) => TextButton(
                     onPressed: () => ref.invalidate(baseCurrencyProvider),
                     child: const Text('Повторить'),

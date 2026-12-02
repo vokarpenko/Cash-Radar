@@ -6,6 +6,7 @@ import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/auth/auth_screen.dart';
 import 'package:cash_radar/features/dashboard/dashboard_screen.dart';
 import 'package:cash_radar/main.dart';
+import 'package:cash_radar/shared/loading_skeleton.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:flutter/material.dart';
@@ -214,7 +215,7 @@ void main() {
     await tester.pumpAndSettle();
     GoRouter.of(tester.element(find.byType(AppShell))).go('/accounts');
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(SkeletonList), findsOneWidget);
     accounts.requests.single.completeError(Exception('private details'));
     await tester.pumpAndSettle();
     expect(find.text('Не удалось загрузить счета'), findsOneWidget);
@@ -265,7 +266,7 @@ void main() {
     auth.changeUser('different-user');
     await tester.pump();
     expect(find.text('Личный счёт A'), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(SkeletonList), findsOneWidget);
     expect(accounts.requests, hasLength(2));
     accounts.requests.last.complete([]);
     await tester.pumpAndSettle();

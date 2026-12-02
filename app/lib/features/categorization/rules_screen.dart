@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -161,13 +162,13 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
       content: SizedBox(
         width: 680,
         child: rules.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const SkeletonList(card: false),
           error: (e, s) => TextButton(
             onPressed: () => ref.invalidate(rulesProvider),
             child: const Text('Не удалось загрузить правила. Повторить'),
           ),
           data: (data) => categories.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const SkeletonList(card: false),
             error: (e, s) => TextButton(
               onPressed: () => ref.invalidate(transactionCategoriesProvider),
               child: const Text('Не удалось загрузить категории. Повторить'),

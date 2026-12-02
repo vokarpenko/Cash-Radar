@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -90,7 +91,7 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
       content: SizedBox(
         width: 620,
         child: categories.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const SkeletonList(card: false),
           error: (_, _) => TextButton(
             onPressed: () => ref.invalidate(transactionCategoriesProvider),
             child: const Text('Не удалось загрузить. Повторить'),

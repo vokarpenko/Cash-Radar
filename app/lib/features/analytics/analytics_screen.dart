@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -157,11 +158,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 onPressed: () => ref.invalidate(baseCurrencyProvider),
                 child: const Text('Повторить загрузку валюты'),
               ),
-              loading: () => const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              loading: () => const SkeletonLine(width: 64, height: 24),
             ),
             currencyValue.maybeWhen(
               data: (currency) => MediaQuery.sizeOf(context).width < 560
@@ -220,7 +217,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         ),
         const SizedBox(height: 12),
         currencyValue.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const SkeletonList(count: 2),
           error: (_, _) =>
               const Center(child: Text('Не удалось загрузить валюту.')),
           data: (currency) {
@@ -229,8 +226,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             final monthlyOverview = ref
                 .watch(monthlyAnalyticsProvider(key))
                 .when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
+                  loading: () => const SkeletonList(count: 2),
                   error: (_, _) => Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -627,7 +623,7 @@ class _BudgetDialogState extends ConsumerState<BudgetDialog> {
             ),
             const SizedBox(height: 16),
             cats.when(
-              loading: () => const LinearProgressIndicator(),
+              loading: () => const SkeletonField(),
               error: (_, _) => TextButton(
                 onPressed: () => ref.invalidate(transactionCategoriesProvider),
                 child: const Text('Не удалось загрузить категории. Повторить'),

@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -150,10 +151,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
             if (banks != null) ...[
               const SizedBox(height: 20),
               banks.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: CircularProgressIndicator(),
-                ),
+                loading: () => const SkeletonField(),
                 error: (error, stack) => TextButton(
                   onPressed: _saving
                       ? null

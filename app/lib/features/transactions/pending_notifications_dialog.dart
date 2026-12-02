@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -209,7 +210,7 @@ class _PendingNotificationsDialogState
         : ref.watch(pendingNotificationsProvider(widget.owner));
     return list.when(
       skipLoadingOnRefresh: false,
-      loading: () => const _DialogState(child: CircularProgressIndicator()),
+      loading: () => const _DialogState(child: SkeletonList(card: false)),
       error: (_, _) => _retry(),
       data: (items) => items.isEmpty
           ? _DialogState(
@@ -295,7 +296,7 @@ class _PendingNotificationsDialogState
         .watch(notificationMatchCandidatesProvider(key))
         .when(
           skipLoadingOnRefresh: false,
-          loading: () => const _DialogState(child: CircularProgressIndicator()),
+          loading: () => const _DialogState(child: SkeletonList(card: false)),
           error: (_, _) => _retry(),
           data: (matches) => matches.isEmpty
               ? const Center(

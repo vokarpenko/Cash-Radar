@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -117,9 +118,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         accounts.when(
           skipLoadingOnRefresh: false,
           skipLoadingOnReload: false,
-          loading: () => const SliverToBoxAdapter(
-            child: Center(child: CircularProgressIndicator()),
-          ),
+          loading: () => const SliverToBoxAdapter(child: SkeletonList()),
           error: (error, stack) => SliverToBoxAdapter(
             child: SectionState(
               icon: Icons.cloud_off_outlined,

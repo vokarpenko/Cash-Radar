@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -223,10 +224,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
             ),
             const SizedBox(height: 20),
             accounts.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.all(12),
-                child: Center(child: CircularProgressIndicator()),
-              ),
+              loading: () => const SkeletonField(),
               error: (e, s) => TextButton(
                 onPressed: () => ref.invalidate(accountsProvider),
                 child: const Text('Не удалось загрузить счета. Повторить'),
@@ -266,10 +264,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
             ),
             const SizedBox(height: 20),
             categories.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.all(12),
-                child: Center(child: CircularProgressIndicator()),
-              ),
+              loading: () => const SkeletonField(),
               error: (e, s) => TextButton(
                 onPressed: () => ref.invalidate(transactionCategoriesProvider),
                 child: const Text('Не удалось загрузить категории. Повторить'),

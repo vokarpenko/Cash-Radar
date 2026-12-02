@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import '../../shared/category_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -431,7 +432,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                   childrenPadding: const EdgeInsets.all(16),
                   children: [
                     gmail.when(
-                      loading: () => const Text('Загрузка состояния…'),
+                      loading: () => const SkeletonLine(width: 180),
                       error: (_, _) =>
                           const Text('Не удалось загрузить состояние Gmail.'),
                       data: (activity) => Column(
@@ -509,10 +510,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                       accounts.when(
                         skipLoadingOnRefresh: false,
                         skipLoadingOnReload: false,
-                        loading: () => const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: Center(child: CircularProgressIndicator()),
-                        ),
+                        loading: () => const SkeletonField(),
                         error: (e, s) => TextButton(
                           onPressed: () => ref.invalidate(accountsProvider),
                           child: const Text(
@@ -672,14 +670,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         batches.when(
           skipLoadingOnRefresh: false,
           skipLoadingOnReload: false,
-          loading: () => const SliverToBoxAdapter(
-            child: Center(
-              child: Padding(
-                padding: EdgeInsets.all(20),
-                child: CircularProgressIndicator(),
-              ),
-            ),
-          ),
+          loading: () => const SliverToBoxAdapter(child: SkeletonList()),
           error: (e, s) => SliverToBoxAdapter(
             child: TextButton(
               onPressed: () => ref.invalidate(importBatchesProvider),
@@ -749,7 +740,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         child: detail.when(
           skipLoadingOnRefresh: false,
           skipLoadingOnReload: false,
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const SkeletonList(count: 2, card: false),
           error: (e, s) => TextButton(
             onPressed: () => ref.invalidate(importDetailProvider(id)),
             child: const Text('Не удалось загрузить предпросмотр. Повторить'),

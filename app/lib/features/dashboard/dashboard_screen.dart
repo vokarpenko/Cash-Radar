@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,7 +31,7 @@ class DashboardScreen extends ConsumerWidget {
           onOpen: () => context.go('/accounts'),
           child: accounts.when(
             skipLoadingOnRefresh: false,
-            loading: () => const Text('Загрузка…'),
+            loading: () => const SkeletonLine(width: 160, height: 18),
             error: (_, _) =>
                 _Retry(onPressed: () => ref.invalidate(accountsProvider)),
             data: (items) {
@@ -68,7 +69,7 @@ class DashboardScreen extends ConsumerWidget {
           onOpen: () => context.go('/analytics'),
           child: currency.when(
             skipLoadingOnRefresh: false,
-            loading: () => const Text('Загрузка…'),
+            loading: () => const SkeletonLine(width: 160, height: 18),
             error: (_, _) =>
                 _Retry(onPressed: () => ref.invalidate(baseCurrencyProvider)),
             data: (code) {
@@ -82,7 +83,7 @@ class DashboardScreen extends ConsumerWidget {
                   .watch(period)
                   .when(
                     skipLoadingOnRefresh: false,
-                    loading: () => const Text('Загрузка…'),
+                    loading: () => const SkeletonLine(width: 160, height: 18),
                     error: (_, _) =>
                         _Retry(onPressed: () => ref.invalidate(period)),
                     data: (report) => _MonthlyTotals(report: report),

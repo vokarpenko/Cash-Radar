@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -346,11 +347,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ...transactions.when<List<Widget>>(
           skipLoadingOnRefresh: false,
           skipLoadingOnReload: false,
-          loading: () => const [
-            SliverToBoxAdapter(
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          ],
+          loading: () => const [SliverToBoxAdapter(child: SkeletonList())],
           error: (e, s) => [
             SliverToBoxAdapter(
               child: SectionState(

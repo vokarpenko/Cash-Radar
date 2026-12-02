@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'dart:math';
 
@@ -162,7 +163,7 @@ class _TransfersDialogState extends ConsumerState<TransfersDialog> {
               'Проверьте обе операции. Разные валюты и суммы не подтверждают перевод сами по себе.',
             ),
             candidates.when(
-              loading: () => const LinearProgressIndicator(),
+              loading: () => const SkeletonList(count: 2, card: false),
               error: (_, _) => TextButton(
                 onPressed: () => ref.invalidate(transferCandidatesProvider),
                 child: const Text(
@@ -242,7 +243,7 @@ class _TransfersDialogState extends ConsumerState<TransfersDialog> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             groups.when(
-              loading: () => const LinearProgressIndicator(),
+              loading: () => const SkeletonList(count: 2, card: false),
               error: (_, _) => TextButton(
                 onPressed: () => ref.invalidate(transferGroupsProvider),
                 child: const Text('Не удалось загрузить переводы. Повторить'),

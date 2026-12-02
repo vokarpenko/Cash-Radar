@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:cash_radar/main.dart';
+import 'package:cash_radar/shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,7 +94,10 @@ void main() {
   });
   tearDown(() => auth.controller.close());
 
-  Future<void> openAccounts(WidgetTester tester) async {
+  Future<void> openAccounts(
+    WidgetTester tester, {
+    Future<List<Bank>>? banks,
+  }) async {
     tester.view.physicalSize = const Size(1000, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -101,6 +107,7 @@ void main() {
         overrides: [
           accountsRepositoryProvider.overrideWithValue(accounts),
           currencyRepositoryProvider.overrideWithValue(currency),
+          if (banks != null) banksProvider.overrideWith((ref) => banks),
         ],
         child: CashRadarApp(auth: auth),
       ),
@@ -109,6 +116,20 @@ void main() {
     GoRouter.of(tester.element(find.byType(AppShell))).go('/accounts');
     await tester.pumpAndSettle();
   }
+
+  testWidgets('bank selection keeps its size while loading', (tester) async {
+    final banks = Completer<List<Bank>>();
+    await openAccounts(tester, banks: banks.future);
+    await tester.tap(find.text('Добавить счёт'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SkeletonField), findsOneWidget);
+    expect(tester.getSize(find.byType(SkeletonField)).height, 56);
+    expect(tester.takeException(), isNull);
+    banks.complete([const Bank(id: 'bank-1', name: 'Ameria Bank')]);
+    await tester.pumpAndSettle();
+    expect(find.byType(SkeletonField), findsNothing);
+    expect(find.text('Банк'), findsOneWidget);
+  });
 
   testWidgets(
     'creates and edits an exact balance and archives and restores an account',

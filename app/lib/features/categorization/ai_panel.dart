@@ -1,3 +1,4 @@
+import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -137,7 +138,8 @@ class _AiImportPanelState extends ConsumerState<AiImportPanel> {
           const Text(
             'Созданные правила применятся к следующим импортам. Уже импортированные операции автоматически не изменятся.',
           ),
-        if (rows == null && _error == null) const CircularProgressIndicator(),
+        if (rows == null && _error == null)
+          const SkeletonList(count: 2, card: false),
         if (rows != null && rows.isEmpty)
           const Text('Неизвестных названий для проверки нет.'),
         if (rows != null && rows.length > 25)
@@ -273,7 +275,8 @@ class _AiRulesPanelState extends ConsumerState<AiRulesPanel> {
         'Точное совпадение названия; ваши правила и исправления имеют приоритет.',
       ),
       if (_error != null) Text(_error!),
-      if (_rules == null && _error == null) const CircularProgressIndicator(),
+      if (_rules == null && _error == null)
+        const SkeletonList(count: 2, card: false),
       if (_rules != null && _rules!.isEmpty)
         const Text('Соответствий пока нет.'),
       for (final r in _rules ?? <Map<String, dynamic>>[])
