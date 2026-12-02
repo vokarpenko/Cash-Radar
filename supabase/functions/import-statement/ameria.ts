@@ -36,17 +36,21 @@ export async function parseAmeriaXlsx(
     new ImportFormatError("Не удалось прочитать XLSX Ameria.");
   const hasBank = shared.some((s) => /ameriabank/i.test(s));
   let header = 0;
+  let accountStatement = false;
   for (const [num, cells] of rows) {
     const prior = rows.get(num - 1);
     if (
       cells.A?.trim() === "Date" && cells.B?.trim() === "Amount" &&
-      cells.C?.trim() === "Currency" && cells.D?.trim() === "Credit" &&
-      cells.F?.trim() === "Debit" &&
-      prior?.D?.trim() === "Amount in card currency" &&
+      cells.C?.trim() === "Currency" &&
+      ((cells.D?.trim() === "Credit" && cells.F?.trim() === "Debit" &&
+        prior?.D?.trim() === "Amount in card currency") ||
+        (cells.E?.trim() === "Credit" && cells.G?.trim() === "Debit" &&
+          prior?.E?.trim() === "Amount in account currency")) &&
       prior?.O?.trim() === "Transaction details"
     ) {
       if (header) throw badFile();
       header = num;
+      accountStatement = cells.E?.trim() === "Credit";
     }
   }
   if (!hasBank || !header) {
@@ -56,13 +60,15 @@ export async function parseAmeriaXlsx(
   }
   let cardCurrency: string | undefined;
   for (const cells of rows.values()) {
-    if (cells.O?.trim() === "Currency") {
+    if (accountStatement && cells.P?.trim() === "Currency") {
+      cardCurrency = cells.R?.trim().toUpperCase();
+    } else if (!accountStatement && cells.O?.trim() === "Currency") {
       cardCurrency = cells.Q?.trim().toUpperCase();
     }
   }
   if (!cardCurrency || cardCurrency !== accountCurrency) {
     throw new ImportFormatError(
-      "Валюта карты в выписке не совпадает с валютой выбранного счёта.",
+      "Валюта в выписке не совпадает с валютой выбранного счёта.",
     );
   }
   const items: ImportItem[] = [], errors: ImportError[] = [];
@@ -71,11 +77,14 @@ export async function parseAmeriaXlsx(
     errorCount++;
     if (errors.length < 100) errors.push({ row, message });
   };
+  const creditColumn = accountStatement ? "E" : "D";
+  const debitColumn = accountStatement ? "G" : "F";
   for (const [num, cells] of rows) {
     if (num <= header) continue;
     if (!cells.A?.trim()) {
       if (
-        cells.B?.trim() || cells.C?.trim() || cells.D?.trim() || cells.F?.trim()
+        cells.B?.trim() || cells.C?.trim() || cells[creditColumn]?.trim() ||
+        cells[debitColumn]?.trim()
       ) {
         transactionCount++;
         if (transactionCount > 500) {
@@ -90,7 +99,8 @@ export async function parseAmeriaXlsx(
     const txDate = date(cells.A);
     if (!txDate) {
       if (
-        cells.B?.trim() || cells.C?.trim() || cells.D?.trim() || cells.F?.trim()
+        cells.B?.trim() || cells.C?.trim() || cells[creditColumn]?.trim() ||
+        cells[debitColumn]?.trim()
       ) {
         transactionCount++;
         if (transactionCount > 500) {
@@ -112,20 +122,28 @@ export async function parseAmeriaXlsx(
     }
     const currency = (cells.C ?? "").trim().toUpperCase(),
       amount = money(cells.B ?? "", "");
-    const hasCredit = !!cells.D?.trim(), hasDebit = !!cells.F?.trim();
+    const hasCredit = !!cells[creditColumn]?.trim(),
+      hasDebit = !!cells[debitColumn]?.trim();
     // A hold or release without a posting is informational, not a transaction.
     if (
       !hasCredit && !hasDebit &&
       /^(?:Սառեցում|Ապասառեցում)(?=$|[\s(:])/iu.test((cells.O ?? "").trim())
     ) continue;
     const type = hasCredit ? "income" : "expense";
-    const accountAmount = hasCredit === hasDebit
-      ? null
-      : money(hasCredit ? cells.D : cells.F, hasCredit ? "+" : "-");
+    const accountAmount = hasCredit === hasDebit ? null : money(
+      hasCredit ? cells[creditColumn] : cells[debitColumn],
+      hasCredit ? "+" : "-",
+    );
     const name = type === "income" ? "Прочие доходы" : "Прочие расходы";
+    const ownTransfer = accountStatement &&
+      /\btransfer\s+of\s+own\s+funds\b/i.test(cells.O ?? "") &&
+      !/commission|fee|interest/i.test(cells.O ?? "");
     const matches = categories.filter((c) =>
       c.kind === type &&
-      c.name.trim().toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")
+      (ownTransfer
+        ? c.is_internal_transfer === true
+        : c.name.trim().toLocaleLowerCase("ru") ===
+          name.toLocaleLowerCase("ru"))
     );
     let error = "";
     if (!amount || !["AMD", "RUB", "USD", "EUR"].includes(currency)) {
@@ -135,7 +153,9 @@ export async function parseAmeriaXlsx(
     } else if (currency === accountCurrency && amount !== accountAmount) {
       error = "Суммы в одинаковой валюте не совпадают.";
     } else if (matches.length !== 1) {
-      error = `Нужна одна категория «${name}» соответствующего типа.`;
+      error = ownTransfer
+        ? "Нужна одна категория собственных переводов соответствующего типа."
+        : `Нужна одна категория «${name}» соответствующего типа.`;
     } else if ((cells.O ?? "").trim().length > 500) {
       error = "Описание длиннее 500 символов.";
     }
@@ -162,5 +182,10 @@ export async function parseAmeriaXlsx(
     });
   }
   if (!transactionCount) addError(header, "В выписке нет операций.");
-  return { items, errors, errorCount };
+  return {
+    items,
+    errors,
+    errorCount,
+    ...(accountStatement ? { format: "ameria_account_xlsx_v1" as const } : {}),
+  };
 }

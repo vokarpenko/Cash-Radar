@@ -48,3 +48,21 @@ rows[27] = {k: ('inlineStr', v) for k,v in {'A':'08.10.2026','B':'75,00','C':'AM
 files['xl/worksheets/sheet1.xml'] = f'<?xml version="1.0"?><worksheet xmlns="{ns}"><sheetData>'+sheet_rows(rows)+'</sheetData></worksheet>'
 with ZipFile(Path(__file__).with_name('ameria_holds_synthetic.xlsx'),'w',ZIP_DEFLATED) as out:
  for name,content in files.items(): out.writestr(name,content)
+
+# Account statement uses separate credit/debit columns and account metadata.
+account_rows = {
+  3: {'A': ('s', '0')},
+  5: {'P': ('inlineStr', 'Currency'), 'R': ('inlineStr', 'AMD')},
+  17: {'E': ('inlineStr', 'Amount in account currency'), 'O': ('inlineStr', 'Transaction details')},
+  18: {k: ('inlineStr', v) for k,v in {'A':'Date','B':'Amount','C':'Currency','E':'Credit','G':'Debit'}.items()},
+  19: {k: ('inlineStr', v) for k,v in {'A':'01.10.2026','B':'100,00','C':'AMD','E':'+ 100,00','O':'Transfer of own funds'}.items()},
+  20: {'L': ('inlineStr', '100,00'), 'O': ('inlineStr', 'Closing balance')},
+  21: {k: ('inlineStr', v) for k,v in {'A':'02.10.2026','B':'80,00','C':'AMD','G':'- 80,00','O':'Transfer of own funds synthetic'}.items()},
+  22: {'L': ('inlineStr', '20,00'), 'O': ('inlineStr', 'Closing balance')},
+  23: {k: ('inlineStr', v) for k,v in {'A':'03.10.2026','B':'2,00','C':'AMD','G':'- 2,00','O':'Commission'}.items()},
+  24: {k: ('inlineStr', v) for k,v in {'A':'04.10.2026','B':'1,00','C':'AMD','E':'+ 1,00','O':'Interest income'}.items()},
+  29: {'A': ('inlineStr', 'End of statement')},
+}
+files['xl/worksheets/sheet1.xml'] = f'<?xml version="1.0"?><worksheet xmlns="{ns}"><sheetData>'+sheet_rows(account_rows)+'</sheetData></worksheet>'
+with ZipFile(Path(__file__).with_name('ameria_account_synthetic.xlsx'),'w',ZIP_DEFLATED) as out:
+ for name,content in files.items(): out.writestr(name,content)

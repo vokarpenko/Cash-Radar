@@ -66,3 +66,51 @@ Deno.test("Ameria skips unposted holds and releases but keeps posted debits", as
   equal(result.items.at(-1)?.transaction_type, "expense");
   equal(result.items.at(-1)?.account_amount, "75.00");
 });
+
+Deno.test("Ameria account XLSX uses own-transfer categories without hiding fees or interest", async () => {
+  const bytes = await Deno.readFile(
+    new URL("./fixtures/ameria_account_synthetic.xlsx", import.meta.url),
+  );
+  const own = [
+    ...categories,
+    {
+      id: "in-own",
+      name: "Перевод собственных средств",
+      kind: "income",
+      is_internal_transfer: true,
+    },
+    {
+      id: "out-own",
+      name: "Перевод собственных средств",
+      kind: "expense",
+      is_internal_transfer: true,
+    },
+  ];
+  const result = await parseAmeriaXlsx(bytes, "AMD", own);
+  equal(result.format, "ameria_account_xlsx_v1");
+  equal(result.errorCount, 0);
+  equal(result.items.map((x) => x.category_id), [
+    "in-own",
+    "out-own",
+    "2",
+    "1",
+  ]);
+  equal(result.items.map((x) => x.transaction_type), [
+    "income",
+    "expense",
+    "expense",
+    "income",
+  ]);
+  equal(result.items[0].account_amount, "100.00");
+  equal(result.items[1].account_amount, "80.00");
+  equal(result.items[0].raw_data.continuation_balance, "100,00");
+  let rejected = false;
+  try {
+    await parseAmeriaXlsx(bytes, "USD", own);
+  } catch (e) {
+    rejected = e instanceof ImportFormatError;
+  }
+  equal(rejected, true);
+  const missing = await parseAmeriaXlsx(bytes, "AMD", categories);
+  equal(missing.errorCount, 2);
+});

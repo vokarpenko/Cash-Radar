@@ -247,7 +247,7 @@ export async function handleImport(
     }
     const categoriesUrl = new URL(`${url}/rest/v1/categories`);
     categoriesUrl.search = new URLSearchParams({
-      select: "id,name,kind",
+      select: "id,name,kind,is_internal_transfer",
       user_id: `eq.${user.id}`,
     }).toString();
     const categoryResponse = await fetch(categoriesUrl, { headers });
@@ -282,7 +282,7 @@ export async function handleImport(
       ? "alfa_xlsx_v1"
       : bankCode === "acba_am"
       ? "acba_xlsx_v1"
-      : "ameria_xlsx_v1";
+      : parsed.format ?? "ameria_xlsx_v1";
     const objectPath = `${user.id}/${hash}.${
       format === "csv" || format === "raiffeisen_csv"
         ? "csv"

@@ -1,4 +1,9 @@
-export type Category = { id: string; name: string; kind: string };
+export type Category = {
+  id: string;
+  name: string;
+  kind: string;
+  is_internal_transfer?: boolean;
+};
 export type ImportItem = {
   row_number: number;
   transaction_date: string;
@@ -17,6 +22,7 @@ export type ParsedImport = {
   items: ImportItem[];
   errors: ImportError[];
   errorCount: number;
+  format?: "ameria_account_xlsx_v1";
 };
 export class ImportFormatError extends Error {}
 
