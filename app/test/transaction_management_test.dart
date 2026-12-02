@@ -261,7 +261,7 @@ void main() {
   });
 
   testWidgets(
-    'history shows distinct category badges and keeps bank data in details',
+    'history shows categories and accounts while keeping bank data in details',
     (tester) async {
       repository.entries.addAll(const [
         TransactionEntry(
@@ -284,8 +284,8 @@ void main() {
         ),
         TransactionEntry(
           id: 'food',
-          accountId: 'a1',
-          accountName: 'Альфа',
+          accountId: 'a2',
+          accountName: 'Сбер',
           accountActive: true,
           categoryId: 'food',
           categoryName: 'Еда',
@@ -317,13 +317,14 @@ void main() {
       expect(find.text('2026-11-13'), findsOneWidget);
       expect(find.text('+251\u00a0511.00 RUB'), findsOneWidget);
       expect(find.textContaining('TEST-123'), findsNothing);
-      expect(find.textContaining('Альфа'), findsNothing);
+      expect(find.text('Альфа'), findsOneWidget);
+      expect(find.text('Сбер'), findsOneWidget);
       expect(find.text('Изменить'), findsNothing);
 
       await openDetails(tester, 'Заработная плата');
       expect(find.text('Детали операции'), findsOneWidget);
       expect(find.textContaining('TEST-123'), findsOneWidget);
-      expect(find.textContaining('Альфа'), findsOneWidget);
+      expect(find.textContaining('Альфа'), findsNWidgets(2));
       expect(find.textContaining('сумма и валюта покупки'), findsOneWidget);
     },
   );
