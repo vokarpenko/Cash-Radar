@@ -116,6 +116,19 @@ void main() {
     expect(find.byType(AuthScreen), findsNothing);
   });
 
+  testWidgets('startup completes its animation before showing a ready app', (
+    tester,
+  ) async {
+    await tester.pumpWidget(StartupApp(initialize: () async => app()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('CashRadar'), findsOneWidget);
+    expect(find.byType(DashboardScreen), findsNothing);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardScreen), findsOneWidget);
+  });
+
   test('restores the selected theme when the app starts again', () async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();

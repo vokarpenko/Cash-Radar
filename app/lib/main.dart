@@ -83,13 +83,23 @@ class StartupApp extends StatefulWidget {
 
 class _StartupAppState extends State<StartupApp> {
   Widget? _app;
+  Widget? _initializedApp;
+  bool _animationFinished = false;
+
+  void _showAppWhenReady() {
+    if (mounted && _animationFinished && _initializedApp != null) {
+      setState(() => _app = _initializedApp);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final app = await widget.initialize();
-      if (mounted) setState(() => _app = app);
+      if (!mounted) return;
+      _initializedApp = app;
+      _showAppWhenReady();
     });
   }
 
@@ -105,6 +115,7 @@ class _StartupAppState extends State<StartupApp> {
             statusBarIconBrightness: Brightness.dark,
             systemNavigationBarColor: Color(0xffffd000),
             systemNavigationBarIconBrightness: Brightness.dark,
+            systemNavigationBarContrastEnforced: false,
           ),
           child: Scaffold(
             backgroundColor: const Color(0xffffd000),
@@ -114,8 +125,8 @@ class _StartupAppState extends State<StartupApp> {
                 const Center(
                   child: Image(
                     image: AssetImage('assets/brand/startup_logo.png'),
-                    width: 192,
-                    height: 192,
+                    width: 128,
+                    height: 128,
                   ),
                 ),
                 Center(
@@ -128,6 +139,10 @@ class _StartupAppState extends State<StartupApp> {
                             ? Duration.zero
                             : const Duration(milliseconds: 550),
                         curve: Curves.easeOutCubic,
+                        onEnd: () {
+                          _animationFinished = true;
+                          _showAppWhenReady();
+                        },
                         builder: (context, value, child) => Opacity(
                           opacity: value,
                           child: Transform.translate(
