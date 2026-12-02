@@ -1,3 +1,4 @@
+import '../../shared/category_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -947,10 +948,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                           ).colorScheme.onSurface,
                                   ),
                             ),
-                            _ImportTag(
-                              label: row.category,
-                              icon: Icons.sell_outlined,
-                            ),
+                            CategoryBadge(row.category),
                             Text(
                               row.date,
                               style: Theme.of(context).textTheme.bodySmall
