@@ -61,6 +61,7 @@ account_rows = {
   22: {'L': ('inlineStr', '20,00'), 'O': ('inlineStr', 'Closing balance')},
   23: {k: ('inlineStr', v) for k,v in {'A':'03.10.2026','B':'2,00','C':'AMD','G':'- 2,00','O':'Commission'}.items()},
   24: {k: ('inlineStr', v) for k,v in {'A':'04.10.2026','B':'1,00','C':'AMD','E':'+ 1,00','O':'Interest income'}.items()},
+  25: {k: ('inlineStr', v) for k,v in {'A':'05.10.2026','B':'50,00','C':'AMD','E':'+ 50,00','O':'PEREVOD V POLZU AMERIABANK PEREVOD SOBSTVENNYH SREDSTV'}.items()},
   29: {'A': ('inlineStr', 'End of statement')},
 }
 files['xl/worksheets/sheet1.xml'] = f'<?xml version="1.0"?><worksheet xmlns="{ns}"><sheetData>'+sheet_rows(account_rows)+'</sheetData></worksheet>'

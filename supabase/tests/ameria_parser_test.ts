@@ -94,11 +94,13 @@ Deno.test("Ameria account XLSX uses own-transfer categories without hiding fees 
     "out-own",
     "2",
     "1",
+    "in-own",
   ]);
   equal(result.items.map((x) => x.transaction_type), [
     "income",
     "expense",
     "expense",
+    "income",
     "income",
   ]);
   equal(result.items[0].account_amount, "100.00");
@@ -112,5 +114,5 @@ Deno.test("Ameria account XLSX uses own-transfer categories without hiding fees 
   }
   equal(rejected, true);
   const missing = await parseAmeriaXlsx(bytes, "AMD", categories);
-  equal(missing.errorCount, 2);
+  equal(missing.errorCount, 3);
 });

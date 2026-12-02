@@ -136,7 +136,7 @@ export async function parseAmeriaXlsx(
     );
     const name = type === "income" ? "Прочие доходы" : "Прочие расходы";
     const ownTransfer = accountStatement &&
-      /\btransfer\s+of\s+own\s+funds\b/i.test(cells.O ?? "") &&
+      /\b(?:transfer\s+of\s+own\s+funds|perevod\s+sobstvennyh\s+sredstv)\b/i.test(cells.O ?? "") &&
       !/commission|fee|interest/i.test(cells.O ?? "");
     const matches = categories.filter((c) =>
       c.kind === type &&
