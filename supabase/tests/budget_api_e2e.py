@@ -27,7 +27,10 @@ try:
     require(code in (200, 201), 'cannot create test user'); uid = user['id']
     code, session = request('/auth/v1/token?grant_type=password', 'POST', {'email': email, 'password': password})
     require(code == 200, 'cannot log in'); token = session['access_token']
-    code, categories = request('/rest/v1/categories?kind=eq.expense&select=id&limit=1', token=token)
+    code, categories = request(
+        '/rest/v1/categories?kind=eq.expense&is_internal_transfer=eq.false&select=id&order=id&limit=1',
+        token=token,
+    )
     require(code == 200 and categories, 'missing test category'); category = categories[0]['id']
     code, accounts = request('/rest/v1/accounts', 'POST', {'name':'Synthetic','account_type':'cash','currency':'AMD','initial_balance':'0'}, token=token)
     require(code == 201 and accounts, 'cannot create account'); account = accounts[0]['id']
