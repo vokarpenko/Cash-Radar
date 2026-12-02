@@ -36,7 +36,7 @@ class NotificationCollectorService : NotificationListenerService() {
             val identity=listOf(installation,sourcePackage,notificationKey,postedAt.toString(),parsed.kind,parsed.amount,parsed.currency,parsed.merchant,parsed.cardLast4,parsed.occurredAtMillis.toString()).joinToString("\u0000")
             val eventKey=MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
             val event=JSONObject().put("event_key",eventKey).put("source",parsed.source).put("kind",parsed.kind).put("amount",parsed.amount)
-                .put("currency",parsed.currency).put("merchant",parsed.merchant).put("card_last4",parsed.cardLast4)
+                .put("currency",parsed.currency).put("merchant",parsed.merchant).put("card_last4",parsed.cardLast4 ?: "")
                 .put("occurred_at",NotificationParser.iso(parsed.occurredAtMillis)).put("time_source",parsed.timeSource)
             if(!NotificationStore.append(ctx,event,owner,installation))return null
             schedule(ctx)

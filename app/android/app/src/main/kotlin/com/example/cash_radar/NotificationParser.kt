@@ -10,7 +10,8 @@ object NotificationParser {
     const val WALLET = "com.google.android.apps.walletnfcrel"
     const val AMERIA = "com.banqr.ameriabank"
     const val ACBA = "am.acba.ACBA_Mobile"
-    val allowedPackages = setOf(WALLET, AMERIA, ACBA)
+    const val ALFA = "ru.alfabank.mobile.android"
+    val allowedPackages = setOf(WALLET, AMERIA, ACBA, ALFA)
     private val sensitive = Regex("(?iu)(\\botp\\b|one[ -]?time|pass(?:word|code)|verification code|\\bcode\\b|\\bкод\\b|одноразов|парол)")
     private val currency = "(AMD|RUB|USD|EUR)"
     private val money = "([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)"
@@ -19,7 +20,10 @@ object NotificationParser {
     private val wallet = Regex("(?i)^$currency\\s+$money\\s+with\\s+.{1,120}?(?:mastercard|visa)\\b.{0,100}?[•·*]{1,4}\\s*([0-9]{4})$")
     private val ameria = Regex("(?i)^(PRE-PURCHASE|PURCHASE|CREDIT ACCOUNT)\\s*\\|\\s*$money\\s+$currency\\s*\\|\\s*$maskedCard\\s*\\|\\s*(.{2,120}?)\\s*\\|\\s*$bankDate(?:\\s*\\|\\s*BALANCE:.*)?$")
     private val acba = Regex("(?i)^(PRE-PURCHASE COMPLETION|PRE-PURCHASE)\\s+$money\\s+$currency\\s+$maskedCard\\s+(.{2,120}?)\\s+$bankDate$")
-    data class Event(val source:String, val kind:String, val amount:String, val currency:String, val merchant:String, val cardLast4:String, val occurredAtMillis:Long, val timeSource:String)
+    private val alfaTransfer = Regex("(?i)^Перевод на сумму ([0-9]+(?:[.,][0-9]{1,2})?) (?:RUR|RUB|₽) из .{2,120} от .{2,120} по СБП\\.$")
+    private val alfaSalary = Regex("(?i)^Пополнение \\+([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽$")
+    private val alfaSalaryBody = Regex("(?i)^Карта [•·*]{1,4}([0-9]{4})\\. Зачисление зарплаты\\. Доступно [0-9 ,\\.]+\\s*₽$")
+    data class Event(val source:String, val kind:String, val amount:String, val currency:String, val merchant:String, val cardLast4:String?, val occurredAtMillis:Long, val timeSource:String)
     private fun amount(value:String):String? {
         val plain = value.replace(",", "")
         return try {
@@ -57,6 +61,16 @@ object NotificationParser {
                 if(!t.equals("ACBA BANK",true)) return null
                 val m=acba.matchEntire(text) ?: return null
                 Event("acba",if(m.groupValues[1].equals("PRE-PURCHASE",true)) "pre_purchase" else "pre_purchase_completion",amount(m.groupValues[2]) ?: return null,m.groupValues[3].uppercase(Locale.ROOT),merchant(m.groupValues[5]) ?: return null,m.groupValues[4],date(m.groupValues[6]) ?: return null,"bank")
+            }
+            ALFA -> {
+                val transfer = if (t.equals("Уведомление", true)) alfaTransfer.matchEntire(text) else null
+                if (transfer != null) {
+                    Event("alfa", "credit", amount(transfer.groupValues[1].replace(',', '.')) ?: return null, "RUB", "Перевод по СБП", null, postedAtMillis, "notification")
+                } else {
+                    val salary = alfaSalary.matchEntire(t) ?: return null
+                    val bodyMatch = alfaSalaryBody.matchEntire(text) ?: return null
+                    Event("alfa", "credit", amount(salary.groupValues[1].replace(" ", "").replace(',', '.')) ?: return null, "RUB", "Зачисление зарплаты", bodyMatch.groupValues[1], postedAtMillis, "notification")
+                }
             }
             else -> null
         }

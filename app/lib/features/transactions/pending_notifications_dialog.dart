@@ -237,6 +237,7 @@ class _PendingNotificationsDialogState
       'wallet' => 'Google Wallet',
       'ameria' => 'My Ameria',
       'acba' => 'acba digital',
+      'alfa' => 'Альфа-Банк',
       _ => item.source,
     };
     final date = DateTime.tryParse(item.occurredAt)?.toLocal();
@@ -248,7 +249,7 @@ class _PendingNotificationsDialogState
     return ListTile(
       title: Text(item.merchant),
       subtitle: Text(
-        '$kind · $source · ••${item.cardLast4}\n'
+        '$kind · $source${item.cardLast4?.isNotEmpty != true ? '' : ' · ••${item.cardLast4}'}\n'
         '$when${item.timeSource == 'notification' ? ' · время уведомления' : ''}\n'
         '$amount'
         '${item.matchedDate == null ? '' : '\nВыписка: ${item.matchedDate} · ${item.matchedDescription ?? 'Операция'}'}',

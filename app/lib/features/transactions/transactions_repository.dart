@@ -143,9 +143,9 @@ class PendingNotification {
       amount,
       currency,
       merchant,
-      cardLast4,
       occurredAt,
       timeSource;
+  final String? cardLast4;
   final String? matchedDate, matchedDescription;
   factory PendingNotification.fromJson(Map<String, dynamic> row) =>
       PendingNotification(
@@ -155,7 +155,7 @@ class PendingNotification {
         amount: row['amount'] as String,
         currency: row['currency'] as String,
         merchant: row['merchant'] as String,
-        cardLast4: row['card_last4'] as String,
+        cardLast4: row['card_last4'] as String?,
         occurredAt: row['occurred_at'] as String,
         timeSource: row['time_source'] as String,
         matchedDate: row['matched_date'] as String?,

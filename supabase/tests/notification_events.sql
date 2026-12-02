@@ -25,6 +25,10 @@ do $$ declare p jsonb:=jsonb_build_object('event_key',repeat('a',64),'source','a
  perform public.ingest_notification_event(current_setting('test.notification.token'),jsonb_set(p,'{event_key}',to_jsonb(repeat('b',64))));
  perform public.ingest_notification_event(current_setting('test.notification.token'),p || jsonb_build_object('event_key',repeat('c',64),'source','ameria'));
  if (select count(*) from public.notification_events where user_id='84000000-0000-4000-8000-000000000001')<>3 then raise exception 'Different transactions collapsed'; end if;
+ perform public.ingest_notification_event(current_setting('test.notification.token'),p || jsonb_build_object('event_key',repeat('d',64),'source','alfa','kind','credit','currency','RUB','merchant','Перевод по СБП','card_last4','','time_source','notification'));
+ if not exists(select 1 from public.notification_events where source='alfa' and card_last4='') then raise exception 'Alfa transfer missing'; end if;
+ begin perform public.ingest_notification_event(current_setting('test.notification.token'),p || jsonb_build_object('card_last4',null)); raise exception 'Other source accepted missing card'; exception when invalid_parameter_value then null; end;
+ delete from public.notification_events where source='alfa';
  begin perform public.ingest_notification_event(current_setting('test.notification.token'),p || '{"raw_text":"secret"}'::jsonb); raise exception 'Raw text accepted'; exception when invalid_parameter_value then null; end;
  begin perform public.ingest_notification_event(current_setting('test.notification.token'),jsonb_set(p,'{merchant}',to_jsonb('OTP 123456'::text))); raise exception 'OTP accepted'; exception when invalid_parameter_value then null; end;
  begin perform public.ingest_notification_event(current_setting('test.notification.token'),jsonb_set(p,'{merchant}',to_jsonb('CODE 123456'::text))); raise exception 'Code accepted'; exception when invalid_parameter_value then null; end;

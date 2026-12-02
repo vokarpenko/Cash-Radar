@@ -5,6 +5,13 @@ import org.junit.Test
 
 class NotificationParserTest {
     private val time=1_800_000_000_000L
+    @Test fun alfaParsesIncomingTransferAndSalary() {
+        val transfer=NotificationParser.parse(NotificationParser.ALFA,"Уведомление","Перевод на сумму 50.00 RUR из Тест Банк от Иван И. по СБП.",time)!!
+        assertEquals("credit",transfer.kind);assertEquals("50.00",transfer.amount);assertEquals("RUB",transfer.currency);assertNull(transfer.cardLast4);assertEquals("Перевод по СБП",transfer.merchant)
+        val salary=NotificationParser.parse(NotificationParser.ALFA,"Пополнение +85 000 ₽","Карта ••1234. Зачисление зарплаты. Доступно 124 560,40 ₽",time)!!
+        assertEquals("85000.00",salary.amount);assertEquals("1234",salary.cardLast4)
+        assertNull(NotificationParser.parse(NotificationParser.ALFA,"Уведомление","Перевод на сумму 50.00 RUR из Тест Банк от Иван И. по СБП. Код 123456",time))
+    }
     @Test fun walletParsesOnlySanitizedFields() {
         val x=NotificationParser.parse(NotificationParser.WALLET,"Synthetic Shop","AMD 1,550.00 with Ameriabank Mastercard Standard ••1111",time)!!
         assertEquals("wallet",x.source);assertEquals("1550.00",x.amount);assertEquals("1111",x.cardLast4);assertEquals("notification",x.timeSource)
