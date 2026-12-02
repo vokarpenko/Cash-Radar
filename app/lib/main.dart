@@ -103,6 +103,12 @@ class _StartupAppState extends State<StartupApp> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Image(
+                  image: AssetImage('assets/brand/icon.png'),
+                  width: 96,
+                  height: 96,
+                ),
+                SizedBox(height: 16),
                 Text(
                   'CashRadar',
                   style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800),

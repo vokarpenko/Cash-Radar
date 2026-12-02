@@ -1,8 +1,5 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFD500"
-        android:pathData="M54,16a38,38 0,1 0,0 76a38,38 0,1 0,0 -76" />
-    <path android:fillColor="#20201E"
-        android:pathData="M68,39a21,21 0,1 0,0 30l-5,-5a14,14 0,1 1,0 -20z" />
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><size android:width="108dp" android:height="108dp" /><solid android:color="@android:color/transparent" /></shape></item>
+    <item android:width="68dp" android:height="68dp" android:gravity="center" android:drawable="@drawable/brand_icon" />
+</layer-list>

@@ -158,7 +158,11 @@ class AppShell extends ConsumerWidget {
                     extended: MediaQuery.sizeOf(context).width >= 1000,
                     leading: const Padding(
                       padding: EdgeInsets.symmetric(vertical: 22),
-                      child: Icon(Icons.radar_rounded, size: 32),
+                      child: Image(
+                        image: AssetImage('assets/brand/icon.png'),
+                        width: 36,
+                        height: 36,
+                      ),
                     ),
                     trailing: Padding(
                       padding: const EdgeInsets.only(top: 16),
