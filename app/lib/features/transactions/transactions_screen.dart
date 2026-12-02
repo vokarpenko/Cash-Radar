@@ -125,7 +125,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final owner = _userId;
     if (owner == null) return;
     ref.invalidate(pendingNotificationsProvider(owner));
-    showAdaptiveAction<void>(
+    showDialog<void>(
       context: context,
       builder: (_) => PendingNotificationsDialog(owner: owner),
     );

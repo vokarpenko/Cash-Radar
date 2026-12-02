@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/auth_navigation.dart';
-import '../../shared/adaptive_dialog.dart';
 import '../accounts/money.dart';
 import 'notification_matches_repository.dart';
 import 'transactions_repository.dart';
@@ -28,6 +27,7 @@ class _PendingNotificationsDialogState
   bool _closing = false;
   PendingNotification? _selected;
   String? _error;
+  final _scroll = ScrollController();
 
   bool get _sameUser =>
       _navigation.hasSession && _navigation.userId == widget.owner;
@@ -52,6 +52,7 @@ class _PendingNotificationsDialogState
   @override
   void dispose() {
     _navigation.removeListener(_onSessionChanged);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -78,7 +79,7 @@ class _PendingNotificationsDialogState
     try {
       await save();
       if (!mounted || !_sameUser) return;
-      setState(() => _selected = null);
+      _select(null);
       _refresh();
     } on PostgrestException catch (error) {
       if (!mounted || !_sameUser) return;
@@ -108,98 +109,115 @@ class _PendingNotificationsDialogState
         'Не удалось сохранить связь. Попробуйте ещё раз.',
       );
 
+  void _select(PendingNotification? item) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      _selected = item;
+      _error = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final selected = _selected;
     final theme = Theme.of(context);
+    final mobile = MediaQuery.sizeOf(context).width < 560;
+    final content = Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(
+            children: [
+              if (selected != null)
+                IconButton(
+                  tooltip: 'К уведомлениям',
+                  onPressed: _busy ? null : () => _select(null),
+                  icon: const Icon(Icons.arrow_back),
+                ),
+              Expanded(
+                child: Text(
+                  selected == null
+                      ? 'Предварительные уведомления'
+                      : 'Связать с выпиской',
+                  style: theme.textTheme.titleLarge,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Обновить уведомления',
+                onPressed: _busy ? null : _refresh,
+                icon: const Icon(Icons.refresh),
+              ),
+              IconButton(
+                tooltip: 'Закрыть',
+                onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: selected != null
+              ? Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${selected.merchant} · ${Money.formatStored(selected.amount)} ${selected.currency}\n'
+                    'Выберите операцию из выписки за близкую дату.',
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              : SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Новые')),
+                      ButtonSegment(value: true, label: Text('Связанные')),
+                    ],
+                    selected: {_showMatched},
+                    onSelectionChanged: _busy
+                        ? null
+                        : (value) {
+                            if (_scroll.hasClients) _scroll.jumpTo(0);
+                            setState(() {
+                              _showMatched = value.single;
+                              _error = null;
+                            });
+                          },
+                  ),
+                ),
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Text(
+              _error!,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        const Divider(height: 1),
+        Expanded(
+          child: CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              if (_sameUser)
+                selected == null ? _notifications() : _candidates(selected),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (mobile) {
+      return Dialog.fullscreen(child: SafeArea(child: content));
+    }
     return Dialog(
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         width: 620,
         height: math.min(640, MediaQuery.sizeOf(context).height * .8),
-        child: CustomScrollView(
-          controller: ActionSheetScroll.maybeOf(context),
-          physics: ActionSheetScroll.maybeOf(context) == null
-              ? null
-              : const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (selected != null)
-                      IconButton(
-                        tooltip: 'К уведомлениям',
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                _selected = null;
-                                _error = null;
-                              }),
-                        icon: const Icon(Icons.arrow_back),
-                      ),
-                    Text(
-                      selected == null
-                          ? 'Предварительные уведомления'
-                          : 'Связать с выпиской',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    IconButton(
-                      tooltip: 'Обновить уведомления',
-                      onPressed: _busy ? null : _refresh,
-                      icon: const Icon(Icons.refresh),
-                    ),
-                    IconButton(
-                      tooltip: 'Закрыть',
-                      onPressed: _busy
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: selected != null
-                    ? Text(
-                        '${selected.merchant} · ${Money.formatStored(selected.amount)} ${selected.currency}\n'
-                        'Выберите операцию из выписки за близкую дату.',
-                      )
-                    : SegmentedButton<bool>(
-                        segments: const [
-                          ButtonSegment(value: false, label: Text('Новые')),
-                          ButtonSegment(value: true, label: Text('Связанные')),
-                        ],
-                        selected: {_showMatched},
-                        onSelectionChanged: _busy
-                            ? null
-                            : (value) => setState(() {
-                                _showMatched = value.single;
-                                _error = null;
-                              }),
-                      ),
-              ),
-            ),
-            if (_error != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ),
-              ),
-            const SliverToBoxAdapter(child: Divider(height: 1)),
-            if (_sameUser)
-              selected == null ? _notifications() : _candidates(selected),
-          ],
-        ),
+        child: content,
       ),
     );
   }
@@ -255,12 +273,7 @@ class _PendingNotificationsDialogState
         '$amount'
         '${item.matchedDate == null ? '' : '\nВыписка: ${item.matchedDate} · ${item.matchedDescription ?? 'Операция'}'}',
       ),
-      onTap: _busy || _showMatched
-          ? null
-          : () => setState(() {
-              _selected = item;
-              _error = null;
-            }),
+      onTap: _busy || _showMatched ? null : () => _select(item),
       trailing: _showMatched
           ? IconButton(
               tooltip: 'Разорвать связь',
@@ -272,12 +285,7 @@ class _PendingNotificationsDialogState
               children: [
                 IconButton(
                   tooltip: 'Подобрать операцию из выписки',
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                          _selected = item;
-                          _error = null;
-                        }),
+                  onPressed: _busy ? null : () => _select(item),
                   icon: const Icon(Icons.link),
                 ),
                 IconButton(
@@ -299,13 +307,10 @@ class _PendingNotificationsDialogState
           loading: () => const _DialogState(child: SkeletonList(card: false)),
           error: (_, _) => _retry(),
           data: (matches) => matches.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                      'Подходящих операций в выписках ещё нет. Импортируйте выписку и обновите список.',
-                      textAlign: TextAlign.center,
-                    ),
+              ? const _DialogState(
+                  child: Text(
+                    'Подходящих операций в выписках ещё нет. Импортируйте выписку и обновите список.',
+                    textAlign: TextAlign.center,
                   ),
                 )
               : _list(matches.length, (_, index) {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/features/transactions/transactions_screen.dart';
+import 'package:cash_radar/features/transactions/notification_matches_repository.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/categorization/rules_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
@@ -45,6 +46,29 @@ class TransactionTestAccounts implements AccountsRepository {
   Future<void> updateAccount(String id, AccountInput input) async {}
   @override
   Future<void> setActive(String id, bool active) async {}
+}
+
+class MemoryNotificationMatches implements NotificationMatchesRepository {
+  List<NotificationMatch> available = [];
+  Completer<List<NotificationMatch>>? pendingCandidates;
+  String? savedEvent;
+  NotificationMatch? savedMatch;
+
+  @override
+  Future<List<NotificationMatch>> candidates(String eventId) async =>
+      pendingCandidates == null ? available : await pendingCandidates!.future;
+
+  @override
+  Future<List<PendingNotification>> loadMatched(String userId) async => [];
+
+  @override
+  Future<void> setMatch(String eventId, NotificationMatch? match) async {
+    savedEvent = eventId;
+    savedMatch = match;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class MemoryTransactions implements TransactionsRepository {
@@ -106,9 +130,11 @@ class MemoryTransactions implements TransactionsRepository {
 void main() {
   late FakeAuth auth;
   late MemoryTransactions repository;
+  late MemoryNotificationMatches matches;
   setUp(() {
     auth = FakeAuth()..active = true;
     repository = MemoryTransactions();
+    matches = MemoryNotificationMatches();
   });
   tearDown(() => auth.controller.close());
   Future<void> open(
@@ -127,6 +153,7 @@ void main() {
             TransactionTestAccounts(),
           ),
           transactionsRepositoryProvider.overrideWithValue(repository),
+          notificationMatchesRepositoryProvider.overrideWithValue(matches),
           if (rules != null) rulesRepositoryProvider.overrideWithValue(rules),
           if (rules != null)
             transactionCategoriesProvider.overrideWith(
@@ -433,6 +460,132 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('Закрыть'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'scrolls the full screen notification list and shows empty matches',
+    (tester) async {
+      for (var i = 0; i < 12; i++) {
+        repository.pending.add(
+          PendingNotification(
+            id: 'event-$i',
+            source: 'wallet',
+            kind: 'purchase',
+            amount: '42.00',
+            currency: 'AMD',
+            merchant: 'Магазин $i',
+            cardLast4: '1111',
+            occurredAt: '2026-11-17T12:00:00Z',
+            timeSource: 'notification',
+          ),
+        );
+      }
+      await open(tester, size: const Size(360, 800));
+      await tester.tap(find.byTooltip('Предварительные уведомления (12)'));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(Dialog)), const Size(360, 800));
+      final list = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(CustomScrollView),
+      );
+      await tester.dragUntilVisible(
+        find.text('Магазин 11'),
+        list,
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Предварительные уведомления'), findsOneWidget);
+      expect(find.byTooltip('Закрыть'), findsOneWidget);
+      await tester.tap(find.text('Магазин 11'));
+      await tester.pumpAndSettle();
+      expect(find.text('Связать с выпиской'), findsOneWidget);
+      expect(
+        find.textContaining('Подходящих операций в выписках ещё нет'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('К уведомлениям'));
+      await tester.pumpAndSettle();
+      expect(find.text('Магазин 0'), findsOneWidget);
+    },
+  );
+
+  testWidgets('loads and links a notification to a statement operation', (
+    tester,
+  ) async {
+    repository.pending.add(
+      const PendingNotification(
+        id: 'event',
+        source: 'wallet',
+        kind: 'purchase',
+        amount: '42.00',
+        currency: 'AMD',
+        merchant: 'Магазин',
+        cardLast4: '1111',
+        occurredAt: '2026-11-17T12:00:00Z',
+        timeSource: 'notification',
+      ),
+    );
+    final match = NotificationMatch.fromJson({
+      'id': 'transaction',
+      'transaction_date': '2026-11-17',
+      'description': 'Покупка в магазине',
+      'account_name': 'Счёт',
+      'amount': '42.00',
+      'currency': 'AMD',
+      'account_amount': '42.00',
+      'account_currency': 'AMD',
+      'updated_at': '2026-11-17T12:00:00Z',
+      'exact_amount': true,
+    });
+    matches.pendingCandidates = Completer<List<NotificationMatch>>();
+    await open(tester, size: const Size(360, 800));
+    await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Подобрать операцию из выписки'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    matches.pendingCandidates!.complete([match]);
+    await tester.pumpAndSettle();
+    expect(find.text('Покупка в магазине'), findsOneWidget);
+    await tester.tap(find.byTooltip('Связать с этой операцией'));
+    await tester.pumpAndSettle();
+    expect(matches.savedEvent, 'event');
+    expect(matches.savedMatch?.id, 'transaction');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('notification matching fits a short screen with large text', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    repository.pending.add(
+      const PendingNotification(
+        id: 'event',
+        source: 'wallet',
+        kind: 'purchase',
+        amount: '42.00',
+        currency: 'AMD',
+        merchant: 'Магазин',
+        cardLast4: '1111',
+        occurredAt: '2026-11-17T12:00:00Z',
+        timeSource: 'notification',
+      ),
+    );
+    await open(tester, size: const Size(360, 320));
+    await tester.ensureVisible(
+      find.byTooltip('Предварительные уведомления (1)'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byTooltip('Подобрать операцию из выписки'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Подобрать операцию из выписки'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
