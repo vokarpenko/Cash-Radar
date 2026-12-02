@@ -228,7 +228,7 @@ void main() {
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
     expect(rules.pattern, 'Pet Shop');
-    expect(rules.matchType, 'merchant_exact');
+    expect(rules.matchType, 'merchant_contains');
     expect(rules.input!.categoryId, 'pet');
   });
   testWidgets(

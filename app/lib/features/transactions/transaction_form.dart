@@ -42,7 +42,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
   String? _accountId, _categoryId, _currency;
   bool _saving = false, _closing = false;
   bool _createRule = false;
-  String _ruleType = 'merchant_exact';
+  String _ruleType = 'merchant_contains';
   String? _error;
 
   @override
