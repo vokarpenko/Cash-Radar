@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -20,8 +22,7 @@ class NotificationCollectorStatus {
 /// Native module holds a scoped device credential, never the Supabase session.
 class NotificationBridge {
   static const _channel = MethodChannel('cashradar/notifications');
-  static bool get supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  static bool get supported => !kIsWeb && Platform.isAndroid;
   static Future<NotificationCollectorStatus> status() async {
     if (!supported) {
       return const NotificationCollectorStatus(
@@ -116,15 +117,18 @@ class NotificationBridge {
     } on MissingPluginException {
       return;
     }
-    await _channel.invokeMethod<void>('deactivate');
-    if (id != null) {
-      try {
-        await client.rpc(
-          'revoke_notification_device',
-          params: {'p_device': id},
-        );
-      } catch (_) {
-        /* local credential already removed */
+    try {
+      await _channel.invokeMethod<void>('deactivate');
+    } finally {
+      if (id != null) {
+        try {
+          await client.rpc(
+            'revoke_notification_device',
+            params: {'p_device': id},
+          );
+        } catch (_) {
+          // The device credential also has a server-side expiration.
+        }
       }
     }
   }

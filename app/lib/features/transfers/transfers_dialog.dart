@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/auth_navigation.dart';
+import '../../app/ledger_updates.dart';
 import '../accounts/accounts_repository.dart';
 import '../accounts/money.dart';
 import '../accounts/money_input_formatter.dart';
@@ -50,10 +51,7 @@ class _TransfersDialogState extends ConsumerState<TransfersDialog> {
     try {
       await action(ref.read(transfersRepositoryProvider));
       if (!mounted || _nav.userId != _owner) return;
-      ref.invalidate(transferCandidatesProvider);
-      ref.invalidate(transferGroupsProvider);
-      ref.invalidate(transactionsProvider);
-      ref.invalidate(accountsProvider);
+      invalidateLedger(ref);
     } catch (_) {
       if (mounted && _nav.userId == _owner) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -94,10 +92,7 @@ class _TransfersDialogState extends ConsumerState<TransfersDialog> {
     if (_busy || _nav.userId != _owner) return;
     await showAdaptiveAction<void>(context: context, builder: (_) => child);
     if (!mounted || _nav.userId != _owner) return;
-    ref.invalidate(transferCandidatesProvider);
-    ref.invalidate(transferGroupsProvider);
-    ref.invalidate(transactionsProvider);
-    ref.invalidate(accountsProvider);
+    invalidateLedger(ref);
   }
 
   @override
@@ -347,121 +342,119 @@ class _ManualTransferFormState extends ConsumerState<ManualTransferForm> {
     final a = accounts.where((x) => x.id == _from).firstOrNull,
         b = accounts.where((x) => x.id == _to).firstOrNull;
     final same = a != null && b != null && a.currency == b.currency;
-    return AlertDialog(
+    return AdaptiveFormDialog(
       title: const Text('Новый перевод'),
-      content: SizedBox(
-        width: 450,
-        child: SingleChildScrollView(
-          controller: ActionSheetScroll.maybeOf(context),
-          physics: ActionSheetScroll.maybeOf(context) == null
-              ? null
-              : const AlwaysScrollableScrollPhysics(),
-          child: Form(
-            key: _form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  borderRadius: BorderRadius.circular(16),
-                  dropdownColor: Theme.of(context).colorScheme.surface,
-                  menuMaxHeight: 320,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  initialValue: _from,
-                  decoration: const InputDecoration(labelText: 'Со счёта'),
-                  items: [
-                    for (final x in accounts)
-                      DropdownMenuItem(
-                        value: x.id,
-                        child: Text('${x.name} · ${x.currency}'),
-                      ),
-                  ],
-                  onChanged: _busy ? null : (v) => setState(() => _from = v),
-                  validator: (v) => v == null ? 'Выберите счёт' : null,
-                ),
-                DropdownButtonFormField<String>(
-                  borderRadius: BorderRadius.circular(16),
-                  dropdownColor: Theme.of(context).colorScheme.surface,
-                  menuMaxHeight: 320,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  initialValue: _to,
-                  decoration: const InputDecoration(labelText: 'На счёт'),
-                  items: [
-                    for (final x in accounts)
-                      DropdownMenuItem(
-                        value: x.id,
-                        child: Text('${x.name} · ${x.currency}'),
-                      ),
-                  ],
-                  onChanged: _busy ? null : (v) => setState(() => _to = v),
-                  validator: (v) =>
-                      v == null || v == _from ? 'Выберите другой счёт' : null,
-                ),
-                TextFormField(
-                  controller: _fromAmount,
-                  inputFormatters: [MoneyInputFormatter()],
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'Списано ${a?.currency ?? ''}',
-                  ),
-                  validator: (v) => _moneyValidation(v),
-                ),
-                if (!same)
-                  TextFormField(
-                    controller: _toAmount,
-                    inputFormatters: [MoneyInputFormatter()],
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Зачислено ${b?.currency ?? ''}',
-                    ),
-                    validator: (v) => _moneyValidation(v),
-                  ),
-                TextFormField(
-                  controller: _fee,
-                  inputFormatters: [MoneyInputFormatter()],
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'Комиссия ${a?.currency ?? ''}',
-                  ),
-                  validator: (v) => _moneyValidation(v, allowZero: true),
-                ),
-                TextFormField(
-                  controller: _description,
-                  maxLength: 500,
-                  decoration: const InputDecoration(
-                    labelText: 'Описание (необязательно)',
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          final d = await showDatePicker(
-                            context: context,
-                            initialDate: _date,
-                            firstDate: DateTime(1900),
-                            lastDate: DateTime(2100, 12, 31),
-                          );
-                          if (d != null && mounted) setState(() => _date = d);
-                        },
-                  icon: const Icon(Icons.calendar_today),
-                  label: Text(_dateString(_date)),
-                ),
-                if (_error != null)
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+      width: 450,
+      body: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              menuMaxHeight: 320,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              initialValue: _from,
+              decoration: const InputDecoration(labelText: 'Со счёта'),
+              items: [
+                for (final x in accounts)
+                  DropdownMenuItem(
+                    value: x.id,
+                    child: Text(
+                      '${x.name} · ${x.currency}',
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
               ],
+              onChanged: _busy ? null : (v) => setState(() => _from = v),
+              validator: (v) => v == null ? 'Выберите счёт' : null,
             ),
-          ),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              menuMaxHeight: 320,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              initialValue: _to,
+              decoration: const InputDecoration(labelText: 'На счёт'),
+              items: [
+                for (final x in accounts)
+                  DropdownMenuItem(
+                    value: x.id,
+                    child: Text(
+                      '${x.name} · ${x.currency}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: _busy ? null : (v) => setState(() => _to = v),
+              validator: (v) =>
+                  v == null || v == _from ? 'Выберите другой счёт' : null,
+            ),
+            TextFormField(
+              controller: _fromAmount,
+              inputFormatters: [MoneyInputFormatter()],
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Списано ${a?.currency ?? ''}',
+              ),
+              validator: (v) => _moneyValidation(v),
+            ),
+            if (!same)
+              TextFormField(
+                controller: _toAmount,
+                inputFormatters: [MoneyInputFormatter()],
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Зачислено ${b?.currency ?? ''}',
+                ),
+                validator: (v) => _moneyValidation(v),
+              ),
+            TextFormField(
+              controller: _fee,
+              inputFormatters: [MoneyInputFormatter()],
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Комиссия ${a?.currency ?? ''}',
+              ),
+              validator: (v) => _moneyValidation(v, allowZero: true),
+            ),
+            TextFormField(
+              controller: _description,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Описание (необязательно)',
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final d = await showDatePicker(
+                        context: context,
+                        initialDate: _date,
+                        firstDate: DateTime(1900),
+                        lastDate: DateTime(2100, 12, 31),
+                      );
+                      if (d != null && mounted) setState(() => _date = d);
+                    },
+              icon: const Icon(Icons.calendar_today),
+              label: Text(_dateString(_date)),
+            ),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
         ),
       ),
       actions: [
@@ -558,93 +551,91 @@ class _LinkTransferFormState extends ConsumerState<LinkTransferForm> {
         credits = items.where((t) => t.type == 'income').toList();
     final debit = debits.where((t) => t.id == _debit).firstOrNull,
         credit = credits.where((t) => t.id == _credit).firstOrNull;
-    return AlertDialog(
+    return AdaptiveFormDialog(
       title: const Text('Связать операции'),
-      content: SizedBox(
-        width: 550,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Выберите списание и поступление с разных счетов. При конвертации проверьте фактические суммы вручную.',
+      width: 550,
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Выберите списание и поступление с разных счетов. При конвертации проверьте фактические суммы вручную.',
+          ),
+          DropdownButtonFormField<String>(
+            borderRadius: BorderRadius.circular(16),
+            dropdownColor: Theme.of(context).colorScheme.surface,
+            menuMaxHeight: 320,
+            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+            initialValue: _debit,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Списание'),
+            items: [
+              for (final t in debits)
+                DropdownMenuItem(
+                  value: t.id,
+                  child: Text(_title(t), overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _busy ? null : (v) => setState(() => _debit = v),
+          ),
+          DropdownButtonFormField<String>(
+            borderRadius: BorderRadius.circular(16),
+            dropdownColor: Theme.of(context).colorScheme.surface,
+            menuMaxHeight: 320,
+            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+            initialValue: _credit,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Поступление'),
+            items: [
+              for (final t in credits)
+                DropdownMenuItem(
+                  value: t.id,
+                  child: Text(_title(t), overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _busy ? null : (v) => setState(() => _credit = v),
+          ),
+          DropdownButtonFormField<String>(
+            borderRadius: BorderRadius.circular(16),
+            dropdownColor: Theme.of(context).colorScheme.surface,
+            menuMaxHeight: 320,
+            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+            key: ValueKey('fee-${debit?.accountId}'),
+            initialValue:
+                debit != null &&
+                    debits.any(
+                      (t) =>
+                          t.id == _fee &&
+                          t.accountId == debit.accountId &&
+                          t.id != debit.id,
+                    )
+                ? _fee
+                : null,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Комиссия (необязательно)',
             ),
-            DropdownButtonFormField<String>(
-              borderRadius: BorderRadius.circular(16),
-              dropdownColor: Theme.of(context).colorScheme.surface,
-              menuMaxHeight: 320,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              initialValue: _debit,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Списание'),
-              items: [
-                for (final t in debits)
-                  DropdownMenuItem(
-                    value: t.id,
-                    child: Text(_title(t), overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: _busy ? null : (v) => setState(() => _debit = v),
+            items: [
+              for (final t in debits.where(
+                (t) =>
+                    debit != null &&
+                    t.accountId == debit.accountId &&
+                    t.id != debit.id,
+              ))
+                DropdownMenuItem(
+                  value: t.id,
+                  child: Text(_title(t), overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _busy ? null : (v) => setState(() => _fee = v),
+          ),
+          if (debit != null && credit != null)
+            Text('${_title(debit)} → ${_title(credit)}'),
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-            DropdownButtonFormField<String>(
-              borderRadius: BorderRadius.circular(16),
-              dropdownColor: Theme.of(context).colorScheme.surface,
-              menuMaxHeight: 320,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              initialValue: _credit,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Поступление'),
-              items: [
-                for (final t in credits)
-                  DropdownMenuItem(
-                    value: t.id,
-                    child: Text(_title(t), overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: _busy ? null : (v) => setState(() => _credit = v),
-            ),
-            DropdownButtonFormField<String>(
-              borderRadius: BorderRadius.circular(16),
-              dropdownColor: Theme.of(context).colorScheme.surface,
-              menuMaxHeight: 320,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              key: ValueKey('fee-${debit?.accountId}'),
-              initialValue:
-                  debit != null &&
-                      debits.any(
-                        (t) =>
-                            t.id == _fee &&
-                            t.accountId == debit.accountId &&
-                            t.id != debit.id,
-                      )
-                  ? _fee
-                  : null,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Комиссия (необязательно)',
-              ),
-              items: [
-                for (final t in debits.where(
-                  (t) =>
-                      debit != null &&
-                      t.accountId == debit.accountId &&
-                      t.id != debit.id,
-                ))
-                  DropdownMenuItem(
-                    value: t.id,
-                    child: Text(_title(t), overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: _busy ? null : (v) => setState(() => _fee = v),
-            ),
-            if (debit != null && credit != null)
-              Text('${_title(debit)} → ${_title(credit)}'),
-            if (_error != null)
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-          ],
-        ),
+        ],
       ),
       actions: [
         TextButton(
@@ -760,68 +751,66 @@ class _CashTransferFormState extends ConsumerState<CashTransferForm> {
         <AccountSummary>[];
     final debit = items.where((t) => t.id == _debit).firstOrNull,
         wallet = wallets.where((a) => a.id == _wallet).firstOrNull;
-    return AlertDialog(
+    return AdaptiveFormDialog(
       title: const Text('Снятие наличных'),
-      content: SizedBox(
-        width: 550,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Выберите существующее списание и наличный кошелёк в той же валюте. Зачисление будет создано автоматически.',
-            ),
-            DropdownButtonFormField<String>(
-              borderRadius: BorderRadius.circular(16),
-              dropdownColor: Theme.of(context).colorScheme.surface,
-              menuMaxHeight: 320,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              initialValue: _debit,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Операция снятия'),
-              items: [
-                for (final t in items)
-                  DropdownMenuItem(
-                    value: t.id,
-                    child: Text(
-                      '${t.date} · ${t.accountName} · ${Money.formatStored(t.accountAmount)} ${t.accountCurrency}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
+      width: 550,
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Выберите существующее списание и наличный кошелёк в той же валюте. Зачисление будет создано автоматически.',
+          ),
+          DropdownButtonFormField<String>(
+            borderRadius: BorderRadius.circular(16),
+            dropdownColor: Theme.of(context).colorScheme.surface,
+            menuMaxHeight: 320,
+            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+            initialValue: _debit,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Операция снятия'),
+            items: [
+              for (final t in items)
+                DropdownMenuItem(
+                  value: t.id,
+                  child: Text(
+                    '${t.date} · ${t.accountName} · ${Money.formatStored(t.accountAmount)} ${t.accountCurrency}',
+                    overflow: TextOverflow.ellipsis,
                   ),
-              ],
-              onChanged: _busy ? null : (v) => setState(() => _debit = v),
-            ),
-            DropdownButtonFormField<String>(
-              borderRadius: BorderRadius.circular(16),
-              dropdownColor: Theme.of(context).colorScheme.surface,
-              menuMaxHeight: 320,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              initialValue: _wallet,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Наличный кошелёк'),
-              items: [
-                for (final a in wallets)
-                  DropdownMenuItem(
-                    value: a.id,
-                    child: Text(
-                      '${a.name} · ${a.currency}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                ),
+            ],
+            onChanged: _busy ? null : (v) => setState(() => _debit = v),
+          ),
+          DropdownButtonFormField<String>(
+            borderRadius: BorderRadius.circular(16),
+            dropdownColor: Theme.of(context).colorScheme.surface,
+            menuMaxHeight: 320,
+            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+            initialValue: _wallet,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Наличный кошелёк'),
+            items: [
+              for (final a in wallets)
+                DropdownMenuItem(
+                  value: a.id,
+                  child: Text(
+                    '${a.name} · ${a.currency}',
+                    overflow: TextOverflow.ellipsis,
                   ),
-              ],
-              onChanged: _busy ? null : (v) => setState(() => _wallet = v),
+                ),
+            ],
+            onChanged: _busy ? null : (v) => setState(() => _wallet = v),
+          ),
+          if (debit != null &&
+              wallet != null &&
+              (debit.accountCurrency != wallet.currency ||
+                  debit.accountId == wallet.id))
+            const Text('Выберите другой кошелёк с валютой счёта списания.'),
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-            if (debit != null &&
-                wallet != null &&
-                (debit.accountCurrency != wallet.currency ||
-                    debit.accountId == wallet.id))
-              const Text('Выберите другой кошелёк с валютой счёта списания.'),
-            if (_error != null)
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-          ],
-        ),
+        ],
       ),
       actions: [
         TextButton(

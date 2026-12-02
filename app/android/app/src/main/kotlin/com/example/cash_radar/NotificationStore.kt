@@ -63,7 +63,17 @@ object NotificationStore {
         } catch (_:Exception) { null }
     }
     fun enabled(ctx:Context):Boolean = synchronized(lock) { try { read(ctx).optJSONObject("config")?.optBoolean("enabled",false)==true } catch (_:Exception) { false } }
-    fun pause(ctx:Context) = synchronized(lock) { try { val d=read(ctx); d.optJSONObject("config")?.put("enabled",false);write(ctx,d) } catch (_:Exception) {} }
+    fun pause(ctx: Context, deviceId: String) = synchronized(lock) {
+        try {
+            val data = read(ctx)
+            val config = data.optJSONObject("config") ?: return@synchronized
+            if (config.optString("device_id") != deviceId) return@synchronized
+            config.put("enabled", false)
+            write(ctx, data)
+        } catch (_: Exception) {
+            // The worker persists its failure, even when encrypted state is unavailable.
+        }
+    }
     fun clear(ctx:Context) = synchronized(lock) { ctx.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().clear().commit() }
     fun append(ctx:Context,event:JSONObject,owner:String,installation:String):Boolean = synchronized(lock) {
         try {
@@ -83,11 +93,25 @@ object NotificationStore {
             if(arr.length()==0)null else Pair(JSONObject(c.toString()),JSONObject(arr.getJSONObject(0).toString()))
         } catch (_:Exception) { null }
     }
-    fun acknowledge(ctx:Context,eventKey:String) = synchronized(lock) {
-        try { val d=read(ctx);val old=d.optJSONArray("events") ?: return@synchronized
-            val updated=JSONArray();for(i in 0 until old.length()) { val e=old.getJSONObject(i);if(e.optString("event_key")!=eventKey)updated.put(e) }
-            d.put("events",updated);write(ctx,d)
-        } catch (_:Exception) {}
+    fun remove(ctx: Context, deviceId: String, eventKey: String, rejected: Boolean = false): Boolean = synchronized(lock) {
+        try {
+            val data = read(ctx)
+            val config = data.optJSONObject("config") ?: return@synchronized true
+            if (config.optString("device_id") != deviceId) return@synchronized true
+            val queue = data.optJSONArray("events") ?: return@synchronized true
+            val remaining = JSONArray()
+            for (index in 0 until queue.length()) {
+                val event = queue.getJSONObject(index)
+                if (event.optString("event_key") != eventKey) remaining.put(event)
+            }
+            if (remaining.length() == queue.length()) return@synchronized true
+            data.put("events", remaining)
+            if (rejected) data.put("dropped", data.optInt("dropped", 0) + 1)
+            write(ctx, data)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
     fun contains(ctx:Context,eventKey:String):Boolean = synchronized(lock) {
         try { val arr=read(ctx).optJSONArray("events") ?: return@synchronized false

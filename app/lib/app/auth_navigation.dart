@@ -8,9 +8,11 @@ import '../features/accounts/accounts_repository.dart';
 import '../features/analytics/analytics_repository.dart';
 import '../features/analytics/period_report.dart';
 import '../features/auth/auth_service.dart';
+import '../features/categorization/rules_repository.dart';
 import '../features/imports/import_repository.dart';
 import '../features/notifications/notification_bridge.dart';
 import '../features/settings/currency_repository.dart';
+import '../features/transactions/notification_matches_repository.dart';
 import '../features/transactions/transactions_repository.dart';
 import '../features/transfers/transfers_repository.dart';
 
@@ -88,9 +90,13 @@ final authNavigationProvider = Provider<AuthNavigation>(
         ref.invalidate(baseCurrencyProvider);
         ref.invalidate(transactionsProvider);
         ref.invalidate(pendingNotificationsProvider);
+        ref.invalidate(matchedNotificationsProvider);
+        ref.invalidate(notificationMatchCandidatesProvider);
         ref.invalidate(transactionCategoriesProvider);
         ref.invalidate(importBatchesProvider);
         ref.invalidate(importDetailProvider);
+        ref.invalidate(gmailActivityProvider);
+        ref.invalidate(rulesProvider);
         ref.invalidate(transferCandidatesProvider);
         ref.invalidate(transferGroupsProvider);
       },
@@ -107,9 +113,13 @@ final authNavigationProvider = Provider<AuthNavigation>(
     baseCurrencyProvider,
     transactionsProvider,
     pendingNotificationsProvider,
+    matchedNotificationsProvider,
+    notificationMatchCandidatesProvider,
     transactionCategoriesProvider,
     importBatchesProvider,
     importDetailProvider,
+    gmailActivityProvider,
+    rulesProvider,
     transferCandidatesProvider,
     transferGroupsProvider,
   ],

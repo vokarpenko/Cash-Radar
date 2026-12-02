@@ -58,14 +58,24 @@ void main() {
         expect(await clientA.from('banks').select('code'), hasLength(3));
         final categoriesA = await clientA
             .from('categories')
-            .select('id, user_id');
+            .select('id, user_id, name, kind, is_internal_transfer');
         final categoriesB = await clientB
             .from('categories')
             .select('id, user_id');
-        expect(categoriesA, hasLength(17));
-        expect(categoriesB, hasLength(17));
+        expect(categoriesA, hasLength(19));
+        expect(categoriesB, hasLength(19));
         expect(categoriesA.every((row) => row['user_id'] == userA), isTrue);
         expect(categoriesB.every((row) => row['user_id'] == userB), isTrue);
+        expect(
+          categoriesA
+              .where((row) => row['is_internal_transfer'] == true)
+              .map((row) => row['kind']),
+          unorderedEquals(['expense', 'income']),
+        );
+        final parent = categoriesA.firstWhere(
+          (row) =>
+              row['kind'] == 'expense' && row['is_internal_transfer'] == false,
+        )['id'];
 
         final currencyA = SupabaseCurrencyRepository(clientA);
         final currencyB = SupabaseCurrencyRepository(clientB);
@@ -241,21 +251,17 @@ void main() {
         );
         final child = await clientA
             .from('categories')
-            .insert({
-              'name': 'Child',
-              'kind': 'expense',
-              'parent_id': categoriesA.first['id'],
-            })
+            .insert({'name': 'Child', 'kind': 'expense', 'parent_id': parent})
             .select('id')
             .single();
         await expectLater(
           clientA
               .from('categories')
               .update({'parent_id': child['id']})
-              .eq('id', categoriesA.first['id']),
+              .eq('id', parent),
           throwsA(isA<PostgrestException>()),
         );
-        expect(await clientB.from('categories').select('id'), hasLength(17));
+        expect(await clientB.from('categories').select('id'), hasLength(19));
         await expectLater(
           clientA.from('banks').insert({'code': 'unauthorized', 'name': 'Bad'}),
           throwsA(isA<PostgrestException>()),

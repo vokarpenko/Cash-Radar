@@ -54,6 +54,7 @@ class MemoryImports implements ImportsRepository {
   bool prepared = false, duplicate = false, hasCandidate = false;
   bool needsCategoryReview = false;
   String? reviewDecision;
+  List<ImportRow>? fixtureRows;
   int confirms = 0, cancellations = 0;
   String? submittedOwner, submittedAccount, submittedPassword;
   ImportBatch get batch => ImportBatch(
@@ -62,7 +63,7 @@ class MemoryImports implements ImportsRepository {
     accountCurrency: 'AMD',
     filename: 'test.csv',
     status: status,
-    rowCount: 1,
+    rowCount: fixtureRows?.length ?? 1,
     errorCount: status == 'invalid' ? 1 : 0,
     importedCount: status == 'completed' ? 1 : 0,
     errors: status == 'invalid'
@@ -78,33 +79,36 @@ class MemoryImports implements ImportsRepository {
     batch,
     status == 'cancelled'
         ? []
-        : [
-            ImportRow(
-              id: 'item',
-              candidates: hasCandidate
-                  ? [
-                      const ImportCandidate(
-                        itemId: 'item',
-                        type: 'transaction',
-                        date: '2026-11-10',
-                        source: 'manual',
-                        description: 'Покупка',
-                      ),
-                    ]
-                  : const [],
-              candidateSignature: hasCandidate ? 'signature' : null,
-              duplicateDecision: reviewDecision,
-              duplicateSignature: reviewDecision == null ? null : 'signature',
-              rowNumber: 2,
-              date: '2026-11-11',
-              type: 'expense',
-              amount: '12.34',
-              currency: 'EUR',
-              accountAmount: '5000.00',
-              category: 'Продукты',
-              description: 'Покупка',
-            ),
-          ],
+        : fixtureRows ??
+              [
+                ImportRow(
+                  id: 'item',
+                  candidates: hasCandidate
+                      ? [
+                          const ImportCandidate(
+                            itemId: 'item',
+                            type: 'transaction',
+                            date: '2026-11-10',
+                            source: 'manual',
+                            description: 'Покупка',
+                          ),
+                        ]
+                      : const [],
+                  candidateSignature: hasCandidate ? 'signature' : null,
+                  duplicateDecision: reviewDecision,
+                  duplicateSignature: reviewDecision == null
+                      ? null
+                      : 'signature',
+                  rowNumber: 2,
+                  date: '2026-11-11',
+                  type: 'expense',
+                  amount: '12.34',
+                  currency: 'EUR',
+                  accountAmount: '5000.00',
+                  category: 'Продукты',
+                  description: 'Покупка',
+                ),
+              ],
   );
   @override
   Future<PrepareResult> prepare(
@@ -289,6 +293,60 @@ void main() {
     );
   });
 
+  testWidgets('pages long previews and finds matches beyond the first page', (
+    tester,
+  ) async {
+    imports.prepared = true;
+    imports.fixtureRows = [
+      for (var row = 2; row <= 42; row++)
+        ImportRow(
+          id: 'item-$row',
+          rowNumber: row,
+          date: '2026-11-11',
+          type: 'expense',
+          amount: '1',
+          currency: 'AMD',
+          accountAmount: '1',
+          category: 'Продукты',
+          description: 'Покупка $row',
+          candidateCount: row == 42 ? 1 : 0,
+          candidateSignature: row == 42 ? 'signature' : null,
+        ),
+    ];
+    await open(tester, mobile: true);
+    final batch = find.widgetWithText(ListTile, 'test.csv');
+    await tester.scrollUntilVisible(batch, 300);
+    await tester.pumpAndSettle();
+    await tester.tap(batch);
+    await tester.pumpAndSettle();
+    expect(find.text('Предпросмотр выписки').hitTestable(), findsOneWidget);
+    expect(find.text('Строки 1–20 из 41'), findsOneWidget);
+    expect(find.text('Покупка 42'), findsNothing);
+
+    final more = find.byTooltip('Следующая страница выписки').first;
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('Строки 21–40 из 41'), findsOneWidget);
+
+    final review = find.text('Требуют проверки (1)');
+    await tester.ensureVisible(review);
+    await tester.pumpAndSettle();
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+    expect(find.text('Покупка 42'), findsOneWidget);
+    expect(find.text('Покупка 22'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Подтвердить импорт'),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+
   testWidgets('prepares a private preview and confirms once', (tester) async {
     await open(tester);
     await prepare(tester);
@@ -304,7 +362,7 @@ void main() {
     expect(find.text('Предпросмотр выписки'), findsOneWidget);
     expect(find.text('Мой счёт · AMD'), findsOneWidget);
     expect(find.text('−12.34 EUR'), findsOneWidget);
-    expect(find.text('Строка 2, по счёту: 5 000.00 AMD'), findsOneWidget);
+    expect(find.text('По счёту: 5 000.00 AMD'), findsOneWidget);
     await Scrollable.ensureVisible(
       tester.element(find.text('Подтвердить импорт')),
       alignment: 0.5,

@@ -188,59 +188,55 @@ class _CategoryEditorState extends State<_CategoryEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AdaptiveFormDialog(
     title: Text(
       widget.category == null ? 'Новая категория' : 'Изменить категорию',
     ),
-    content: SizedBox(
-      width: 440,
-      child: SingleChildScrollView(
-        controller: ActionSheetScroll.maybeOf(context),
-        child: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: _name,
-                autofocus: true,
-                maxLength: 120,
-                decoration: const InputDecoration(labelText: 'Название'),
-                validator: (value) {
-                  final name = (value ?? '').trim();
-                  if (name.isEmpty) return 'Введите название';
-                  if (widget.categories.any(
-                    (c) =>
-                        c.id != widget.category?.id &&
-                        c.kind == _kind &&
-                        c.name.trim().toLowerCase() == name.toLowerCase(),
-                  )) {
-                    return 'Такая категория уже есть';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                initialValue: _kind,
-                decoration: const InputDecoration(labelText: 'Тип'),
-                items: const [
-                  DropdownMenuItem(value: 'expense', child: Text('Расход')),
-                  DropdownMenuItem(value: 'income', child: Text('Доход')),
-                ],
-                onChanged: widget.category == null
-                    ? (value) => setState(() => _kind = value ?? _kind)
-                    : null,
-              ),
-              if (widget.category != null) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Название некоторых стандартных категорий используется при автоматической категоризации.',
-                ),
-              ],
-            ],
+    width: 440,
+    body: Form(
+      key: _form,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            controller: _name,
+            autofocus: true,
+            maxLength: 120,
+            decoration: const InputDecoration(labelText: 'Название'),
+            validator: (value) {
+              final name = (value ?? '').trim();
+              if (name.isEmpty) return 'Введите название';
+              if (widget.categories.any(
+                (c) =>
+                    c.id != widget.category?.id &&
+                    c.kind == _kind &&
+                    c.name.trim().toLowerCase() == name.toLowerCase(),
+              )) {
+                return 'Такая категория уже есть';
+              }
+              return null;
+            },
           ),
-        ),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: _kind,
+            decoration: const InputDecoration(labelText: 'Тип'),
+            items: const [
+              DropdownMenuItem(value: 'expense', child: Text('Расход')),
+              DropdownMenuItem(value: 'income', child: Text('Доход')),
+            ],
+            onChanged: widget.category == null
+                ? (value) => setState(() => _kind = value ?? _kind)
+                : null,
+          ),
+          if (widget.category != null) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Название некоторых стандартных категорий используется при автоматической категоризации.',
+            ),
+          ],
+        ],
       ),
     ),
     actions: [

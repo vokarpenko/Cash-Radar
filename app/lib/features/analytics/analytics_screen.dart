@@ -132,8 +132,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final theme = Theme.of(context),
         currencyValue = ref.watch(baseCurrencyProvider);
     final owner = _owner;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ListView(
       children: [
         Wrap(
           spacing: 12,
@@ -220,38 +219,42 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        Expanded(
-          child: currencyValue.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, _) =>
-                const Center(child: Text('Не удалось загрузить валюту.')),
-            data: (currency) {
-              if (owner == null) return const SizedBox.shrink();
-              final key = (owner, _monthKey(_month), currency);
-              return ref
-                  .watch(monthlyAnalyticsProvider(key))
-                  .when(
-                    loading: () =>
-                        const Center(child: CircularProgressIndicator()),
-                    error: (_, _) => Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'Не удалось загрузить аналитику или курсы валют.',
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                ref.invalidate(monthlyAnalyticsProvider(key)),
-                            child: const Text('Повторить'),
-                          ),
-                        ],
-                      ),
+        currencyValue.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) =>
+              const Center(child: Text('Не удалось загрузить валюту.')),
+          data: (currency) {
+            if (owner == null) return const SizedBox.shrink();
+            final key = (owner, _monthKey(_month), currency);
+            final monthlyOverview = ref
+                .watch(monthlyAnalyticsProvider(key))
+                .when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (_, _) => Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Не удалось загрузить аналитику или курсы валют.',
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              ref.invalidate(monthlyAnalyticsProvider(key)),
+                          child: const Text('Повторить'),
+                        ),
+                      ],
                     ),
-                    data: (data) => _content(data, currency),
-                  );
-            },
-          ),
+                  ),
+                  data: (data) => _content(data, currency),
+                );
+            return PeriodAnalytics(
+              owner: owner,
+              currency: currency,
+              month: _month,
+              monthlyOverview: monthlyOverview,
+            );
+          },
         ),
       ],
     );
@@ -270,7 +273,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       (sum, row) => sum + row.spent,
     );
     final chartRows = rows.where((r) => r.spent > BigInt.zero).toList();
-    final overview = Card(
+    return Card(
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -393,18 +396,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           ],
         ),
       ),
-    );
-    return ListView(
-      children: [
-        if (_owner != null)
-          PeriodAnalytics(
-            owner: _owner!,
-            currency: currency,
-            month: _month,
-            monthlyOverview: overview,
-          ),
-        const SizedBox(height: 20),
-      ],
     );
   }
 
@@ -620,111 +611,94 @@ class _BudgetDialogState extends ConsumerState<BudgetDialog> {
   @override
   Widget build(BuildContext context) {
     final cats = ref.watch(transactionCategoriesProvider);
-    return AlertDialog(
+    return AdaptiveFormDialog(
       title: Text(
         widget.row?.limit == null ? 'Установить бюджет' : 'Изменить бюджет',
       ),
-      content: SizedBox(
-        width: 420,
-        child: Form(
-          key: _form,
-          child: SingleChildScrollView(
-            controller: ActionSheetScroll.maybeOf(context),
-            physics: ActionSheetScroll.maybeOf(context) == null
-                ? null
-                : const AlwaysScrollableScrollPhysics(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Лимит действует с выбранного месяца и повторяется до изменения.',
-                ),
-                const SizedBox(height: 16),
-                cats.when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (_, _) => TextButton(
-                    onPressed: () =>
-                        ref.invalidate(transactionCategoriesProvider),
-                    child: const Text(
-                      'Не удалось загрузить категории. Повторить',
-                    ),
-                  ),
-                  data: (items) {
-                    final options = items
-                        .where(
-                          (e) => e.kind == 'expense' && !e.isInternalTransfer,
-                        )
-                        .toList();
-                    return DropdownButtonFormField<String>(
-                      borderRadius: BorderRadius.circular(16),
-                      dropdownColor: Theme.of(context).colorScheme.surface,
-                      menuMaxHeight: 320,
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                      initialValue: options.any((e) => e.id == _category)
-                          ? _category
-                          : null,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Категория'),
-                      items: [
-                        for (final c in options)
-                          DropdownMenuItem(
-                            value: c.id,
-                            child: Text(
-                              c.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: widget.row == null && !_saving
-                          ? (v) => setState(() => _category = v)
-                          : null,
-                      validator: (v) => v == null ? 'Выберите категорию' : null,
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
+      width: 420,
+      body: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Лимит действует с выбранного месяца и повторяется до изменения.',
+            ),
+            const SizedBox(height: 16),
+            cats.when(
+              loading: () => const LinearProgressIndicator(),
+              error: (_, _) => TextButton(
+                onPressed: () => ref.invalidate(transactionCategoriesProvider),
+                child: const Text('Не удалось загрузить категории. Повторить'),
+              ),
+              data: (items) {
+                final options = items
+                    .where((e) => e.kind == 'expense' && !e.isInternalTransfer)
+                    .toList();
+                return DropdownButtonFormField<String>(
                   borderRadius: BorderRadius.circular(16),
                   dropdownColor: Theme.of(context).colorScheme.surface,
                   menuMaxHeight: 320,
                   icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  initialValue: _currency,
-                  decoration: const InputDecoration(labelText: 'Валюта лимита'),
+                  initialValue: options.any((e) => e.id == _category)
+                      ? _category
+                      : null,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Категория'),
                   items: [
-                    for (final code in supportedCurrencies)
-                      DropdownMenuItem(value: code, child: Text(code)),
+                    for (final c in options)
+                      DropdownMenuItem(
+                        value: c.id,
+                        child: Text(c.name, overflow: TextOverflow.ellipsis),
+                      ),
                   ],
-                  onChanged: _saving
-                      ? null
-                      : (v) {
-                          if (v != null) setState(() => _currency = v);
-                        },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _amount,
-                  enabled: !_saving,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [MoneyInputFormatter()],
-                  decoration: const InputDecoration(
-                    labelText: 'Лимит на месяц',
-                  ),
-                  validator: (v) {
-                    final value = Money.tryParse(v ?? '');
-                    if (value == null ||
-                        value.value.startsWith('-') ||
-                        RegExp(r'^0(?:\.0+)?$').hasMatch(value.value)) {
-                      return 'Введите положительную сумму';
-                    }
-                    return null;
-                  },
-                ),
-              ],
+                  onChanged: widget.row == null && !_saving
+                      ? (v) => setState(() => _category = v)
+                      : null,
+                  validator: (v) => v == null ? 'Выберите категорию' : null,
+                );
+              },
             ),
-          ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              menuMaxHeight: 320,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              initialValue: _currency,
+              decoration: const InputDecoration(labelText: 'Валюта лимита'),
+              items: [
+                for (final code in supportedCurrencies)
+                  DropdownMenuItem(value: code, child: Text(code)),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (v) {
+                      if (v != null) setState(() => _currency = v);
+                    },
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _amount,
+              enabled: !_saving,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [MoneyInputFormatter()],
+              decoration: const InputDecoration(labelText: 'Лимит на месяц'),
+              validator: (v) {
+                final value = Money.tryParse(v ?? '');
+                if (value == null ||
+                    value.value.startsWith('-') ||
+                    RegExp(r'^0(?:\.0+)?$').hasMatch(value.value)) {
+                  return 'Введите положительную сумму';
+                }
+                return null;
+              },
+            ),
+          ],
         ),
       ),
       actions: [

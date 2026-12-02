@@ -54,6 +54,7 @@ class AppShell extends ConsumerWidget {
     final index = _destinations.indexWhere((item) => item.path == path);
     final selected = index < 0 ? 0 : index;
     final wide = MediaQuery.sizeOf(context).width >= 760;
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final darkMode = ref.watch(appDarkModeProvider);
     final themeToggle = IconButton(
       tooltip: darkMode ? 'Светлая тема' : 'Тёмная тема',
@@ -70,13 +71,15 @@ class AppShell extends ConsumerWidget {
     Future<void> openMore() async {
       final destination = await showModalBottomSheet<int>(
         context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
         showDragHandle: true,
         backgroundColor: Theme.of(context).colorScheme.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         builder: (sheetContext) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -146,33 +149,37 @@ class AppShell extends ConsumerWidget {
       body: wide
           ? Row(
               children: [
-                NavigationRail(
-                  selectedIndex: selected,
-                  onDestinationSelected: navigate,
-                  extended: MediaQuery.sizeOf(context).width >= 1000,
-                  leading: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 22),
-                    child: Icon(Icons.radar_rounded, size: 32),
+                SafeArea(
+                  right: false,
+                  child: NavigationRail(
+                    selectedIndex: selected,
+                    onDestinationSelected: navigate,
+                    scrollable: true,
+                    extended: MediaQuery.sizeOf(context).width >= 1000,
+                    leading: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 22),
+                      child: Icon(Icons.radar_rounded, size: 32),
+                    ),
+                    trailing: Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: themeToggle,
+                    ),
+                    destinations: [
+                      for (final item in _destinations)
+                        NavigationRailDestination(
+                          icon: Icon(item.icon),
+                          selectedIcon: Icon(item.selected),
+                          label: Text(item.label),
+                        ),
+                    ],
                   ),
-                  trailing: Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: themeToggle,
-                  ),
-                  destinations: [
-                    for (final item in _destinations)
-                      NavigationRailDestination(
-                        icon: Icon(item.icon),
-                        selectedIcon: Icon(item.selected),
-                        label: Text(item.label),
-                      ),
-                  ],
                 ),
                 const VerticalDivider(width: 1),
                 Expanded(child: content),
               ],
             )
           : content,
-      bottomNavigationBar: wide
+      bottomNavigationBar: wide || keyboardVisible
           ? null
           : NavigationBar(
               selectedIndex: mobileSelected < 0 ? 4 : mobileSelected,

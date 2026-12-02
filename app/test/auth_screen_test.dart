@@ -1,3 +1,4 @@
+import 'package:cash_radar/features/dashboard/dashboard_screen.dart';
 import 'package:cash_radar/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,27 +65,28 @@ void main() {
     expect(find.text('Войти'), findsOneWidget);
   });
 
-  testWidgets('signs in and protects the page again after sign out', (
-    tester,
-  ) async {
-    await tester.pumpWidget(CashRadarApp(auth: auth));
-    expect(find.text('Добро пожаловать в CashRadar'), findsNothing);
-    await enterCredentials(tester);
-    await tester.tap(find.text('Войти'));
-    await tester.pumpAndSettle();
-    expect(find.text('Добро пожаловать в CashRadar'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.settings_outlined));
-    await tester.pumpAndSettle();
-    await Scrollable.ensureVisible(
-      tester.element(find.text('Выйти')),
-      alignment: 0.5,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Выйти'));
-    await tester.pumpAndSettle();
-    expect(find.text('Добро пожаловать в CashRadar'), findsNothing);
-    expect(find.text('Войти'), findsOneWidget);
-  });
+  testWidgets(
+    'signs in from the keyboard and protects the page after sign out',
+    (tester) async {
+      await tester.pumpWidget(CashRadarApp(auth: auth));
+      expect(find.byType(DashboardScreen), findsNothing);
+      await enterCredentials(tester);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.byType(DashboardScreen), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Выйти')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Выйти'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DashboardScreen), findsNothing);
+      expect(find.text('Войти'), findsOneWidget);
+    },
+  );
 
   testWidgets('requests recovery without disclosing account existence', (
     tester,
@@ -108,7 +110,7 @@ void main() {
     await tester.tap(find.text('Сохранить пароль'));
     await tester.pumpAndSettle();
     expect(auth.passwordValue, 'newpassword123');
-    expect(find.text('Добро пожаловать в CashRadar'), findsOneWidget);
+    expect(find.byType(DashboardScreen), findsOneWidget);
   });
 
   testWidgets('rejects a short registration password', (tester) async {

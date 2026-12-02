@@ -399,151 +399,143 @@ class _RuleEditorState extends State<_RuleEditor> {
   @override
   Widget build(BuildContext context) {
     final cats = widget.categories.where((c) => c.kind == _kind).toList();
-    return AlertDialog(
+    return AdaptiveFormDialog(
       title: Text(widget.alias ? 'Новый алиас' : 'Новое правило'),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          controller: ActionSheetScroll.maybeOf(context),
-          physics: ActionSheetScroll.maybeOf(context) == null
-              ? null
-              : const AlwaysScrollableScrollPhysics(),
-          child: Form(
-            key: _form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  borderRadius: BorderRadius.circular(16),
-                  dropdownColor: Theme.of(context).colorScheme.surface,
-                  menuMaxHeight: 320,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  initialValue: _kind,
-                  decoration: const InputDecoration(labelText: 'Тип операции'),
-                  items: const [
-                    DropdownMenuItem(value: 'expense', child: Text('Расход')),
-                    DropdownMenuItem(value: 'income', child: Text('Доход')),
-                  ],
-                  onChanged: (v) => setState(() {
-                    _kind = v!;
-                    _category = null;
-                  }),
-                ),
-                const SizedBox(height: 16),
-                if (!widget.alias)
-                  DropdownButtonFormField<String>(
-                    borderRadius: BorderRadius.circular(16),
-                    dropdownColor: Theme.of(context).colorScheme.surface,
-                    menuMaxHeight: 320,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                    initialValue: _type,
-                    decoration: const InputDecoration(labelText: 'Условие'),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'merchant_contains',
-                        child: Text('Название содержит'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'merchant_exact',
-                        child: Text('Точное название'),
-                      ),
-                      DropdownMenuItem(value: 'mcc', child: Text('Код MCC')),
-                    ],
-                    onChanged: (v) => setState(() => _type = v!),
-                  ),
-                if (!widget.alias) const SizedBox(height: 16),
-                TextFormField(
-                  controller: _pattern,
-                  maxLength: 120,
-                  decoration: InputDecoration(
-                    labelText: widget.alias
-                        ? 'Исходное название'
-                        : _type == 'mcc'
-                        ? 'Код MCC'
-                        : 'Название или часть названия',
-                  ),
-                  validator: (v) {
-                    final t = (v ?? '').trim();
-                    if (!widget.alias && _type == 'mcc') {
-                      return RegExp(r'^\d{4}$').hasMatch(t)
-                          ? null
-                          : 'Введите 4 цифры';
-                    }
-                    return t.length >= 3 ? null : 'Минимум 3 символа';
-                  },
-                ),
-                const SizedBox(height: 16),
-                if (widget.alias)
-                  TextFormField(
-                    controller: _canonical,
-                    maxLength: 120,
-                    decoration: const InputDecoration(
-                      labelText: 'Общее название',
-                    ),
-                    validator: (v) => (v ?? '').trim().length >= 3
-                        ? null
-                        : 'Минимум 3 символа',
-                  ),
-                if (widget.alias) const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  borderRadius: BorderRadius.circular(16),
-                  dropdownColor: Theme.of(context).colorScheme.surface,
-                  menuMaxHeight: 320,
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  key: ValueKey('rule-cat-$_kind'),
-                  initialValue: _category,
-                  decoration: InputDecoration(
-                    labelText: widget.alias
-                        ? 'Категория (необязательно)'
-                        : 'Категория',
-                  ),
-                  items: [
-                    for (final c in cats)
-                      DropdownMenuItem(value: c.id, child: Text(c.name)),
-                  ],
-                  onChanged: (v) => setState(() => _category = v),
-                  validator: (v) =>
-                      !widget.alias && v == null ? 'Выберите категорию' : null,
-                ),
-                if (!widget.alias) const SizedBox(height: 16),
-                if (!widget.alias)
-                  TextFormField(
-                    controller: _priority,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Приоритет: от 0 до 10000',
-                    ),
-                    validator: (v) {
-                      final n = int.tryParse(v ?? '');
-                      return n == null || n < 0 || n > 10000
-                          ? 'Введите число от 0 до 10000'
-                          : null;
-                    },
-                  ),
-                if (!widget.alias) const SizedBox(height: 16),
-                if (!widget.alias)
-                  Material(
-                    color: Theme.of(context).colorScheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(16),
-                    clipBehavior: Clip.antiAlias,
-                    child: CheckboxListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: _applyExisting,
-                      title: const Text('Применить к существующим операциям'),
-                      subtitle: const Text(
-                        'Перед изменением покажем количество совпадений.',
-                      ),
-                      onChanged: (value) =>
-                          setState(() => _applyExisting = value ?? false),
-                    ),
-                  ),
+      width: 420,
+      body: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              menuMaxHeight: 320,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              initialValue: _kind,
+              decoration: const InputDecoration(labelText: 'Тип операции'),
+              items: const [
+                DropdownMenuItem(value: 'expense', child: Text('Расход')),
+                DropdownMenuItem(value: 'income', child: Text('Доход')),
               ],
+              onChanged: (v) => setState(() {
+                _kind = v!;
+                _category = null;
+              }),
             ),
-          ),
+            const SizedBox(height: 16),
+            if (!widget.alias)
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                borderRadius: BorderRadius.circular(16),
+                dropdownColor: Theme.of(context).colorScheme.surface,
+                menuMaxHeight: 320,
+                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                initialValue: _type,
+                decoration: const InputDecoration(labelText: 'Условие'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'merchant_contains',
+                    child: Text('Название содержит'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'merchant_exact',
+                    child: Text('Точное название'),
+                  ),
+                  DropdownMenuItem(value: 'mcc', child: Text('Код MCC')),
+                ],
+                onChanged: (v) => setState(() => _type = v!),
+              ),
+            if (!widget.alias) const SizedBox(height: 16),
+            TextFormField(
+              controller: _pattern,
+              maxLength: 120,
+              decoration: InputDecoration(
+                labelText: widget.alias
+                    ? 'Исходное название'
+                    : _type == 'mcc'
+                    ? 'Код MCC'
+                    : 'Название или часть названия',
+              ),
+              validator: (v) {
+                final t = (v ?? '').trim();
+                if (!widget.alias && _type == 'mcc') {
+                  return RegExp(r'^\d{4}$').hasMatch(t)
+                      ? null
+                      : 'Введите 4 цифры';
+                }
+                return t.length >= 3 ? null : 'Минимум 3 символа';
+              },
+            ),
+            const SizedBox(height: 16),
+            if (widget.alias)
+              TextFormField(
+                controller: _canonical,
+                maxLength: 120,
+                decoration: const InputDecoration(labelText: 'Общее название'),
+                validator: (v) =>
+                    (v ?? '').trim().length >= 3 ? null : 'Минимум 3 символа',
+              ),
+            if (widget.alias) const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              borderRadius: BorderRadius.circular(16),
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              menuMaxHeight: 320,
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              key: ValueKey('rule-cat-$_kind'),
+              initialValue: _category,
+              decoration: InputDecoration(
+                labelText: widget.alias
+                    ? 'Категория (необязательно)'
+                    : 'Категория',
+              ),
+              items: [
+                for (final c in cats)
+                  DropdownMenuItem(value: c.id, child: Text(c.name)),
+              ],
+              onChanged: (v) => setState(() => _category = v),
+              validator: (v) =>
+                  !widget.alias && v == null ? 'Выберите категорию' : null,
+            ),
+            if (!widget.alias) const SizedBox(height: 16),
+            if (!widget.alias)
+              TextFormField(
+                controller: _priority,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Приоритет: от 0 до 10000',
+                ),
+                validator: (v) {
+                  final n = int.tryParse(v ?? '');
+                  return n == null || n < 0 || n > 10000
+                      ? 'Введите число от 0 до 10000'
+                      : null;
+                },
+              ),
+            if (!widget.alias) const SizedBox(height: 16),
+            if (!widget.alias)
+              Material(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: CheckboxListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _applyExisting,
+                  title: const Text('Применить к существующим операциям'),
+                  subtitle: const Text(
+                    'Перед изменением покажем количество совпадений.',
+                  ),
+                  onChanged: (value) =>
+                      setState(() => _applyExisting = value ?? false),
+                ),
+              ),
+          ],
         ),
       ),
       actions: [

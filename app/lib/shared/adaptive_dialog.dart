@@ -38,6 +38,84 @@ Future<T?> showAdaptiveAction<T>({
   );
 }
 
+/// Keeps the actions visible on tall dialogs and makes the whole form
+/// scrollable when the keyboard or a short window leaves little room.
+class AdaptiveFormDialog extends StatelessWidget {
+  const AdaptiveFormDialog({
+    required this.title,
+    required this.width,
+    required this.body,
+    required this.actions,
+    super.key,
+  });
+
+  final Widget title, body;
+  final double width;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ActionSheetScroll.maybeOf(context);
+    final media = MediaQuery.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.maxHeight - media.viewInsets.vertical;
+        final largeText = media.textScaler.scale(16) > 24;
+        final compact = available < (largeText ? 420 : 240);
+        final physics = controller == null
+            ? null
+            : const AlwaysScrollableScrollPhysics();
+        if (!compact) {
+          return AlertDialog(
+            title: title,
+            content: SizedBox(
+              width: width,
+              child: SingleChildScrollView(
+                controller: controller,
+                physics: physics,
+                child: body,
+              ),
+            ),
+            actions: actions,
+          );
+        }
+        return Dialog(
+          insetPadding: controller == null
+              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+              : EdgeInsets.zero,
+          child: SizedBox(
+            width: width,
+            child: SingleChildScrollView(
+              controller: controller,
+              physics: physics,
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DefaultTextStyle.merge(
+                    style: Theme.of(context).textTheme.titleLarge,
+                    child: title,
+                  ),
+                  const SizedBox(height: 16),
+                  body,
+                  const SizedBox(height: 12),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: 8,
+                    children: actions,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _ExpandableActionSheet extends StatefulWidget {
   const _ExpandableActionSheet({required this.builder});
   final WidgetBuilder builder;
@@ -69,14 +147,15 @@ class _ExpandableActionSheetState extends State<_ExpandableActionSheet> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final height = math.max(1.0, constraints.maxHeight);
+            final compact = height < 360;
             return DraggableScrollableSheet(
               controller: _sheet,
-              minChildSize: _min,
-              initialChildSize: _initial,
-              maxChildSize: _max,
+              minChildSize: compact ? 1 : _min,
+              initialChildSize: compact ? 1 : _initial,
+              maxChildSize: compact ? 1 : _max,
               expand: false,
-              snap: true,
-              snapSizes: const [_initial],
+              snap: !compact,
+              snapSizes: compact ? null : const [_initial],
               builder: (context, scrollController) => Material(
                 color: theme.colorScheme.surface,
                 clipBehavior: Clip.antiAlias,
@@ -87,51 +166,53 @@ class _ExpandableActionSheetState extends State<_ExpandableActionSheet> {
                   top: false,
                   child: Column(
                     children: [
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onVerticalDragUpdate: (details) {
-                          if (_sheet.isAttached) {
-                            _sheet.jumpTo(
-                              (_sheet.size - details.delta.dy / height).clamp(
-                                _min,
-                                _max,
-                              ),
+                      if (!compact)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onVerticalDragUpdate: (details) {
+                            if (_sheet.isAttached) {
+                              _sheet.jumpTo(
+                                (_sheet.size - details.delta.dy / height).clamp(
+                                  _min,
+                                  _max,
+                                ),
+                              );
+                            }
+                          },
+                          onVerticalDragEnd: (details) {
+                            if (!_sheet.isAttached) return;
+                            if (_sheet.size <= _min + .03 &&
+                                details.velocity.pixelsPerSecond.dy > 0) {
+                              Navigator.of(context).maybePop();
+                              return;
+                            }
+                            final target = _sheet.size > (_initial + _max) / 2
+                                ? _max
+                                : _initial;
+                            _sheet.animateTo(
+                              target,
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOut,
                             );
-                          }
-                        },
-                        onVerticalDragEnd: (details) {
-                          if (!_sheet.isAttached) return;
-                          if (_sheet.size <= _min + .03 &&
-                              details.velocity.pixelsPerSecond.dy > 0) {
-                            Navigator.of(context).maybePop();
-                            return;
-                          }
-                          final target = _sheet.size > (_initial + _max) / 2
-                              ? _max
-                              : _initial;
-                          _sheet.animateTo(
-                            target,
-                            duration: const Duration(milliseconds: 200),
-                            curve: Curves.easeOut,
-                          );
-                        },
-                        child: SizedBox(
-                          height: 32,
-                          width: double.infinity,
-                          child: Center(
-                            child: Container(
-                              width: 36,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.onSurfaceVariant
-                                    .withValues(alpha: .5),
-                                borderRadius: BorderRadius.circular(4),
+                          },
+                          child: SizedBox(
+                            height: 32,
+                            width: double.infinity,
+                            child: Center(
+                              child: Container(
+                                width: 36,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.onSurfaceVariant
+                                      .withValues(alpha: .5),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
                       Expanded(
+                        key: const ValueKey('action-sheet-content'),
                         child: ActionSheetScroll(
                           controller: scrollController,
                           child: Theme(

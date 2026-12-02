@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/postgrest_pages.dart';
+
 class TransactionEntry {
   const TransactionEntry({
     required this.id,
@@ -23,6 +25,7 @@ class TransactionEntry {
     this.postingDate,
     this.bankOperationCode,
     this.originalAmountKnown = true,
+    this.isInternalTransferCategory = false,
   });
   final String id,
       accountId,
@@ -43,7 +46,8 @@ class TransactionEntry {
       updatedAt,
       postingDate,
       bankOperationCode;
-  final bool originalAmountKnown;
+  final bool originalAmountKnown, isInternalTransferCategory;
+  bool get isTransfer => transferGroupId != null || isInternalTransferCategory;
 
   factory TransactionEntry.fromJson(Map<String, dynamic> row) =>
       TransactionEntry(
@@ -67,6 +71,8 @@ class TransactionEntry {
         postingDate: row['posting_date'] as String?,
         bankOperationCode: row['bank_operation_code'] as String?,
         originalAmountKnown: row['original_amount_known'] as bool? ?? true,
+        isInternalTransferCategory:
+            row['is_internal_transfer'] as bool? ?? false,
       );
 }
 
@@ -128,6 +134,8 @@ class PendingNotification {
     required this.cardLast4,
     required this.occurredAt,
     required this.timeSource,
+    this.matchedDate,
+    this.matchedDescription,
   });
   final String id,
       source,
@@ -138,6 +146,7 @@ class PendingNotification {
       cardLast4,
       occurredAt,
       timeSource;
+  final String? matchedDate, matchedDescription;
   factory PendingNotification.fromJson(Map<String, dynamic> row) =>
       PendingNotification(
         id: row['id'] as String,
@@ -149,6 +158,8 @@ class PendingNotification {
         cardLast4: row['card_last4'] as String,
         occurredAt: row['occurred_at'] as String,
         timeSource: row['time_source'] as String,
+        matchedDate: row['matched_date'] as String?,
+        matchedDescription: row['matched_description'] as String?,
       );
 }
 
@@ -171,42 +182,63 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
     String userId,
   ) async {
     if (userId.isEmpty) return [];
-    final rows = await client
-        .from('notification_event_details')
-        .select(
-          'id,source,kind,amount,currency,merchant,card_last4,occurred_at,time_source',
-        )
-        .eq('user_id', userId)
-        .isFilter('dismissed_at', null)
-        .order('created_at', ascending: false)
-        .limit(100);
+    Future<PostgrestList> load({required bool onlyUnmatched}) {
+      final query = client
+          .from('notification_event_details')
+          .select(
+            'id,source,kind,amount,currency,merchant,card_last4,occurred_at,time_source',
+          )
+          .eq('user_id', userId)
+          .isFilter('dismissed_at', null);
+      final filtered = onlyUnmatched
+          ? query.isFilter('matched_transaction_id', null)
+          : query;
+      return readPostgrestPages(
+        filtered.order('created_at', ascending: false).order('id').range,
+      );
+    }
+
+    PostgrestList rows;
+    try {
+      rows = await load(onlyUnmatched: true);
+    } on PostgrestException catch (error) {
+      // Pages can deploy before the corresponding database migration.
+      if (error.code != '42703') rethrow;
+      rows = await load(onlyUnmatched: false);
+    }
     return rows.map(PendingNotification.fromJson).toList(growable: false);
   }
 
   @override
   Future<void> dismissNotification(String id) async {
-    await client.rpc('dismiss_notification_event', params: {'p_id': id});
+    final dismissed = await client.rpc<bool>(
+      'dismiss_notification_event',
+      params: {'p_id': id},
+    );
+    if (!dismissed) throw StateError('Notification changed');
   }
 
   @override
   Future<List<TransactionEntry>> loadTransactions() async {
-    final rows = await client
+    final query = client
         .from('transaction_details')
         .select()
         .order('transaction_date', ascending: false)
         .order('created_at', ascending: false)
         .order('id');
+    final rows = await readPostgrestPages(query.range);
     return rows.map(TransactionEntry.fromJson).toList(growable: false);
   }
 
   @override
   Future<List<TransactionCategory>> loadCategories() async {
-    final rows = await client
+    final query = client
         .from('categories')
         .select('id,name,kind,is_internal_transfer')
         .inFilter('kind', ['income', 'expense'])
         .order('name')
         .order('id');
+    final rows = await readPostgrestPages(query.range);
     return rows
         .map(
           (row) => TransactionCategory(
