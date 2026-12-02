@@ -1,3 +1,4 @@
+import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'dart:math' as math;
@@ -12,6 +13,7 @@ import '../transactions/transactions_repository.dart';
 import 'analytics_repository.dart';
 import 'analytics_format.dart';
 import 'period_analytics.dart';
+import 'period_report.dart';
 
 const _months = [
   'январь',
@@ -133,126 +135,143 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final theme = Theme.of(context),
         currencyValue = ref.watch(baseCurrencyProvider);
     final owner = _owner;
-    return ListView(
-      children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              'Аналитика',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1.2,
-              ),
+    return MobileRefresh(
+      onRefresh: () async {
+        final currency = ref.read(baseCurrencyProvider).asData?.value;
+        ref.invalidate(periodReportProvider);
+        await waitForRefresh([
+          ref.refresh(baseCurrencyProvider.future),
+          if (owner != null && currency != null)
+            ref.refresh(
+              monthlyAnalyticsProvider((
+                owner,
+                _monthKey(_month),
+                currency,
+              )).future,
             ),
-            currencyValue.when(
-              data: (currency) => CurrencySelector(
-                value: currency,
-                onChanged: (value) {
-                  if (value != currency) _changeCurrency(value);
-                },
+        ]);
+      },
+      child: ListView(
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Аналитика',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1.2,
+                ),
               ),
-              error: (_, _) => TextButton(
-                onPressed: () => ref.invalidate(baseCurrencyProvider),
-                child: const Text('Повторить загрузку валюты'),
+              currencyValue.when(
+                data: (currency) => CurrencySelector(
+                  value: currency,
+                  onChanged: (value) {
+                    if (value != currency) _changeCurrency(value);
+                  },
+                ),
+                error: (_, _) => TextButton(
+                  onPressed: () => ref.invalidate(baseCurrencyProvider),
+                  child: const Text('Повторить загрузку валюты'),
+                ),
+                loading: () => const SkeletonLine(width: 64, height: 24),
               ),
-              loading: () => const SkeletonLine(width: 64, height: 24),
-            ),
-            currencyValue.maybeWhen(
-              data: (currency) => MediaQuery.sizeOf(context).width < 560
-                  ? IconButton.filled(
-                      tooltip: 'Установить бюджет',
-                      onPressed: () => _budget(currency),
-                      icon: const Icon(Icons.add),
-                    )
-                  : FilledButton.icon(
-                      onPressed: () => _budget(currency),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Установить бюджет'),
+              currencyValue.maybeWhen(
+                data: (currency) => MediaQuery.sizeOf(context).width < 560
+                    ? IconButton.filled(
+                        tooltip: 'Установить бюджет',
+                        onPressed: () => _budget(currency),
+                        icon: const Icon(Icons.add),
+                      )
+                    : FilledButton.icon(
+                        onPressed: () => _budget(currency),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Установить бюджет'),
+                      ),
+                orElse: () => const SizedBox.shrink(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Предыдущий месяц',
+                onPressed: _month.year > 1900 || _month.month > 1
+                    ? () => setState(
+                        () => _month = DateTime(_month.year, _month.month - 1),
+                      )
+                    : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Text(
+                '${_months[_month.month - 1]} ${_month.year}',
+                style: theme.textTheme.titleMedium,
+              ),
+              IconButton(
+                tooltip: 'Следующий месяц',
+                onPressed: _month.year < 2100 || _month.month < 12
+                    ? () => setState(
+                        () => _month = DateTime(_month.year, _month.month + 1),
+                      )
+                    : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+              const SizedBox(width: 8),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: true, label: Text('Расходы')),
+                  ButtonSegment(value: false, label: Text('Доходы')),
+                ],
+                selected: {_expense},
+                onSelectionChanged: (value) =>
+                    setState(() => _expense = value.first),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          currencyValue.when(
+            loading: () => const SkeletonList(count: 2),
+            error: (_, _) =>
+                const Center(child: Text('Не удалось загрузить валюту.')),
+            data: (currency) {
+              if (owner == null) return const SizedBox.shrink();
+              final key = (owner, _monthKey(_month), currency);
+              final monthlyOverview = ref
+                  .watch(monthlyAnalyticsProvider(key))
+                  .when(
+                    loading: () => const SkeletonList(count: 2),
+                    error: (_, _) => Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Не удалось загрузить аналитику или курсы валют.',
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                ref.invalidate(monthlyAnalyticsProvider(key)),
+                            child: const Text('Повторить'),
+                          ),
+                        ],
+                      ),
                     ),
-              orElse: () => const SizedBox.shrink(),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            IconButton(
-              tooltip: 'Предыдущий месяц',
-              onPressed: _month.year > 1900 || _month.month > 1
-                  ? () => setState(
-                      () => _month = DateTime(_month.year, _month.month - 1),
-                    )
-                  : null,
-              icon: const Icon(Icons.chevron_left),
-            ),
-            Text(
-              '${_months[_month.month - 1]} ${_month.year}',
-              style: theme.textTheme.titleMedium,
-            ),
-            IconButton(
-              tooltip: 'Следующий месяц',
-              onPressed: _month.year < 2100 || _month.month < 12
-                  ? () => setState(
-                      () => _month = DateTime(_month.year, _month.month + 1),
-                    )
-                  : null,
-              icon: const Icon(Icons.chevron_right),
-            ),
-            const SizedBox(width: 8),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Расходы')),
-                ButtonSegment(value: false, label: Text('Доходы')),
-              ],
-              selected: {_expense},
-              onSelectionChanged: (value) =>
-                  setState(() => _expense = value.first),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        currencyValue.when(
-          loading: () => const SkeletonList(count: 2),
-          error: (_, _) =>
-              const Center(child: Text('Не удалось загрузить валюту.')),
-          data: (currency) {
-            if (owner == null) return const SizedBox.shrink();
-            final key = (owner, _monthKey(_month), currency);
-            final monthlyOverview = ref
-                .watch(monthlyAnalyticsProvider(key))
-                .when(
-                  loading: () => const SkeletonList(count: 2),
-                  error: (_, _) => Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'Не удалось загрузить аналитику или курсы валют.',
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              ref.invalidate(monthlyAnalyticsProvider(key)),
-                          child: const Text('Повторить'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  data: (data) => _content(data, currency),
-                );
-            return PeriodAnalytics(
-              owner: owner,
-              currency: currency,
-              month: _month,
-              monthlyOverview: monthlyOverview,
-            );
-          },
-        ),
-      ],
+                    data: (data) => _content(data, currency),
+                  );
+              return PeriodAnalytics(
+                owner: owner,
+                currency: currency,
+                month: _month,
+                monthlyOverview: monthlyOverview,
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 

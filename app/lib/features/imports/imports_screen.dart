@@ -1,3 +1,4 @@
+import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/category_badge.dart';
 import 'package:flutter/material.dart';
@@ -804,7 +805,22 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         ),
       ],
     );
-    return SelectionArea(child: content);
+    return SelectionArea(
+      child: MobileRefresh(
+        onRefresh: () async {
+          if (_busy) return;
+          final owner = _userId;
+          final batch = _selectedBatch;
+          await waitForRefresh([
+            ref.refresh(accountsProvider.future),
+            ref.refresh(importBatchesProvider.future),
+            if (owner != null) ref.refresh(gmailActivityProvider(owner).future),
+            if (batch != null) ref.refresh(importDetailProvider(batch).future),
+          ]);
+        },
+        child: content,
+      ),
+    );
   }
 
   void _changePreviewPage(int page) {

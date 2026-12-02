@@ -239,6 +239,8 @@ void main() {
     expect(tester.takeException(), isNull);
     tester.view.physicalSize = const Size(1400, 1000);
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 1500));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Текущий общий баланс'));
     await tester.pumpAndSettle();
     expect(find.text('Текущий общий баланс'), findsOneWidget);

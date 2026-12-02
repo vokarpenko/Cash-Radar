@@ -1,3 +1,4 @@
+import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
@@ -180,168 +181,179 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
                       .map((c) => c.name)
                       .firstOrNull ??
                   'Без категории';
-              return ListView(
-                controller: ActionSheetScroll.maybeOf(context),
-                physics: ActionSheetScroll.maybeOf(context) == null
-                    ? null
-                    : const AlwaysScrollableScrollPhysics(),
-                shrinkWrap: true,
-                children: [
-                  const Text(
-                    'Правила применяются к новым банковским выпискам. Чем выше приоритет, тем раньше правило проверяется.',
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      FilledButton.tonal(
-                        onPressed: _busy ? null : () => _add(false, cats),
-                        child: const Text('Добавить правило'),
+              return MobileRefresh(
+                onRefresh: () => waitForRefresh([
+                  ref.refresh(rulesProvider.future),
+                  ref.refresh(transactionCategoriesProvider.future),
+                ]),
+                child: ListView(
+                  controller: ActionSheetScroll.maybeOf(context),
+                  physics: ActionSheetScroll.maybeOf(context) == null
+                      ? null
+                      : const AlwaysScrollableScrollPhysics(),
+                  shrinkWrap: true,
+                  children: [
+                    const Text(
+                      'Правила применяются к новым банковским выпискам. Чем выше приоритет, тем раньше правило проверяется.',
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton.tonal(
+                          onPressed: _busy ? null : () => _add(false, cats),
+                          child: const Text('Добавить правило'),
+                        ),
+                        OutlinedButton(
+                          onPressed: _busy ? null : () => _add(true, cats),
+                          child: const Text('Добавить алиас'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Свои переводы ACBA через мобильный банк',
                       ),
-                      OutlinedButton(
-                        onPressed: _busy ? null : () => _add(true, cats),
-                        child: const Text('Добавить алиас'),
+                      subtitle: const Text(
+                        'Только для ACBA: «Փոխանցում հաշվին (մոբայլ բանկինգ …)» будет считаться переводом собственных средств.',
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Свои переводы ACBA через мобильный банк',
+                      value: data.acbaOwnTransfers,
+                      onChanged: _busy
+                          ? null
+                          : (v) => _run((r) => r.setAcbaOwnTransfers(v)),
                     ),
-                    subtitle: const Text(
-                      'Только для ACBA: «Փոխանցում հաշվին (մոբայլ բանկինգ …)» будет считаться переводом собственных средств.',
-                    ),
-                    value: data.acbaOwnTransfers,
-                    onChanged: _busy
-                        ? null
-                        : (v) => _run((r) => r.setAcbaOwnTransfers(v)),
-                  ),
-                  if (data.acbaOwnTransfers)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () => _apply('', bank: 'acba'),
-                        icon: const Icon(Icons.playlist_add_check),
-                        label: const Text('Применить к прошлым операциям ACBA'),
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Свои переводы Альфа-Банка'),
-                    subtitle: const Text(
-                      'Только для Альфа-Банка: «Внутрибанковский перевод между счетами» будет считаться переводом собственных средств.',
-                    ),
-                    value: data.alfaOwnTransfers,
-                    onChanged: _busy
-                        ? null
-                        : (v) => _run((r) => r.setAlfaOwnTransfers(v)),
-                  ),
-                  if (data.alfaOwnTransfers)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _busy
-                            ? null
-                            : () => _apply('', bank: 'alfa'),
-                        icon: const Icon(Icons.playlist_add_check),
-                        label: const Text(
-                          'Применить к прошлым операциям Альфа-Банка',
+                    if (data.acbaOwnTransfers)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => _apply('', bank: 'acba'),
+                          icon: const Icon(Icons.playlist_add_check),
+                          label: const Text(
+                            'Применить к прошлым операциям ACBA',
+                          ),
                         ),
                       ),
-                    ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Правила',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  if (data.rules.isEmpty) const Text('Правил пока нет.'),
-                  for (final rule in data.rules)
-                    ListTile(
+                    const SizedBox(height: 12),
+                    SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text('${rule.pattern} → ${name(rule.categoryId)}'),
-                      subtitle: Text(
-                        '${rule.kind == 'expense' ? 'Расход' : 'Доход'} · ${rule.matchType == 'mcc'
-                            ? 'MCC'
-                            : rule.matchType == 'merchant_exact'
-                            ? 'Точное название'
-                            : 'Содержит'} · приоритет ${rule.priority}',
+                      title: const Text('Свои переводы Альфа-Банка'),
+                      subtitle: const Text(
+                        'Только для Альфа-Банка: «Внутрибанковский перевод между счетами» будет считаться переводом собственных средств.',
                       ),
-                      leading: Switch(
-                        value: rule.enabled,
-                        onChanged: _busy
-                            ? null
-                            : (v) => _run((r) => r.setRuleEnabled(rule.id, v)),
-                      ),
-                      trailing: Wrap(
-                        children: [
-                          IconButton(
-                            tooltip: 'Применить правило к операциям',
-                            onPressed: _busy || !rule.enabled
-                                ? null
-                                : () => _apply(rule.id),
-                            icon: const Icon(Icons.playlist_add_check),
+                      value: data.alfaOwnTransfers,
+                      onChanged: _busy
+                          ? null
+                          : (v) => _run((r) => r.setAlfaOwnTransfers(v)),
+                    ),
+                    if (data.alfaOwnTransfers)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => _apply('', bank: 'alfa'),
+                          icon: const Icon(Icons.playlist_add_check),
+                          label: const Text(
+                            'Применить к прошлым операциям Альфа-Банка',
                           ),
-                          IconButton(
-                            tooltip: 'Удалить правило',
-                            onPressed: _busy
-                                ? null
-                                : () => _run((r) => r.deleteRule(rule.id)),
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                        ],
+                        ),
                       ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Правила',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  AiRulesPanel(categories: cats),
-                  const Divider(),
-                  Text(
-                    'Алиасы',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  if (data.aliases.isEmpty) const Text('Алиасов пока нет.'),
-                  for (final a in data.aliases)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text('${a.alias} → ${a.canonicalName}'),
-                      subtitle: Text(
-                        '${a.kind == 'expense' ? 'Расход' : 'Доход'} · ${name(a.categoryId)}',
+                    if (data.rules.isEmpty) const Text('Правил пока нет.'),
+                    for (final rule in data.rules)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${rule.pattern} → ${name(rule.categoryId)}',
+                        ),
+                        subtitle: Text(
+                          '${rule.kind == 'expense' ? 'Расход' : 'Доход'} · ${rule.matchType == 'mcc'
+                              ? 'MCC'
+                              : rule.matchType == 'merchant_exact'
+                              ? 'Точное название'
+                              : 'Содержит'} · приоритет ${rule.priority}',
+                        ),
+                        leading: Switch(
+                          value: rule.enabled,
+                          onChanged: _busy
+                              ? null
+                              : (v) =>
+                                    _run((r) => r.setRuleEnabled(rule.id, v)),
+                        ),
+                        trailing: Wrap(
+                          children: [
+                            IconButton(
+                              tooltip: 'Применить правило к операциям',
+                              onPressed: _busy || !rule.enabled
+                                  ? null
+                                  : () => _apply(rule.id),
+                              icon: const Icon(Icons.playlist_add_check),
+                            ),
+                            IconButton(
+                              tooltip: 'Удалить правило',
+                              onPressed: _busy
+                                  ? null
+                                  : () => _run((r) => r.deleteRule(rule.id)),
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          ],
+                        ),
                       ),
-                      trailing: IconButton(
-                        tooltip: 'Удалить алиас',
-                        onPressed: _busy
-                            ? null
-                            : () => _run((r) => r.deleteAlias(a.id)),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
+                    AiRulesPanel(categories: cats),
+                    const Divider(),
+                    Text(
+                      'Алиасы',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  const Divider(),
-                  Text(
-                    'Запомненные исправления',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Text('Ранее сохранённые исправления категорий.'),
-                  if (data.memories.isEmpty)
-                    const Text('Исправлений пока нет.'),
-                  for (final m in data.memories)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(m.merchant),
-                      subtitle: Text(
-                        '${m.kind == 'expense' ? 'Расход' : 'Доход'} · ${name(m.categoryId)}',
+                    if (data.aliases.isEmpty) const Text('Алиасов пока нет.'),
+                    for (final a in data.aliases)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('${a.alias} → ${a.canonicalName}'),
+                        subtitle: Text(
+                          '${a.kind == 'expense' ? 'Расход' : 'Доход'} · ${name(a.categoryId)}',
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Удалить алиас',
+                          onPressed: _busy
+                              ? null
+                              : () => _run((r) => r.deleteAlias(a.id)),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
                       ),
-                      trailing: IconButton(
-                        tooltip: 'Забыть исправление',
-                        onPressed: _busy
-                            ? null
-                            : () => _run((r) => r.deleteMemory(m.id)),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
+                    const Divider(),
+                    Text(
+                      'Запомненные исправления',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                ],
+                    const Text('Ранее сохранённые исправления категорий.'),
+                    if (data.memories.isEmpty)
+                      const Text('Исправлений пока нет.'),
+                    for (final m in data.memories)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(m.merchant),
+                        subtitle: Text(
+                          '${m.kind == 'expense' ? 'Расход' : 'Доход'} · ${name(m.categoryId)}',
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Забыть исправление',
+                          onPressed: _busy
+                              ? null
+                              : () => _run((r) => r.deleteMemory(m.id)),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ),
+                  ],
+                ),
               );
             },
           ),

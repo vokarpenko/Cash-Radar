@@ -6,13 +6,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/auth_navigation.dart';
+import '../../shared/mobile_refresh.dart';
 import '../accounts/money.dart';
 import 'notification_matches_repository.dart';
 import 'transactions_repository.dart';
 
 class PendingNotificationsDialog extends ConsumerStatefulWidget {
-  const PendingNotificationsDialog({required this.owner, super.key});
+  const PendingNotificationsDialog({
+    required this.owner,
+    this.asPage = false,
+    super.key,
+  });
   final String owner;
+  final bool asPage;
 
   @override
   ConsumerState<PendingNotificationsDialog> createState() =>
@@ -65,6 +71,29 @@ class _PendingNotificationsDialogState
     }
     ref.invalidate(pendingNotificationsProvider(widget.owner));
     ref.invalidate(matchedNotificationsProvider(widget.owner));
+  }
+
+  Future<void> _pullToRefresh() async {
+    if (!_sameUser || _busy) return;
+    final selected = _selected;
+    if (selected != null) {
+      await waitForRefresh([
+        ref.refresh(
+          notificationMatchCandidatesProvider((
+            widget.owner,
+            selected.id,
+          )).future,
+        ),
+      ]);
+    } else if (_showMatched) {
+      await waitForRefresh([
+        ref.refresh(matchedNotificationsProvider(widget.owner).future),
+      ]);
+    } else {
+      await waitForRefresh([
+        ref.refresh(pendingNotificationsProvider(widget.owner).future),
+      ]);
+    }
   }
 
   Future<void> _change(
@@ -124,39 +153,40 @@ class _PendingNotificationsDialogState
     final mobile = MediaQuery.sizeOf(context).width < 560;
     final content = Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Row(
-            children: [
-              if (selected != null)
+        if (!widget.asPage)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Row(
+              children: [
+                if (selected != null)
+                  IconButton(
+                    tooltip: 'К уведомлениям',
+                    onPressed: _busy ? null : () => _select(null),
+                    icon: const Icon(Icons.arrow_back),
+                  ),
+                Expanded(
+                  child: Text(
+                    selected == null
+                        ? 'Предварительные уведомления'
+                        : 'Связать с выпиской',
+                    style: theme.textTheme.titleLarge,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
                 IconButton(
-                  tooltip: 'К уведомлениям',
-                  onPressed: _busy ? null : () => _select(null),
-                  icon: const Icon(Icons.arrow_back),
+                  tooltip: 'Обновить уведомления',
+                  onPressed: _busy ? null : _refresh,
+                  icon: const Icon(Icons.refresh),
                 ),
-              Expanded(
-                child: Text(
-                  selected == null
-                      ? 'Предварительные уведомления'
-                      : 'Связать с выпиской',
-                  style: theme.textTheme.titleLarge,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                IconButton(
+                  tooltip: 'Закрыть',
+                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Обновить уведомления',
-                onPressed: _busy ? null : _refresh,
-                icon: const Icon(Icons.refresh),
-              ),
-              IconButton(
-                tooltip: 'Закрыть',
-                onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: selected != null
@@ -199,16 +229,51 @@ class _PendingNotificationsDialogState
           ),
         const Divider(height: 1),
         Expanded(
-          child: CustomScrollView(
-            controller: _scroll,
-            slivers: [
-              if (_sameUser)
-                selected == null ? _notifications() : _candidates(selected),
-            ],
+          child: MobileRefresh(
+            onRefresh: _pullToRefresh,
+            child: CustomScrollView(
+              physics: isNativeMobile
+                  ? const AlwaysScrollableScrollPhysics()
+                  : null,
+              controller: _scroll,
+              slivers: [
+                if (_sameUser)
+                  selected == null ? _notifications() : _candidates(selected),
+              ],
+            ),
           ),
         ),
       ],
     );
+    if (widget.asPage) {
+      return PopScope(
+        canPop: !_busy && selected == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !_busy && selected != null) _select(null);
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              tooltip: selected == null ? 'Назад' : 'К уведомлениям',
+              onPressed: _busy
+                  ? null
+                  : () {
+                      if (selected != null) {
+                        _select(null);
+                      } else {
+                        Navigator.of(context).pop();
+                      }
+                    },
+              icon: const Icon(Icons.arrow_back),
+            ),
+            title: Text(
+              selected == null ? 'Уведомления' : 'Связать с выпиской',
+            ),
+          ),
+          body: SafeArea(top: false, child: content),
+        ),
+      );
+    }
     if (mobile) {
       return Dialog.fullscreen(child: SafeArea(child: content));
     }

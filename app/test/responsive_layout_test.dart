@@ -98,7 +98,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(action);
           await tester.pumpAndSettle();
-          expect(find.text('Предварительные уведомления'), findsOneWidget);
+          expect(find.text('Уведомления'), findsOneWidget);
         }
         if (factor == 2.0 && path == 'analytics') {
           final action = size.width < 560

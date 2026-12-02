@@ -1,3 +1,4 @@
+import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'dart:math';
@@ -104,181 +105,187 @@ class _TransfersDialogState extends ConsumerState<TransfersDialog> {
       title: const Text('Внутренние переводы'),
       content: SizedBox(
         width: 760,
-        child: ListView(
-          controller: ActionSheetScroll.maybeOf(context),
-          physics: ActionSheetScroll.maybeOf(context) == null
-              ? null
-              : const AlwaysScrollableScrollPhysics(),
-          shrinkWrap: true,
-          children: [
-            const Text(
-              'Перевод меняет остатки счетов, но не считается доходом или расходом. Комиссия остаётся расходом.',
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.tonal(
-                  onPressed: _busy
-                      ? null
-                      : () => _openForm(const ManualTransferForm()),
-                  child: const Text('Новый перевод'),
-                ),
-                OutlinedButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _openForm(const LinkTransferForm()),
-                  child: const Text('Связать операции вручную'),
-                ),
-                OutlinedButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _run((repository) async {
-                          final count = await repository.autoLink();
-                          if (context.mounted && _nav.userId == _owner) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Связано переводов: $count'),
-                              ),
-                            );
-                          }
-                        }),
-                  child: const Text('Связать распознанные'),
-                ),
-                OutlinedButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _openForm(const CashTransferForm()),
-                  child: const Text('Снятие наличных'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Возможные переводы',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const Text(
-              'Проверьте обе операции. Разные валюты и суммы не подтверждают перевод сами по себе.',
-            ),
-            candidates.when(
-              loading: () => const SkeletonList(count: 2, card: false),
-              error: (_, _) => TextButton(
-                onPressed: () => ref.invalidate(transferCandidatesProvider),
-                child: const Text(
-                  'Не удалось загрузить предложения. Повторить',
-                ),
+        child: MobileRefresh(
+          onRefresh: () => waitForRefresh([
+            ref.refresh(transferCandidatesProvider.future),
+            ref.refresh(transferGroupsProvider.future),
+          ]),
+          child: ListView(
+            controller: ActionSheetScroll.maybeOf(context),
+            physics: ActionSheetScroll.maybeOf(context) == null
+                ? null
+                : const AlwaysScrollableScrollPhysics(),
+            shrinkWrap: true,
+            children: [
+              const Text(
+                'Перевод меняет остатки счетов, но не считается доходом или расходом. Комиссия остаётся расходом.',
               ),
-              data: (items) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  if (items.isEmpty) const Text('Предложений пока нет.'),
-                  for (final c in items)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(_pair(c)),
-                            Text(
-                              '${c['debit_date']} → ${c['credit_date']} · ${c['exact_amount'] == true ? 'одинаковая сумма и валюта' : 'разные валюты — проверьте суммы'}',
-                            ),
-                            if (c['debit_description'] != null)
-                              Text('Списание: ${c['debit_description']}'),
-                            if (c['credit_description'] != null)
-                              Text('Поступление: ${c['credit_description']}'),
-                            Wrap(
-                              children: [
-                                TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () async {
-                                          if (await _approve(
-                                            'Подтвердить перевод?',
-                                            '${_pair(c)}\n\nОбе операции будут исключены из доходов и расходов.',
-                                          )) {
-                                            await _run(
-                                              (r) => r.confirm(
-                                                c['debit_id'] as String,
-                                                c['credit_id'] as String,
-                                                debitVersion:
-                                                    c['debit_updated_at']
-                                                        as String?,
-                                                creditVersion:
-                                                    c['credit_updated_at']
-                                                        as String?,
-                                              ),
-                                            );
-                                          }
-                                        },
-                                  child: const Text('Это перевод'),
+                  FilledButton.tonal(
+                    onPressed: _busy
+                        ? null
+                        : () => _openForm(const ManualTransferForm()),
+                    child: const Text('Новый перевод'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _openForm(const LinkTransferForm()),
+                    child: const Text('Связать операции вручную'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _run((repository) async {
+                            final count = await repository.autoLink();
+                            if (context.mounted && _nav.userId == _owner) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Связано переводов: $count'),
                                 ),
-                                TextButton(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _run(
-                                          (r) => r.reject(
-                                            c['debit_id'] as String,
-                                            c['credit_id'] as String,
+                              );
+                            }
+                          }),
+                    child: const Text('Связать распознанные'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _openForm(const CashTransferForm()),
+                    child: const Text('Снятие наличных'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Возможные переводы',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const Text(
+                'Проверьте обе операции. Разные валюты и суммы не подтверждают перевод сами по себе.',
+              ),
+              candidates.when(
+                loading: () => const SkeletonList(count: 2, card: false),
+                error: (_, _) => TextButton(
+                  onPressed: () => ref.invalidate(transferCandidatesProvider),
+                  child: const Text(
+                    'Не удалось загрузить предложения. Повторить',
+                  ),
+                ),
+                data: (items) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (items.isEmpty) const Text('Предложений пока нет.'),
+                    for (final c in items)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_pair(c)),
+                              Text(
+                                '${c['debit_date']} → ${c['credit_date']} · ${c['exact_amount'] == true ? 'одинаковая сумма и валюта' : 'разные валюты — проверьте суммы'}',
+                              ),
+                              if (c['debit_description'] != null)
+                                Text('Списание: ${c['debit_description']}'),
+                              if (c['credit_description'] != null)
+                                Text('Поступление: ${c['credit_description']}'),
+                              Wrap(
+                                children: [
+                                  TextButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () async {
+                                            if (await _approve(
+                                              'Подтвердить перевод?',
+                                              '${_pair(c)}\n\nОбе операции будут исключены из доходов и расходов.',
+                                            )) {
+                                              await _run(
+                                                (r) => r.confirm(
+                                                  c['debit_id'] as String,
+                                                  c['credit_id'] as String,
+                                                  debitVersion:
+                                                      c['debit_updated_at']
+                                                          as String?,
+                                                  creditVersion:
+                                                      c['credit_updated_at']
+                                                          as String?,
+                                                ),
+                                              );
+                                            }
+                                          },
+                                    child: const Text('Это перевод'),
+                                  ),
+                                  TextButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _run(
+                                            (r) => r.reject(
+                                              c['debit_id'] as String,
+                                              c['credit_id'] as String,
+                                            ),
                                           ),
-                                        ),
-                                  child: const Text('Не перевод'),
-                                ),
-                              ],
-                            ),
-                          ],
+                                    child: const Text('Не перевод'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  if (items.length >= 300)
-                    const Text('Показаны первые 300 предложений.'),
-                ],
+                    if (items.length >= 300)
+                      const Text('Показаны первые 300 предложений.'),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Подтверждённые переводы',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            groups.when(
-              loading: () => const SkeletonList(count: 2, card: false),
-              error: (_, _) => TextButton(
-                onPressed: () => ref.invalidate(transferGroupsProvider),
-                child: const Text('Не удалось загрузить переводы. Повторить'),
+              const SizedBox(height: 16),
+              Text(
+                'Подтверждённые переводы',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              data: (items) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (items.isEmpty) const Text('Переводов пока нет.'),
-                  for (final g in items)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(_pair(g)),
-                      subtitle: Text(
-                        '${g['debit_date']} → ${g['credit_date']}${g['fee_amount'] == null ? '' : ' · комиссия ${Money.formatStored(g['fee_amount'] as String)} ${g['fee_currency']}'}',
+              groups.when(
+                loading: () => const SkeletonList(count: 2, card: false),
+                error: (_, _) => TextButton(
+                  onPressed: () => ref.invalidate(transferGroupsProvider),
+                  child: const Text('Не удалось загрузить переводы. Повторить'),
+                ),
+                data: (items) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (items.isEmpty) const Text('Переводов пока нет.'),
+                    for (final g in items)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(_pair(g)),
+                        subtitle: Text(
+                          '${g['debit_date']} → ${g['credit_date']}${g['fee_amount'] == null ? '' : ' · комиссия ${Money.formatStored(g['fee_amount'] as String)} ${g['fee_currency']}'}',
+                        ),
+                        trailing: TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  if (await _approve(
+                                    'Разъединить перевод?',
+                                    'Операции и остатки сохранятся, но списание и поступление снова будут считаться расходом и доходом.',
+                                  )) {
+                                    await _run(
+                                      (r) => r.unlink(g['id'] as String),
+                                    );
+                                  }
+                                },
+                          child: const Text('Разъединить'),
+                        ),
                       ),
-                      trailing: TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () async {
-                                if (await _approve(
-                                  'Разъединить перевод?',
-                                  'Операции и остатки сохранятся, но списание и поступление снова будут считаться расходом и доходом.',
-                                )) {
-                                  await _run(
-                                    (r) => r.unlink(g['id'] as String),
-                                  );
-                                }
-                              },
-                        child: const Text('Разъединить'),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [

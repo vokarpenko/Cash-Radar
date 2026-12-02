@@ -1,3 +1,4 @@
+import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,86 +22,107 @@ class DashboardScreen extends ConsumerWidget {
     final owner = ref.watch(authNavigationProvider).userId;
     final accounts = ref.watch(accountsProvider);
     final currency = ref.watch(baseCurrencyProvider);
-    return ListView(
-      children: [
-        Text('Обзор', style: theme.textTheme.headlineMedium),
-        const SizedBox(height: 24),
-        _OverviewCard(
-          title: 'Остатки на активных счетах',
-          action: 'Все счета',
-          onOpen: () => context.go('/accounts'),
-          child: accounts.when(
-            skipLoadingOnRefresh: false,
-            loading: () => const SkeletonLine(width: 160, height: 18),
-            error: (_, _) =>
-                _Retry(onPressed: () => ref.invalidate(accountsProvider)),
-            data: (items) {
-              final totals = <String, BigInt>{};
-              for (final account in items.where(
-                (account) => account.isActive,
-              )) {
-                totals.update(
-                  account.currency,
-                  (balance) =>
-                      balance + ExchangeRates.cents(account.currentBalance),
-                  ifAbsent: () => ExchangeRates.cents(account.currentBalance),
-                );
-              }
-              if (totals.isEmpty) return const Text('Добавьте активный счёт.');
-              final currencies = totals.keys.toList()..sort();
-              return Wrap(
-                spacing: 24,
-                runSpacing: 12,
-                children: [
-                  for (final code in currencies)
-                    Text(
-                      '${analyticsAmount(totals[code]!)} $code',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        _OverviewCard(
-          title: 'Доходы и расходы за месяц',
-          action: 'Открыть аналитику',
-          onOpen: () => context.go('/analytics'),
-          child: currency.when(
-            skipLoadingOnRefresh: false,
-            loading: () => const SkeletonLine(width: 160, height: 18),
-            error: (_, _) =>
-                _Retry(onPressed: () => ref.invalidate(baseCurrencyProvider)),
-            data: (code) {
-              if (owner == null) return const SizedBox.shrink();
-              final period = monthlyAnalyticsProvider((
+    return MobileRefresh(
+      onRefresh: () async {
+        final owner = ref.read(authNavigationProvider).userId;
+        final currency = ref.read(baseCurrencyProvider).asData?.value;
+        ref.invalidate(periodReportProvider);
+        await waitForRefresh([
+          ref.refresh(accountsProvider.future),
+          ref.refresh(baseCurrencyProvider.future),
+          if (owner != null && currency != null)
+            ref.refresh(
+              monthlyAnalyticsProvider((
                 owner,
                 dateKey(month),
-                code,
-              ));
-              return ref
-                  .watch(period)
-                  .when(
-                    skipLoadingOnRefresh: false,
-                    loading: () => const SkeletonLine(width: 160, height: 18),
-                    error: (_, _) =>
-                        _Retry(onPressed: () => ref.invalidate(period)),
-                    data: (report) => _MonthlyTotals(report: report),
+                currency,
+              )).future,
+            ),
+        ]);
+      },
+      child: ListView(
+        children: [
+          Text('Обзор', style: theme.textTheme.headlineMedium),
+          const SizedBox(height: 24),
+          _OverviewCard(
+            title: 'Остатки на активных счетах',
+            action: 'Все счета',
+            onOpen: () => context.go('/accounts'),
+            child: accounts.when(
+              skipLoadingOnRefresh: false,
+              loading: () => const SkeletonLine(width: 160, height: 18),
+              error: (_, _) =>
+                  _Retry(onPressed: () => ref.invalidate(accountsProvider)),
+              data: (items) {
+                final totals = <String, BigInt>{};
+                for (final account in items.where(
+                  (account) => account.isActive,
+                )) {
+                  totals.update(
+                    account.currency,
+                    (balance) =>
+                        balance + ExchangeRates.cents(account.currentBalance),
+                    ifAbsent: () => ExchangeRates.cents(account.currentBalance),
                   );
-            },
+                }
+                if (totals.isEmpty) {
+                  return const Text('Добавьте активный счёт.');
+                }
+                final currencies = totals.keys.toList()..sort();
+                return Wrap(
+                  spacing: 24,
+                  runSpacing: 12,
+                  children: [
+                    for (final code in currencies)
+                      Text(
+                        '${analyticsAmount(totals[code]!)} $code',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('История операций'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.go('/transactions'),
+          const SizedBox(height: 12),
+          _OverviewCard(
+            title: 'Доходы и расходы за месяц',
+            action: 'Открыть аналитику',
+            onOpen: () => context.go('/analytics'),
+            child: currency.when(
+              skipLoadingOnRefresh: false,
+              loading: () => const SkeletonLine(width: 160, height: 18),
+              error: (_, _) =>
+                  _Retry(onPressed: () => ref.invalidate(baseCurrencyProvider)),
+              data: (code) {
+                if (owner == null) return const SizedBox.shrink();
+                final period = monthlyAnalyticsProvider((
+                  owner,
+                  dateKey(month),
+                  code,
+                ));
+                return ref
+                    .watch(period)
+                    .when(
+                      skipLoadingOnRefresh: false,
+                      loading: () => const SkeletonLine(width: 160, height: 18),
+                      error: (_, _) =>
+                          _Retry(onPressed: () => ref.invalidate(period)),
+                      data: (report) => _MonthlyTotals(report: report),
+                    );
+              },
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: const Text('История операций'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go('/transactions'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

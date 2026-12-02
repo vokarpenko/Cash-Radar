@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/features/transactions/transactions_screen.dart';
+import 'package:cash_radar/features/transactions/pending_notifications_dialog.dart';
 import 'package:cash_radar/features/transactions/notification_matches_repository.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/categorization/rules_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -75,25 +77,37 @@ class MemoryTransactions implements TransactionsRepository {
   @override
   Future<List<PendingNotification>> loadPendingNotifications(
     String userId,
-  ) async => List.of(pending);
+  ) async {
+    pendingLoads++;
+    return pendingRequest == null
+        ? List.of(pending)
+        : await pendingRequest!.future;
+  }
+
   @override
   Future<void> dismissNotification(String id) async {
     pending.removeWhere((item) => item.id == id);
   }
 
   final List<PendingNotification> pending = [];
+  int pendingLoads = 0;
+  Completer<List<PendingNotification>>? pendingRequest;
 
   final List<TransactionEntry> entries = [];
   TransactionInput? lastInput;
   Completer<List<TransactionEntry>>? pendingLoad;
+  int transactionLoads = 0;
   @override
   Future<List<TransactionCategory>> loadCategories() async => [
     const TransactionCategory(id: 'food', name: 'Еда', kind: 'expense'),
     const TransactionCategory(id: 'salary', name: 'Зарплата', kind: 'income'),
   ];
   @override
-  Future<List<TransactionEntry>> loadTransactions() async =>
-      pendingLoad == null ? List.of(entries) : await pendingLoad!.future;
+  Future<List<TransactionEntry>> loadTransactions() async {
+    transactionLoads++;
+    return pendingLoad == null ? List.of(entries) : await pendingLoad!.future;
+  }
+
   TransactionEntry entry(String id, TransactionInput input) => TransactionEntry(
     id: id,
     accountId: input.accountId,
@@ -291,6 +305,26 @@ void main() {
     },
   );
 
+  testWidgets('pull to refresh reloads the empty transaction screen', (
+    tester,
+  ) async {
+    await open(tester, size: const Size(390, 800));
+    final loads = repository.transactionLoads;
+    repository.pendingLoad = Completer<List<TransactionEntry>>();
+    final list = find.descendant(
+      of: find.byType(TransactionsScreen),
+      matching: find.byType(CustomScrollView),
+    );
+    await tester.drag(list, const Offset(0, 300));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(repository.transactionLoads, loads + 1);
+    expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+    repository.pendingLoad!.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.byType(TransactionsScreen), findsOneWidget);
+  });
+
   testWidgets('mobile filters and operation details are available on demand', (
     tester,
   ) async {
@@ -475,7 +509,7 @@ void main() {
       await tester.tap(find.byTooltip('Скрыть уведомление'));
       await tester.pumpAndSettle();
       expect(find.text('Новых уведомлений нет'), findsOneWidget);
-      await tester.tap(find.byTooltip('Закрыть'));
+      await tester.tap(find.byTooltip('Назад'));
       await tester.pumpAndSettle();
       expect(find.text('Уведомления (1)'), findsNothing);
       expect(repository.entries, isEmpty);
@@ -503,7 +537,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Synthetic Shop'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byTooltip('Закрыть'));
+    await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
   });
 
@@ -528,9 +562,12 @@ void main() {
       await open(tester, size: const Size(360, 800));
       await tester.tap(find.byTooltip('Предварительные уведомления (12)'));
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byType(Dialog)), const Size(360, 800));
+      expect(
+        tester.getSize(find.byType(PendingNotificationsDialog)),
+        const Size(360, 800),
+      );
       final list = find.descendant(
-        of: find.byType(Dialog),
+        of: find.byType(PendingNotificationsDialog),
         matching: find.byType(CustomScrollView),
       );
       await tester.dragUntilVisible(
@@ -539,8 +576,8 @@ void main() {
         const Offset(0, -300),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Предварительные уведомления'), findsOneWidget);
-      expect(find.byTooltip('Закрыть'), findsOneWidget);
+      expect(find.text('Уведомления'), findsOneWidget);
+      expect(find.byTooltip('Назад'), findsOneWidget);
       await tester.tap(find.text('Магазин 11'));
       await tester.pumpAndSettle();
       expect(find.text('Связать с выпиской'), findsOneWidget);
@@ -549,11 +586,58 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byTooltip('К уведомлениям'));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Магазин 0'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(TransactionsScreen), findsOneWidget);
     },
   );
+
+  testWidgets('desktop notifications retain the refresh button', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await open(tester);
+    await tester.tap(find.text('Уведомления'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.byTooltip('Обновить уведомления'), findsOneWidget);
+    final loads = repository.pendingLoads;
+    await tester.tap(find.byTooltip('Обновить уведомления'));
+    await tester.pumpAndSettle();
+    expect(repository.pendingLoads, loads + 1);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('pull to refresh reloads even an empty notification list', (
+    tester,
+  ) async {
+    await open(tester, size: const Size(360, 800));
+    await tester.tap(find.byTooltip('Предварительные уведомления'));
+    await tester.pumpAndSettle();
+    expect(find.text('Новых уведомлений нет'), findsOneWidget);
+    expect(find.byTooltip('Обновить уведомления'), findsNothing);
+    final loads = repository.pendingLoads;
+    repository.pendingRequest = Completer<List<PendingNotification>>();
+    final scroll = find.descendant(
+      of: find.byType(PendingNotificationsDialog),
+      matching: find.byType(CustomScrollView),
+    );
+    await tester.drag(scroll, const Offset(0, 300));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(repository.pendingLoads, loads + 1);
+    expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+    repository.pendingRequest!.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('Новых уведомлений нет'), findsOneWidget);
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TransactionsScreen), findsOneWidget);
+  });
 
   testWidgets('loads and links a notification to a statement operation', (
     tester,

@@ -1,3 +1,4 @@
+import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,48 +97,53 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
             onPressed: () => ref.invalidate(transactionCategoriesProvider),
             child: const Text('Не удалось загрузить. Повторить'),
           ),
-          data: (items) => SingleChildScrollView(
-            controller: ActionSheetScroll.maybeOf(context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Создавайте категории для операций и бюджетов. При переименовании изменится название и у существующих операций.',
-                ),
-                const SizedBox(height: 16),
-                for (final kind in ['expense', 'income']) ...[
-                  Text(
-                    kind == 'expense' ? 'Расходы' : 'Доходы',
-                    style: Theme.of(context).textTheme.titleMedium,
+          data: (items) => MobileRefresh(
+            onRefresh: () => waitForRefresh([
+              ref.refresh(transactionCategoriesProvider.future),
+            ]),
+            child: SingleChildScrollView(
+              controller: ActionSheetScroll.maybeOf(context),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Создавайте категории для операций и бюджетов. При переименовании изменится название и у существующих операций.',
                   ),
-                  const SizedBox(height: 8),
-                  for (final category in items.where((c) => c.kind == kind))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(category.name),
-                      subtitle: category.isInternalTransfer
-                          ? const Text(
-                              'Не учитывается в доходах, расходах и бюджетах',
-                            )
-                          : _isRequired(category)
-                          ? const Text('Системная категория для импорта')
-                          : null,
-                      trailing: IconButton(
-                        tooltip: 'Изменить ${category.name}',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: _busy || _isRequired(category)
-                            ? null
-                            : () => _edit(items, category),
-                      ),
-                    ),
                   const SizedBox(height: 16),
+                  for (final kind in ['expense', 'income']) ...[
+                    Text(
+                      kind == 'expense' ? 'Расходы' : 'Доходы',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final category in items.where((c) => c.kind == kind))
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(category.name),
+                        subtitle: category.isInternalTransfer
+                            ? const Text(
+                                'Не учитывается в доходах, расходах и бюджетах',
+                              )
+                            : _isRequired(category)
+                            ? const Text('Системная категория для импорта')
+                            : null,
+                        trailing: IconButton(
+                          tooltip: 'Изменить ${category.name}',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: _busy || _isRequired(category)
+                              ? null
+                              : () => _edit(items, category),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                  ],
+                  FilledButton.icon(
+                    onPressed: _busy ? null : () => _edit(items),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Добавить категорию'),
+                  ),
                 ],
-                FilledButton.icon(
-                  onPressed: _busy ? null : () => _edit(items),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Добавить категорию'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
