@@ -14,9 +14,13 @@ import 'features/auth/auth_service.dart';
 import 'features/auth/secure_session_storage.dart';
 import 'health/health_screen.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   if (kIsWeb) usePathUrlStrategy();
+  runApp(StartupApp(initialize: _initializeApp));
+}
+
+Future<Widget> _initializeApp() async {
   final config = AppConfig.fromEnvironment();
   var configurationError = config.validationError;
   HealthCheck? check;
@@ -39,7 +43,17 @@ Future<void> main() async {
           localStorage: kIsWeb ? null : SecureSessionStorage(config.url),
         ),
       );
-      auth = SupabaseAuthService(Supabase.instance.client);
+      final client = Supabase.instance.client;
+      if (client.auth.currentSession?.isExpired == true) {
+        try {
+          await client.auth.refreshSession().timeout(
+            const Duration(seconds: 15),
+          );
+        } catch (_) {
+          // The auth state determines whether to show sign-in after a failed refresh.
+        }
+      }
+      auth = SupabaseAuthService(client);
       check = () async =>
           await Supabase.instance.client.rpc('cash_radar_health') == 'ok';
     } catch (_) {
@@ -48,15 +62,58 @@ Future<void> main() async {
     }
   }
 
-  runApp(
-    CashRadarApp(
-      check: check,
-      auth: auth,
-      configurationError: configurationError,
-      initialRecovery: initialRecovery,
-      themePreferences: themePreferences,
-    ),
+  return CashRadarApp(
+    check: check,
+    auth: auth,
+    configurationError: configurationError,
+    initialRecovery: initialRecovery,
+    themePreferences: themePreferences,
   );
+}
+
+class StartupApp extends StatefulWidget {
+  const StartupApp({super.key, required this.initialize});
+
+  final Future<Widget> Function() initialize;
+
+  @override
+  State<StartupApp> createState() => _StartupAppState();
+}
+
+class _StartupAppState extends State<StartupApp> {
+  Widget? _app;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final app = await widget.initialize();
+      if (mounted) setState(() => _app = app);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _app ??
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildAppTheme(Brightness.light),
+        home: const Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'CashRadar',
+                  style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
+                ),
+                SizedBox(height: 24),
+                CircularProgressIndicator(),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class CashRadarApp extends StatelessWidget {

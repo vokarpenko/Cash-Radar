@@ -84,6 +84,24 @@ void main() {
     child: CashRadarApp(auth: auth),
   );
 
+  testWidgets('startup waits for session before showing the app', (
+    tester,
+  ) async {
+    final initialization = Completer<Widget>();
+    await tester.pumpWidget(
+      StartupApp(initialize: () => initialization.future),
+    );
+    await tester.pump();
+    expect(find.text('CashRadar'), findsOneWidget);
+    expect(find.byType(AuthScreen), findsNothing);
+    expect(find.byType(DashboardScreen), findsNothing);
+
+    initialization.complete(app());
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(find.byType(AuthScreen), findsNothing);
+  });
+
   test('restores the selected theme when the app starts again', () async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
