@@ -18,7 +18,7 @@ begin
  result:=public.register_statement_import(u,'ab000000-0000-4000-8000-000000000002','AMD','account.xlsx',repeat('a',64),rows,'[]'::jsonb,0,'acba_account_xlsx_v1');
  batch:=(result->>'id')::uuid;
  if result->>'status'<>'ready' then raise exception 'Account import not ready'; end if;
- if exists(select 1 from public.import_items where batch_id=batch and categorization_source<>'manual') then raise exception 'Account entries automatically categorized'; end if;
+ if exists(select 1 from public.import_items where batch_id=batch and categorization_source<>'fallback') then raise exception 'Unexpected category inference'; end if;
  if exists(select 1 from private.ai_candidates(u,batch)) then raise exception 'Account entries available to AI'; end if;
  perform public.confirm_statement_import(batch);
  if (select current_balance::numeric from public.account_balances where id='ab000000-0000-4000-8000-000000000002')<>1050 then raise exception 'Incorrect account balance'; end if;
