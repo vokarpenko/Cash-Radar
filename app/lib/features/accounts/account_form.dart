@@ -110,7 +110,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
 
   @override
   Widget build(BuildContext context) {
-    final banks = _type == 'bank' ? ref.watch(banksProvider) : null;
+    final banks = isBankAccountType(_type) ? ref.watch(banksProvider) : null;
     return AdaptiveFormDialog(
       title: Text(widget.account == null ? 'Новый счёт' : 'Редактировать счёт'),
       width: 440,
@@ -139,6 +139,10 @@ class _AccountFormState extends ConsumerState<AccountForm> {
               decoration: const InputDecoration(labelText: 'Тип'),
               items: const [
                 DropdownMenuItem(value: 'bank', child: Text('Банковский счёт')),
+                DropdownMenuItem(
+                  value: 'card',
+                  child: Text('Банковская карта'),
+                ),
                 DropdownMenuItem(value: 'cash', child: Text('Наличные')),
                 DropdownMenuItem(value: 'other', child: Text('Другой кошелёк')),
               ],
@@ -146,7 +150,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
                   ? null
                   : (v) => setState(() {
                       _type = v!;
-                      if (_type != 'bank') _bankId = null;
+                      if (!isBankAccountType(_type)) _bankId = null;
                     }),
             ),
             if (banks != null) ...[

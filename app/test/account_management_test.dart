@@ -131,6 +131,41 @@ void main() {
     expect(find.text('Банк'), findsOneWidget);
   });
 
+  testWidgets('creates a card with a bank and can change its type', (
+    tester,
+  ) async {
+    await openAccounts(tester);
+    await tester.tap(find.text('Добавить счёт'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Название'),
+      'Карта 1234',
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Банковская карта').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ameria Bank').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(accounts.lastInput!.type, 'card');
+    expect(accounts.lastInput!.toJson()['bank_id'], 'bank-1');
+    expect(find.text('Карта · Ameria Bank'), findsOneWidget);
+    await tester.tap(find.text('Изменить'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Банковский счёт').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(accounts.lastInput!.type, 'bank');
+    expect(accounts.lastInput!.bankId, 'bank-1');
+  });
+
   testWidgets(
     'creates and edits an exact balance and archives and restores an account',
     (tester) async {

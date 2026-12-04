@@ -870,8 +870,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                                       .firstOrNull;
                                                   return BankIcon(
                                                     bankName: account?.bankName,
-                                                    isBank:
-                                                        account?.type == 'bank',
+                                                    isBank: isBankAccountType(
+                                                      account?.type,
+                                                    ),
                                                     size: 14,
                                                   );
                                                 },

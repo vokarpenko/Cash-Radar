@@ -389,7 +389,7 @@ class _ManualTransferFormState extends ConsumerState<ManualTransferForm> {
                     child: BankLabel(
                       label: '${x.name} · ${x.currency}',
                       bankName: x.bankName,
-                      isBank: x.type == 'bank',
+                      isBank: isBankAccountType(x.type),
                     ),
                   ),
               ],
@@ -411,7 +411,7 @@ class _ManualTransferFormState extends ConsumerState<ManualTransferForm> {
                     child: BankLabel(
                       label: '${x.name} · ${x.currency}',
                       bankName: x.bankName,
-                      isBank: x.type == 'bank',
+                      isBank: isBankAccountType(x.type),
                     ),
                   ),
               ],

@@ -217,7 +217,7 @@ class _NotificationTransactionFormState
                           child: BankLabel(
                             label: '${a.name} · ${a.currency}',
                             bankName: a.bankName,
-                            isBank: a.type == 'bank',
+                            isBank: isBankAccountType(a.type),
                           ),
                         ),
                     ],

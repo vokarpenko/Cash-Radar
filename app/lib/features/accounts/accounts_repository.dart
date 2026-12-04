@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/postgrest_pages.dart';
 
+bool isBankAccountType(String? type) => type == 'bank' || type == 'card';
+
 class AccountSummary {
   const AccountSummary({
     required this.id,
@@ -65,7 +67,7 @@ class AccountInput {
     'account_type': type,
     'currency': currency,
     'initial_balance': initialBalance,
-    'bank_id': type == 'bank' ? bankId : null,
+    'bank_id': isBankAccountType(type) ? bankId : null,
   };
 }
 

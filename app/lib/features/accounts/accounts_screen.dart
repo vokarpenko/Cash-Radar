@@ -154,7 +154,10 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 itemBuilder: (context, index) {
                   final account = items[index];
                   final type = switch (account.type) {
-                    'bank' => account.bankName ?? 'Банковский счёт',
+                    'bank' =>
+                      'Банковский счёт${account.bankName == null ? '' : ' · ${account.bankName}'}',
+                    'card' =>
+                      'Карта${account.bankName == null ? '' : ' · ${account.bankName}'}',
                     'cash' => 'Наличные',
                     _ => 'Кошелёк',
                   };
@@ -169,7 +172,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                             contentPadding: EdgeInsets.zero,
                             leading: BankIcon(
                               bankName: account.bankName,
-                              isBank: account.type == 'bank',
+                              isBank: isBankAccountType(account.type),
                             ),
                             title: Text(account.name),
                             subtitle: Text(

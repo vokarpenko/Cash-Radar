@@ -246,7 +246,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         label:
                             '${a.name} · ${a.currency}${a.isActive ? '' : ' · архив'}',
                         bankName: a.bankName,
-                        isBank: a.type == 'bank',
+                        isBank: isBankAccountType(a.type),
                       ),
                     ),
                 ],

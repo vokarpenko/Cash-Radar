@@ -639,7 +639,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                   label:
                                       '${a.name} · ${a.currency}${a.bankName == null ? '' : ' · ${a.bankName}'}',
                                   bankName: a.bankName,
-                                  isBank: a.type == 'bank',
+                                  isBank: isBankAccountType(a.type),
                                 ),
                               ),
                           ],
