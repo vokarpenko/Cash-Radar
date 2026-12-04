@@ -208,13 +208,11 @@ export async function parseAcbaXlsx(
       account_amount: accountAmount!,
       category_id: matches[0].id,
       raw_description: description || null,
-      raw_data: layout.description === "W"
-        ? {
-          ...cell,
-          _cashradar_merchant: cell[layout.merchant]?.trim() ||
-            cell[layout.description]?.trim() || "",
-        }
-        : { ...cell },
+      raw_data: {
+        ...cell,
+        _cashradar_merchant: descriptionPart(cell[layout.merchant]) ||
+          descriptionPart(cell[layout.description]) || "",
+      },
       ...(commission
         ? {
           commission_amount: commission,
