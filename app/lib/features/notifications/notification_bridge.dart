@@ -19,6 +19,14 @@ class NotificationCollectorStatus {
   final int queued, dropped;
 }
 
+class ActiveNotificationScan {
+  const ActiveNotificationScan({
+    required this.recognized,
+    required this.queued,
+  });
+  final int recognized, queued;
+}
+
 /// Native module holds a scoped device credential, never the Supabase session.
 class NotificationBridge {
   static const _channel = MethodChannel('cashradar/notifications');
@@ -39,6 +47,20 @@ class NotificationBridge {
       ownerId: data['ownerId'] as String?,
       queued: data['queued'] as int? ?? 0,
       dropped: data['dropped'] as int? ?? 0,
+    );
+  }
+
+  static Future<ActiveNotificationScan> scanActive(String userId) async {
+    if (!supported) throw StateError('Unavailable');
+    final data = await _channel.invokeMapMethod<String, dynamic>('scanActive', {
+      'userId': userId,
+    });
+    if (data == null || data['recognized'] is! int || data['queued'] is! int) {
+      throw StateError('Invalid scan result');
+    }
+    return ActiveNotificationScan(
+      recognized: data['recognized'] as int,
+      queued: data['queued'] as int,
     );
   }
 

@@ -3,6 +3,7 @@ import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import '../../widgets/currency_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../config/app_config.dart';
@@ -77,6 +78,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           const SnackBar(
             content: Text(
               'Не удалось изменить настройку уведомлений. Попробуйте ещё раз.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _notificationBusy = false);
+    }
+  }
+
+  Future<void> _scanActiveNotifications() async {
+    final auth = ref.read(authNavigationProvider);
+    final owner = auth.userId;
+    if (owner == null || !auth.hasSession || _notificationBusy) return;
+    setState(() => _notificationBusy = true);
+    try {
+      final result = await NotificationBridge.scanActive(owner);
+      if (!mounted || auth.userId != owner || !auth.hasSession) return;
+      await _loadNotificationStatus();
+      if (!mounted || auth.userId != owner || !auth.hasSession) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.recognized == 0
+                ? 'Подходящих уведомлений в шторке не найдено.'
+                : 'Распознано: ${result.recognized}. В очередь отправки добавлено: ${result.queued}. Проверьте операции после синхронизации.',
+          ),
+        ),
+      );
+    } on PlatformException catch (error) {
+      if (!mounted || auth.userId != owner || !auth.hasSession) return;
+      final message = switch (error.code) {
+        'not_connected' =>
+          'Служба уведомлений ещё не подключена. Попробуйте снова.',
+        'not_enabled' => 'Включите сбор уведомлений для текущего аккаунта.',
+        _ => 'Не удалось проверить уведомления. Попробуйте ещё раз.',
+      };
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+      await _loadNotificationStatus();
+    } catch (_) {
+      if (mounted && auth.userId == owner && auth.hasSession) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Не удалось проверить уведомления. Попробуйте ещё раз.',
             ),
           ),
         );
@@ -258,10 +305,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       ),
                     ),
                   ),
+                  ListTile(
+                    leading: const Icon(Icons.notification_add_outlined),
+                    title: const Text('Добавить уведомления из шторки'),
+                    subtitle: const Text(
+                      'Проверить оставшиеся уведомления поддерживаемых банков и Google Wallet',
+                    ),
+                    enabled:
+                        !_notificationBusy &&
+                        _notificationStatus?.permission == true &&
+                        _notificationStatus?.enabled == true &&
+                        ref.read(authNavigationProvider).hasSession &&
+                        _notificationStatus?.ownerId != null &&
+                        _notificationStatus?.ownerId ==
+                            ref.read(authNavigationProvider).userId,
+                    onTap: _scanActiveNotifications,
+                  ),
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
                     child: Text(
-                      'Android предоставляет доступ ко всем уведомлениям. CashRadar обрабатывает только Google Wallet, My Ameria и acba digital; сообщения и коды подтверждения не обрабатываются. Операции предварительные и не меняют остатки.',
+                      'Android предоставляет доступ ко всем уведомлениям. CashRadar обрабатывает только Google Wallet, My Ameria, acba digital и Альфа-Банк; сообщения и коды подтверждения не обрабатываются. Операции предварительные и не меняют остатки.',
                     ),
                   ),
                   const Divider(height: 1),

@@ -26,6 +26,17 @@ class MainActivity : FlutterActivity() {
             try {
                 when(call.method) {
                     "status" -> result.success(mapOf("permission" to NotificationAccess.isGranted(this),"enabled" to NotificationStore.enabled(this),"deviceId" to NotificationStore.deviceId(this),"ownerId" to NotificationStore.owner(this),"queued" to NotificationStore.count(this),"dropped" to NotificationStore.dropped(this)))
+                    "scanActive" -> {
+                        val owner = call.argument<String>("userId") ?: error("user")
+                        if (!NotificationAccess.isGranted(this) || !NotificationStore.enabled(this) || NotificationStore.owner(this) != owner) {
+                            result.error("not_enabled", "Notification collection is not enabled for this account", null)
+                            return@setMethodCallHandler
+                        }
+                        NotificationCollectorService.scanActive(owner) { counts, error ->
+                            if (error != null) result.error(error, "Could not scan active notifications", null)
+                            else result.success(counts)
+                        }
+                    }
                     "openSettings" -> {
                         val intent=NotificationAccess.settingsIntent(this)
                         try { startActivity(intent) } catch (_:Exception) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
