@@ -39,6 +39,9 @@ function balance(raw: string): string | null {
   const parsed = amount(negative ? s.slice(1) : s, "", true);
   return parsed === null ? null : negative ? `-${parsed}` : parsed;
 }
+function descriptionPart(raw: string | undefined): string {
+  return (raw ?? "").replace(/\s+/gu, " ").replace(/\s*,+\s*$/u, "").trim();
+}
 
 export async function parseAcbaXlsx(
   bytes: Uint8Array,
@@ -166,8 +169,8 @@ export async function parseAcbaXlsx(
         categoryName.toLocaleLowerCase("ru")
     );
     const description = [
-      cell[layout.description]?.trim(),
-      cell[layout.merchant]?.trim(),
+      descriptionPart(cell[layout.description]),
+      descriptionPart(cell[layout.merchant]),
     ].filter(Boolean).join(
       " · ",
     );
