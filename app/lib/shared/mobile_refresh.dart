@@ -31,12 +31,15 @@ class MobileRefresh extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!isNativeMobile) return child;
+    final behavior = ScrollConfiguration.of(context);
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(
-          context,
-        ).copyWith(physics: const AlwaysScrollableScrollPhysics()),
+        behavior: behavior.copyWith(
+          physics: AlwaysScrollableScrollPhysics(
+            parent: behavior.getScrollPhysics(context),
+          ),
+        ),
         child: child,
       ),
     );
