@@ -173,6 +173,11 @@ begin
   perform 1 from public.transactions
   where user_id = v_user and id in (g.debit_id, g.credit_id, g.fee_id)
   order by id for update;
+  if g.automatic then
+    insert into private.auto_transfer_exclusions(user_id, debit_id, credit_id)
+    values (g.user_id, g.debit_id, g.credit_id)
+    on conflict do nothing;
+  end if;
   delete from public.transfer_groups where id = g.id and user_id = v_user;
 
   v_old_flag := current_setting('cash_radar.applying_rule', true);
