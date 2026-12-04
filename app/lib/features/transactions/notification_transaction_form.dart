@@ -7,6 +7,7 @@ import '../../app/ledger_updates.dart';
 import '../../shared/adaptive_dialog.dart';
 import '../../shared/loading_skeleton.dart';
 import '../accounts/accounts_repository.dart';
+import '../accounts/bank_icon.dart';
 import '../accounts/money.dart';
 import 'notification_matches_repository.dart';
 import 'transactions_repository.dart';
@@ -213,9 +214,10 @@ class _NotificationTransactionFormState
                       for (final a in availableAccounts)
                         DropdownMenuItem(
                           value: a.id,
-                          child: Text(
-                            '${a.name} · ${a.currency}',
-                            overflow: TextOverflow.ellipsis,
+                          child: BankLabel(
+                            label: '${a.name} · ${a.currency}',
+                            bankName: a.bankName,
+                            isBank: a.type == 'bank',
                           ),
                         ),
                     ],

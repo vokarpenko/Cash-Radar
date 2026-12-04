@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
 import '../accounts/accounts_repository.dart';
+import '../accounts/bank_icon.dart';
 import '../accounts/money.dart';
 import '../accounts/money_input_formatter.dart';
 import '../categorization/rules_repository.dart';
@@ -241,9 +242,11 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                   for (final a in availableAccounts)
                     DropdownMenuItem(
                       value: a.id,
-                      child: Text(
-                        '${a.name} · ${a.currency}${a.isActive ? '' : ' · архив'}',
-                        overflow: TextOverflow.ellipsis,
+                      child: BankLabel(
+                        label:
+                            '${a.name} · ${a.currency}${a.isActive ? '' : ' · архив'}',
+                        bankName: a.bankName,
+                        isBank: a.type == 'bank',
                       ),
                     ),
                 ],

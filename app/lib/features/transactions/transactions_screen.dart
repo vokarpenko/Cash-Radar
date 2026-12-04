@@ -9,6 +9,8 @@ import '../../shared/category_badge.dart';
 import '../../shared/section_state.dart';
 import '../../shared/mobile_refresh.dart';
 import '../accounts/money.dart';
+import '../accounts/accounts_repository.dart';
+import '../accounts/bank_icon.dart';
 import 'transaction_form.dart';
 import 'pending_notifications_dialog.dart';
 import 'notification_matches_repository.dart';
@@ -849,13 +851,30 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Icon(
-                                                Icons
-                                                    .account_balance_wallet_outlined,
-                                                size: 14,
-                                                color: theme
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
+                                              Consumer(
+                                                builder: (context, ref, _) {
+                                                  final accounts =
+                                                      ref
+                                                          .watch(
+                                                            accountsProvider,
+                                                          )
+                                                          .asData
+                                                          ?.value ??
+                                                      const <AccountSummary>[];
+                                                  final account = accounts
+                                                      .where(
+                                                        (a) =>
+                                                            a.id ==
+                                                            item.accountId,
+                                                      )
+                                                      .firstOrNull;
+                                                  return BankIcon(
+                                                    bankName: account?.bankName,
+                                                    isBank:
+                                                        account?.type == 'bank',
+                                                    size: 14,
+                                                  );
+                                                },
                                               ),
                                               const SizedBox(width: 5),
                                               Flexible(

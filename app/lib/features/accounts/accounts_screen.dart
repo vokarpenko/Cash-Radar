@@ -9,6 +9,7 @@ import '../../app/ledger_updates.dart';
 import '../../shared/section_state.dart';
 import 'account_form.dart';
 import 'accounts_repository.dart';
+import 'bank_icon.dart';
 import 'money.dart';
 
 class AccountsScreen extends ConsumerStatefulWidget {
@@ -166,12 +167,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                         children: [
                           ListTile(
                             contentPadding: EdgeInsets.zero,
-                            leading: CircleAvatar(
-                              child: Icon(
-                                account.type == 'bank'
-                                    ? Icons.account_balance_outlined
-                                    : Icons.account_balance_wallet_outlined,
-                              ),
+                            leading: BankIcon(
+                              bankName: account.bankName,
+                              isBank: account.type == 'bank',
                             ),
                             title: Text(account.name),
                             subtitle: Text(

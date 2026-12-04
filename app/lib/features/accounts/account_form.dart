@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
 import 'accounts_repository.dart';
+import 'bank_icon.dart';
 import 'money.dart';
 import 'money_input_formatter.dart';
 
@@ -170,7 +171,10 @@ class _AccountFormState extends ConsumerState<AccountForm> {
                   decoration: const InputDecoration(labelText: 'Банк'),
                   items: [
                     for (final bank in items)
-                      DropdownMenuItem(value: bank.id, child: Text(bank.name)),
+                      DropdownMenuItem(
+                        value: bank.id,
+                        child: BankLabel(label: bank.name, bankName: bank.name),
+                      ),
                   ],
                   validator: (v) => v == null ? 'Выберите банк' : null,
                   onChanged: _saving

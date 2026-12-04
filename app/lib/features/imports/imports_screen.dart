@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
 import '../accounts/accounts_repository.dart';
+import '../accounts/bank_icon.dart';
 import '../accounts/money.dart';
 import '../categorization/ai_panel.dart';
 import '../transactions/transactions_repository.dart';
@@ -634,9 +635,11 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                             for (final a in active)
                               DropdownMenuItem(
                                 value: a.id,
-                                child: Text(
-                                  '${a.name} · ${a.currency}${a.bankName == null ? '' : ' · ${a.bankName}'}',
-                                  overflow: TextOverflow.ellipsis,
+                                child: BankLabel(
+                                  label:
+                                      '${a.name} · ${a.currency}${a.bankName == null ? '' : ' · ${a.bankName}'}',
+                                  bankName: a.bankName,
+                                  isBank: a.type == 'bank',
                                 ),
                               ),
                           ],

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
 import '../accounts/accounts_repository.dart';
+import '../accounts/bank_icon.dart';
 import '../accounts/money.dart';
 import '../accounts/money_input_formatter.dart';
 import '../transactions/transactions_repository.dart';
@@ -385,9 +386,10 @@ class _ManualTransferFormState extends ConsumerState<ManualTransferForm> {
                 for (final x in accounts)
                   DropdownMenuItem(
                     value: x.id,
-                    child: Text(
-                      '${x.name} · ${x.currency}',
-                      overflow: TextOverflow.ellipsis,
+                    child: BankLabel(
+                      label: '${x.name} · ${x.currency}',
+                      bankName: x.bankName,
+                      isBank: x.type == 'bank',
                     ),
                   ),
               ],
@@ -406,9 +408,10 @@ class _ManualTransferFormState extends ConsumerState<ManualTransferForm> {
                 for (final x in accounts)
                   DropdownMenuItem(
                     value: x.id,
-                    child: Text(
-                      '${x.name} · ${x.currency}',
-                      overflow: TextOverflow.ellipsis,
+                    child: BankLabel(
+                      label: '${x.name} · ${x.currency}',
+                      bankName: x.bankName,
+                      isBank: x.type == 'bank',
                     ),
                   ),
               ],
