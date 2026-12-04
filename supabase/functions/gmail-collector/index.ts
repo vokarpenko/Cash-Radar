@@ -35,7 +35,7 @@ function config(): {
   } catch {
     throw new GmailError("not_configured");
   }
-  if (!Array.isArray(values) || values.length < 1 || values.length > 3) {
+  if (!Array.isArray(values) || values.length < 1 || values.length > 10) {
     throw new GmailError("not_configured");
   }
   const routes: Route[] = values.map((v: unknown) => {
@@ -52,6 +52,20 @@ function config(): {
     ) throw new GmailError("not_configured");
     return { labelId: r.labelId, accountId: r.accountId, bankCode: r.bankCode };
   });
+  // Add the account-statement label without rewriting the existing routes secret.
+  const acbaAccountLabel = Deno.env.get("GMAIL_ACBA_ACCOUNT_LABEL_ID");
+  const acbaAccountId = Deno.env.get("GMAIL_ACBA_ACCOUNT_ID");
+  if (acbaAccountLabel || acbaAccountId) {
+    if (
+      !acbaAccountLabel || !label.test(acbaAccountLabel) ||
+      acbaAccountLabel === done || !acbaAccountId || !uuid.test(acbaAccountId)
+    ) throw new GmailError("not_configured");
+    routes.push({
+      labelId: acbaAccountLabel,
+      accountId: acbaAccountId,
+      bankCode: "acba_am",
+    });
+  }
   if (new Set(routes.map((r) => r.labelId)).size !== routes.length) {
     throw new GmailError("not_configured");
   }

@@ -1,5 +1,7 @@
 import { parseAlfaXlsx } from "./alfa.ts";
 import { parseAcbaXlsx } from "./acba.ts";
+import { isAcbaAccountHeader, parseAcbaAccountXlsx } from "./acba-account.ts";
+import { readXlsx } from "./xlsx.ts";
 import { decryptAcba } from "./encrypted.ts";
 import { parseAmeriaXlsx } from "./ameria.ts";
 import { parseSberPdf } from "./sber.ts";
@@ -167,7 +169,7 @@ export async function handleImport(
     const headers = { apikey: service, Authorization: `Bearer ${service}` };
     const accountUrl = new URL(`${url}/rest/v1/accounts`);
     accountUrl.search = new URLSearchParams({
-      select: "id,currency,bank_id,is_active",
+      select: "id,currency,bank_id,is_active,account_type",
       id: `eq.${body.account_id}`,
       user_id: `eq.${user.id}`,
       limit: "1",
@@ -269,8 +271,19 @@ export async function handleImport(
       parsed = bankCode === "alfa_ru"
         ? await parseAlfaXlsx(content, account.currency, categories)
         : bankCode === "acba_am"
-        ? await parseAcbaXlsx(content, account.currency, categories)
+        ? isAcbaAccountHeader((await readXlsx(content)).rows)
+          ? await parseAcbaAccountXlsx(content, account.currency, categories)
+          : await parseAcbaXlsx(content, account.currency, categories)
         : await parseAmeriaXlsx(content, account.currency, categories);
+    }
+    if (
+      parsed.format === "acba_account_xlsx_v1" &&
+      account.account_type !== "bank"
+    ) {
+      throw new HttpError(
+        400,
+        "Для выписки по счёту выберите банковский счёт ACBA.",
+      );
     }
     const importFormat = format === "csv"
       ? "cashradar_csv_v1"
@@ -281,7 +294,7 @@ export async function handleImport(
       : bankCode === "alfa_ru"
       ? "alfa_xlsx_v1"
       : bankCode === "acba_am"
-      ? "acba_xlsx_v1"
+      ? parsed.format ?? "acba_xlsx_v1"
       : parsed.format ?? "ameria_xlsx_v1";
     const objectPath = `${user.id}/${hash}.${
       format === "csv" || format === "raiffeisen_csv"

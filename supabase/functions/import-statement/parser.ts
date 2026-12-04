@@ -22,7 +22,7 @@ export type ParsedImport = {
   items: ImportItem[];
   errors: ImportError[];
   errorCount: number;
-  format?: "ameria_account_xlsx_v1";
+  format?: "ameria_account_xlsx_v1" | "acba_account_xlsx_v1";
 };
 export class ImportFormatError extends Error {}
 

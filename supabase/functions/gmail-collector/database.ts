@@ -330,9 +330,16 @@ export class Database implements Store {
       }
       if (
         data?.error ===
-          "Валюта карты в выписке не совпадает с валютой выбранного счёта."
+          "Валюта карты в выписке не совпадает с валютой выбранного счёта." ||
+        data?.error ===
+          "Валюта счёта в выписке не совпадает с валютой выбранного счёта."
       ) {
         throw new GmailError("statement_currency_mismatch");
+      }
+      if (
+        data?.error === "Для выписки по счёту выберите банковский счёт ACBA."
+      ) {
+        throw new GmailError("wrong_account");
       }
       if (
         data?.error ===

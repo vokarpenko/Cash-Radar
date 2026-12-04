@@ -36,11 +36,18 @@ const bytes = await Deno.readFile(
 const acbaBytes = await Deno.readFile(
   new URL("./fixtures/acba_encrypted_synthetic.xlsx", import.meta.url),
 );
+const acbaAccountBytes = await Deno.readFile(
+  new URL("./fixtures/acba_account_encrypted_synthetic.xlsx", import.meta.url),
+);
 const ameriaBytes = await Deno.readFile(
   new URL("./fixtures/ameria_synthetic.xlsx", import.meta.url),
 );
 const acbaHash = Array.from(
   new Uint8Array(await crypto.subtle.digest("SHA-256", acbaBytes)),
+  (b) => b.toString(16).padStart(2, "0"),
+).join("");
+const acbaAccountHash = Array.from(
+  new Uint8Array(await crypto.subtle.digest("SHA-256", acbaAccountBytes)),
   (b) => b.toString(16).padStart(2, "0"),
 ).join("");
 const hash = Array.from(
@@ -326,6 +333,38 @@ try {
       storedBytes.every((b, i) => b === acbaBytes[i]),
     "encrypted original was not preserved",
   );
+  const accountMail: Mailbox = {
+    list: () => Promise.resolve({ ids: ["synthetic_acba_account"] }),
+    message: (id) =>
+      Promise.resolve({
+        id,
+        attachments: [{
+          partId: "0",
+          attachmentId: "synthetic_account",
+          filename: "account.xlsx",
+          size: acbaAccountBytes.length,
+        }],
+      }),
+    attachment: () => Promise.resolve(acbaAccountBytes),
+    mark: () => Promise.resolve(),
+  };
+  const accountResult = await poll(accountMail, good, [{
+    ...acbaRoute,
+    labelId: "Label_acba_account",
+  }], "Label_done");
+  assert(
+    accountResult.prepared === 1 && accountResult.failed === 0 &&
+      accountResult.marked === 1,
+    "ACBA account statement was not prepared",
+  );
+  const accountBatches = await api(
+    `/rest/v1/import_batches?select=format,status,row_count&user_id=eq.${userId}&account_id=eq.${acbaAccountId}&format=eq.acba_account_xlsx_v1`,
+  );
+  assert(
+    accountBatches.length === 1 && accountBatches[0].status === "ready" &&
+      accountBatches[0].row_count === 2,
+    "Incorrect ACBA account preview",
+  );
   const safeJobs = await api(
     `/rest/v1/gmail_import_jobs?select=*&user_id=eq.${userId}`,
   );
@@ -358,6 +397,7 @@ try {
       prefixes: [
         `${userId}/${hash}.xlsx`,
         `${userId}/${acbaHash}.xlsx`,
+        `${userId}/${acbaAccountHash}.xlsx`,
         ...ameriaHashes.map((h) => `${userId}/${h}.xlsx`),
       ],
     });

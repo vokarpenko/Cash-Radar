@@ -932,6 +932,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                         'ameria_xlsx_v1' => 'Ameria XLSX',
                         'ameria_account_xlsx_v1' => 'Ameria · счёт XLSX',
                         'acba_xlsx_v1' => 'ACBA XLSX',
+                        'acba_account_xlsx_v1' => 'ACBA · счёт XLSX',
                         'alfa_xlsx_v1' => 'Альфа-Банк XLSX',
                         'sber_pdf_v1' => 'Сбербанк PDF',
                         'raiffeisen_csv_v1' => 'Райффайзенбанк CSV',
