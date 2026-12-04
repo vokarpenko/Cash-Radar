@@ -381,6 +381,47 @@ void main() {
     expect(find.byType(TransactionsScreen), findsOneWidget);
   });
 
+  testWidgets('offers only months with operations and filters the full month', (
+    tester,
+  ) async {
+    for (final (id, date, description) in [
+      ('jan', '2020-01-02', 'Январская операция'),
+      ('mar1', '2020-03-01', 'Начало марта'),
+      ('mar2', '2020-03-31', 'Конец марта'),
+    ]) {
+      repository.entries.add(
+        repository.entry(
+          id,
+          TransactionInput(
+            accountId: 'a1',
+            categoryId: 'food',
+            type: 'expense',
+            date: date,
+            amount: '10',
+            currency: 'AMD',
+            accountAmount: '10',
+            accountCurrency: 'AMD',
+            description: description,
+          ),
+        ),
+      );
+    }
+    await open(tester);
+    await tester.tap(find.text('Период'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNWidgets(2));
+    expect(find.text('Другой период'), findsOneWidget);
+    await tester.tap(find.byType(ChoiceChip).first);
+    await tester.pumpAndSettle();
+    expect(find.text('2020-03-01 — 2020-03-31'), findsOneWidget);
+    expect(find.text('Начало марта'), findsOneWidget);
+    expect(find.text('Конец марта'), findsOneWidget);
+    expect(find.text('Январская операция'), findsNothing);
+    await tester.tap(find.text('Сбросить период'));
+    await tester.pumpAndSettle();
+    expect(find.text('Январская операция'), findsOneWidget);
+  });
+
   testWidgets('mobile filters and operation details are available on demand', (
     tester,
   ) async {

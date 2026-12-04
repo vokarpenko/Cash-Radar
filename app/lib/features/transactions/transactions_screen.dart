@@ -144,13 +144,80 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 
   Future<void> _selectDates() async {
-    final result = await showDateRangePicker(
+    final owner = _navigation.userId;
+    final now = DateTime.now();
+    final currentMonth = DateTime(now.year, now.month);
+    final months = <DateTime>{};
+    for (final entry
+        in ref.read(transactionsProvider).asData?.value ??
+            const <TransactionEntry>[]) {
+      final date = DateTime.tryParse(entry.date);
+      if (date == null) continue;
+      final month = DateTime(date.year, date.month);
+      if (!month.isAfter(currentMonth)) months.add(month);
+    }
+    final available = months.toList()..sort((a, b) => b.compareTo(a));
+    final result = await showDialog<DateTimeRange>(
       context: context,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100, 12, 31),
-      initialDateRange: _dates,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Период операций'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: SingleChildScrollView(
+            child: available.isEmpty
+                ? const Text('Нет месяцев с операциями.')
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final month in available)
+                        ChoiceChip(
+                          label: Text(
+                            MaterialLocalizations.of(
+                              dialogContext,
+                            ).formatMonthYear(month),
+                          ),
+                          selected:
+                              _dates?.start == month &&
+                              _dates?.end ==
+                                  DateTime(month.year, month.month + 1, 0),
+                          onSelected: (_) => Navigator.of(dialogContext).pop(
+                            DateTimeRange(
+                              start: month,
+                              end: DateTime(month.year, month.month + 1, 0),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Отмена'),
+          ),
+          TextButton.icon(
+            onPressed: () async {
+              final custom = await showDateRangePicker(
+                context: dialogContext,
+                firstDate: DateTime(1900),
+                lastDate: DateTime(2100, 12, 31),
+                initialDateRange: _dates,
+              );
+              if (dialogContext.mounted && custom != null) {
+                Navigator.of(dialogContext).pop(custom);
+              }
+            },
+            icon: const Icon(Icons.date_range),
+            label: const Text('Другой период'),
+          ),
+        ],
+      ),
     );
-    if (mounted && result != null) setState(() => _dates = result);
+    if (mounted && _navigation.userId == owner && result != null) {
+      setState(() => _dates = result);
+    }
   }
 
   String _day(DateTime d) =>
