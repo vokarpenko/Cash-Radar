@@ -55,6 +55,12 @@ class NotificationParserTest {
         val completion=NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK","PRE-PURCHASE COMPLETION 19,360.59 AMD 4355***2222, SYNTHETIC DELIVERY, AM 11.11.2026 23:28",time)!!
         assertEquals("pre_purchase",hold.kind);assertEquals("pre_purchase_completion",completion.kind);assertNotEquals(hold.amount,completion.amount)
     }
+    @Test fun acbaParsesPurchaseWithSpacedAmountAndIsoDate() {
+        val event=NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK","PURCHASE\n11 041.20 AMD\n4355********1234\nSYNTHETIC SHOP, ESP\n2026-12-04 11:35:15",time)!!
+        assertEquals("purchase",event.kind);assertEquals("11041.20",event.amount);assertEquals("1234",event.cardLast4)
+        assertEquals("SYNTHETIC SHOP, ESP",event.merchant);assertEquals("notification",event.timeSource);assertEquals(time,event.occurredAtMillis)
+        assertNull(NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK","PURCHASE 11 041.20 AMD 4355********1234 CODE 123456 2026-12-04 11:35:15",time))
+    }
     @Test fun rejectsMessagesOtpUnknownTruncatedAndFullCardNumbers() {
         assertFalse(NotificationParser.acceptsTitle(NotificationParser.ALFA,"Код подтверждения"))
         assertFalse(NotificationParser.acceptsTitle(NotificationParser.AMERIA,"Код для входа"))

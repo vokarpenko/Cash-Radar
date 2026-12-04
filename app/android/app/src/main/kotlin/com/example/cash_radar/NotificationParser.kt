@@ -21,6 +21,7 @@ object NotificationParser {
     private val nonPurchase = Regex("(?iu)(\\bdeclined\\b|\\bfailed\\b|\\brejected\\b|\\brefund(?:ed)?\\b|\\breversal\\b|\\bcancell?ed\\b|отклон|отказ|возврат|отмен[аё]|не прош[её]л)")
     private val ameria = Regex("(?i)^(PRE-PURCHASE|PURCHASE|CREDIT ACCOUNT)\\s*\\|\\s*$money\\s+$currency\\s*\\|\\s*$maskedCard\\s*\\|\\s*(.{2,120}?)\\s*\\|\\s*$bankDate(?:\\s*\\|\\s*BALANCE:.*)?$")
     private val acba = Regex("(?i)^(PRE-PURCHASE COMPLETION|PRE-PURCHASE)\\s+$money\\s+$currency\\s+$maskedCard\\s+(.{2,120}?)\\s+$bankDate$")
+    private val acbaPurchase = Regex("(?i)^PURCHASE\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
     private val alfaTransfer = Regex("(?i)^Перевод на сумму ([0-9]+(?:[.,][0-9]{1,2})?) (?:RUR|RUB|₽) из .{2,120} от .{2,120} по СБП\\.$")
     private val alfaSalary = Regex("(?i)^Пополнение \\+([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽$")
     private val alfaSalaryBody = Regex("(?i)^Карта [•·*]{1,4}([0-9]{4})\\. Зачисление зарплаты\\. Доступно [0-9 ,\\.]+\\s*₽$")
@@ -74,6 +75,12 @@ object NotificationParser {
             }
             ACBA -> {
                 if(!t.equals("ACBA BANK",true)) return null
+                val purchase=acbaPurchase.matchEntire(text)
+                if (purchase != null) {
+                    val format=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).apply { isLenient=false }
+                    try { format.parse(purchase.groupValues[5]) ?: return null } catch (_:Exception) { return null }
+                    return Event("acba","purchase",amount(purchase.groupValues[1].replace(" ","")) ?: return null,purchase.groupValues[2].uppercase(Locale.ROOT),merchant(purchase.groupValues[4]) ?: return null,purchase.groupValues[3],postedAtMillis,"notification")
+                }
                 val m=acba.matchEntire(text) ?: return null
                 Event("acba",if(m.groupValues[1].equals("PRE-PURCHASE",true)) "pre_purchase" else "pre_purchase_completion",amount(m.groupValues[2]) ?: return null,m.groupValues[3].uppercase(Locale.ROOT),merchant(m.groupValues[5]) ?: return null,m.groupValues[4],date(m.groupValues[6]) ?: return null,"bank")
             }
