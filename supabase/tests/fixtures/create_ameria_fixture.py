@@ -67,3 +67,18 @@ account_rows = {
 files['xl/worksheets/sheet1.xml'] = f'<?xml version="1.0"?><worksheet xmlns="{ns}"><sheetData>'+sheet_rows(account_rows)+'</sheetData></worksheet>'
 with ZipFile(Path(__file__).with_name('ameria_account_synthetic.xlsx'),'w',ZIP_DEFLATED) as out:
  for name,content in files.items(): out.writestr(name,content)
+
+# Synthetic bank/card identity fixtures for Gmail routing. Identifiers are fictitious.
+def write_routing_fixture(name, fixture_rows):
+ files['xl/worksheets/sheet1.xml'] = f'<?xml version="1.0"?><worksheet xmlns="{ns}"><sheetData>'+sheet_rows(fixture_rows)+'</sheetData></worksheet>'
+ with ZipFile(Path(__file__).with_name(name),'w',ZIP_DEFLATED) as out:
+  for key,content in files.items(): out.writestr(key,content)
+account_rows[4] = {'P': ('inlineStr', 'Account #'), 'R': ('inlineStr', '1111 2222 3333 9100')}
+write_routing_fixture('ameria_account_routing_synthetic.xlsx', account_rows)
+empty_account = {i: row for i,row in account_rows.items() if i in (3,4,5,17,18)}
+empty_account[20] = {'A': ('inlineStr', 'INCOME & BONUSES')}
+write_routing_fixture('ameria_empty_routing_synthetic.xlsx', empty_account)
+card_rows = {i: row.copy() for i,row in rows.items()}
+card_rows[4] = {'O': ('inlineStr', 'Account #'), 'Q': ('inlineStr', '1111 2222 3333 9999')}
+card_rows[6] = {'O': ('inlineStr', 'Card number'), 'Q': ('inlineStr', 'MASTER'), 'R': ('inlineStr', 'xxxx xxxx xxxx 0141')}
+write_routing_fixture('ameria_card_routing_synthetic.xlsx', card_rows)

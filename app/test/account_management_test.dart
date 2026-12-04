@@ -32,6 +32,7 @@ class MemoryAccounts implements AccountsRepository {
         currency: input.currency,
         bankId: input.bankId,
         bankName: input.bankId == null ? null : 'Ameria Bank',
+        statementLast4: input.statementLast4,
         initialBalance: input.initialBalance,
         currentBalance: input.initialBalance,
       ),
@@ -49,6 +50,7 @@ class MemoryAccounts implements AccountsRepository {
       currency: input.currency,
       bankId: input.bankId,
       bankName: input.bankId == null ? null : 'Ameria Bank',
+      statementLast4: input.statementLast4,
       initialBalance: input.initialBalance,
       currentBalance: input.initialBalance,
       isActive: items[index].isActive,
@@ -66,6 +68,7 @@ class MemoryAccounts implements AccountsRepository {
       currency: a.currency,
       bankId: a.bankId,
       bankName: a.bankName,
+      statementLast4: a.statementLast4,
       initialBalance: a.initialBalance,
       currentBalance: a.currentBalance,
       isActive: active,
@@ -149,9 +152,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ameria Bank').last);
     await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Последние 4 цифры карты'),
+      '0141',
+    );
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
     expect(accounts.lastInput!.type, 'card');
+    expect(accounts.lastInput!.statementLast4, '0141');
     expect(accounts.lastInput!.toJson()['bank_id'], 'bank-1');
     expect(find.text('Карта · Ameria Bank'), findsOneWidget);
     await tester.tap(find.text('Изменить'));

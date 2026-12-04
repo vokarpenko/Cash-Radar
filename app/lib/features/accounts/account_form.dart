@@ -2,6 +2,7 @@ import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
@@ -21,6 +22,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _balance;
+  late final TextEditingController _statementLast4;
   late final String? _userId;
   late final AuthNavigation _navigation;
   late String _type;
@@ -35,6 +37,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
     super.initState();
     final a = widget.account;
     _name = TextEditingController(text: a?.name ?? '');
+    _statementLast4 = TextEditingController(text: a?.statementLast4 ?? '');
     _balance = TextEditingController(
       text: a == null ? '0' : Money.displayStored(a.initialBalance),
     );
@@ -64,6 +67,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
     _navigation.removeListener(_onSessionChanged);
     _name.dispose();
     _balance.dispose();
+    _statementLast4.dispose();
     super.dispose();
   }
 
@@ -81,6 +85,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
       currency: _currency,
       initialBalance: amount.value,
       bankId: _bankId,
+      statementLast4: _statementLast4.text,
     );
     setState(() {
       _saving = true;
@@ -185,6 +190,27 @@ class _AccountFormState extends ConsumerState<AccountForm> {
                       ? null
                       : (v) => setState(() => _bankId = v),
                 ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _statementLast4,
+                enabled: !_saving,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(4),
+                ],
+                decoration: InputDecoration(
+                  labelText: _type == 'card'
+                      ? 'Последние 4 цифры карты'
+                      : 'Последние 4 цифры счёта',
+                  helperText:
+                      'Для автоматического распределения выписок из Gmail.',
+                  helperMaxLines: 2,
+                ),
+                validator: (v) => v != null && v.isNotEmpty && v.length != 4
+                    ? 'Укажите 4 цифры'
+                    : null,
               ),
             ],
             const SizedBox(height: 20),

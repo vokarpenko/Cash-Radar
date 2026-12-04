@@ -13,6 +13,7 @@ class AccountSummary {
     required this.currency,
     this.bankId,
     this.bankName,
+    this.statementLast4,
     this.initialBalance = '0',
     this.currentBalance = '0',
     this.isActive = true,
@@ -24,6 +25,7 @@ class AccountSummary {
   final String currency;
   final String? bankId;
   final String? bankName;
+  final String? statementLast4;
   final String initialBalance;
   final String currentBalance;
   final bool isActive;
@@ -36,6 +38,7 @@ class AccountSummary {
     currency: json['currency'] as String,
     bankId: json['bank_id'] as String?,
     bankName: json['bank_name'] as String?,
+    statementLast4: json['statement_last4'] as String?,
     initialBalance: json['initial_balance'] as String,
     currentBalance: json['current_balance'] as String,
     isActive: json['is_active'] as bool,
@@ -56,18 +59,24 @@ class AccountInput {
     required this.currency,
     required this.initialBalance,
     this.bankId,
+    this.statementLast4,
   });
   final String name;
   final String type;
   final String currency;
   final String initialBalance;
   final String? bankId;
+  final String? statementLast4;
   Map<String, dynamic> toJson() => {
     'name': name.trim(),
     'account_type': type,
     'currency': currency,
     'initial_balance': initialBalance,
     'bank_id': isBankAccountType(type) ? bankId : null,
+    'statement_last4':
+        isBankAccountType(type) && (statementLast4?.isNotEmpty ?? false)
+        ? statementLast4
+        : null,
   };
 }
 

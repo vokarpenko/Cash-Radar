@@ -35,6 +35,7 @@ export interface Store {
     bytes: Uint8Array,
     filename: string,
   ): Promise<{ batch: string }>;
+  resolveAttachment?(route: Route, bytes: Uint8Array): Promise<Route | null>;
   autoAlfa?(
     route: Route,
     message: string,
@@ -72,6 +73,9 @@ export async function poll(
     "statement_currency_mismatch",
     "encryption_unsupported",
     "wrong_account",
+    "account_unavailable",
+    "statement_account_unmapped",
+    "statement_account_ambiguous",
     "invalid_attachment",
     "invalid_attachment_size",
     "message_too_complex",
@@ -127,8 +131,32 @@ export async function poll(
           pageFinished = false;
           break;
         }
+        let target = route;
+        let bytes: Uint8Array | undefined;
+        if (route.bankCode === "ameria_am" && store.resolveAttachment) {
+          try {
+            bytes = await mail.attachment(id, ref);
+            const resolved = await store.resolveAttachment(route, bytes);
+            if (!resolved) continue;
+            target = resolved;
+          } catch (e) {
+            allComplete = false;
+            const code = failure(e);
+            // Record the filename and error even before an account can be
+            // resolved. This claim cannot create an import or move a completed job.
+            try {
+              const lease = crypto.randomUUID();
+              if (await store.claim(route, id, ref, lease) === "claimed") {
+                await store.finish(id, ref, lease, null, code);
+              }
+            } catch {
+              // The run-level error still keeps the message unprocessed.
+            }
+            continue;
+          }
+        }
         const lease = crypto.randomUUID();
-        const claim = await store.claim(route, id, ref, lease);
+        const claim = await store.claim(target, id, ref, lease);
         if (claim === "complete") continue;
         if (claim !== "claimed") {
           allComplete = false;
@@ -140,8 +168,8 @@ export async function poll(
           continue;
         }
         try {
-          const bytes = await mail.attachment(id, ref);
-          const prepared = await store.prepare(route, bytes, ref.filename);
+          bytes ??= await mail.attachment(id, ref);
+          const prepared = await store.prepare(target, bytes, ref.filename);
           if (route.bankCode === "alfa_ru" && store.autoAlfa) {
             await store.autoAlfa(route, id, ref, lease, prepared.batch);
           }

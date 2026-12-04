@@ -2,6 +2,7 @@ import { attachmentKey, GmailError } from "./gmail.ts";
 import type { AttachmentRef } from "./gmail.ts";
 import type { Route, Store } from "./poll.ts";
 import { handleImport } from "../import-statement/handler.ts";
+import { inspectAmeria } from "./ameria-routing.ts";
 import {
   type Group,
   MAX_GROUPS,
@@ -80,6 +81,45 @@ export class Database implements Store {
       !Array.isArray(banks) || banks.length !== 1 ||
       banks[0].code !== r.bankCode
     ) throw new GmailError("account_unavailable");
+  }
+  async resolveAttachment(
+    route: Route,
+    bytes: Uint8Array,
+  ): Promise<Route | null> {
+    if (route.bankCode !== "ameria_am") return route;
+    const statement = await inspectAmeria(bytes);
+    if (statement.empty) return null;
+    const base = new URLSearchParams({
+      select: "bank_id",
+      id: `eq.${route.accountId}`,
+      user_id: `eq.${this.user}`,
+      is_active: "eq.true",
+      limit: "1",
+    });
+    const source = await this.request("accounts?" + base);
+    if (!Array.isArray(source) || source.length !== 1 || !source[0].bank_id) {
+      throw new GmailError("account_unavailable");
+    }
+    const query = new URLSearchParams({
+      select: "id",
+      user_id: `eq.${this.user}`,
+      bank_id: `eq.${source[0].bank_id}`,
+      is_active: "eq.true",
+      account_type: `eq.${statement.kind}`,
+      currency: `eq.${statement.currency}`,
+      statement_last4: `eq.${statement.last4}`,
+      limit: "2",
+    });
+    const accounts = await this.request("accounts?" + query);
+    if (!Array.isArray(accounts)) throw new GmailError("database_unavailable");
+    if (accounts.length !== 1) {
+      throw new GmailError(
+        accounts.length
+          ? "statement_account_ambiguous"
+          : "statement_account_unmapped",
+      );
+    }
+    return { ...route, accountId: accounts[0].id };
   }
   async cursor(labelId: string): Promise<string | undefined> {
     const q = new URLSearchParams({

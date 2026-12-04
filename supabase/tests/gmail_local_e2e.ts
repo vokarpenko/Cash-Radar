@@ -48,6 +48,7 @@ const hash = Array.from(
   (b) => b.toString(16).padStart(2, "0"),
 ).join("");
 const userId = crypto.randomUUID(), accountId = crypto.randomUUID();
+const ameriaHashes: string[] = [];
 let created = false;
 try {
   await api("/auth/v1/admin/users", "POST", {
@@ -135,6 +136,98 @@ try {
     logs.length === 1 && logs[0].scanned === 3,
     "collector run was not recorded",
   );
+  const ameriaBank = await api("/rest/v1/banks?select=id&code=eq.ameria_am");
+  const accountAmeria = crypto.randomUUID(), cardAmeria = crypto.randomUUID();
+  for (
+    const [id, type, last4] of [[accountAmeria, "bank", "9100"], [
+      cardAmeria,
+      "card",
+      "0141",
+    ]]
+  ) {
+    await api("/rest/v1/accounts", "POST", {
+      id,
+      user_id: userId,
+      name: `Synthetic Ameria ${type}`,
+      account_type: type,
+      currency: "AMD",
+      bank_id: ameriaBank[0].id,
+      initial_balance: "0",
+      statement_last4: last4,
+    });
+  }
+  const ameriaRoute: Route = {
+    labelId: "Label_ameria",
+    accountId: cardAmeria,
+    bankCode: "ameria_am",
+  };
+  const ameriaFiles = await Promise.all(
+    [
+      "ameria_account_routing_synthetic.xlsx",
+      "ameria_card_routing_synthetic.xlsx",
+      "ameria_empty_routing_synthetic.xlsx",
+    ].map((name) =>
+      Deno.readFile(new URL(`./fixtures/${name}`, import.meta.url))
+    ),
+  );
+  for (const file of ameriaFiles) {
+    ameriaHashes.push(
+      Array.from(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", file)),
+        (b) => b.toString(16).padStart(2, "0"),
+      ).join(""),
+    );
+  }
+  let ameriaMarked = 0;
+  const ameriaMail: Mailbox = {
+    list: () => Promise.resolve({ ids: ["synthetic_ameria_message"] }),
+    message: (id) =>
+      Promise.resolve({
+        id,
+        attachments: ameriaFiles.map((file, i) => ({
+          partId: String(i),
+          attachmentId: `ameria_${i}`,
+          filename: `synthetic_${i}.xlsx`,
+          size: file.length,
+        })),
+      }),
+    attachment: (_id, ref) => Promise.resolve(ameriaFiles[Number(ref.partId)]),
+    mark: () => {
+      ameriaMarked++;
+      return Promise.resolve();
+    },
+  };
+  const ameriaResult = await poll(ameriaMail, db, [ameriaRoute], "Label_done");
+  assert(
+    ameriaResult.prepared === 2 && ameriaResult.failed === 0 &&
+      ameriaMarked === 1,
+    "Ameria multi-attachment routing failed",
+  );
+  const ameriaJobs = await api(
+    `/rest/v1/gmail_import_jobs?select=account_id,status,batch_id&user_id=eq.${userId}&message_id=eq.synthetic_ameria_message`,
+  );
+  assert(
+    ameriaJobs.length === 2 && ameriaJobs.every((j: any) =>
+      j.status === "complete"
+    ) && ameriaJobs.some((j: any) => j.account_id === accountAmeria) &&
+      ameriaJobs.some((j: any) => j.account_id === cardAmeria),
+    "Ameria attachments used incorrect accounts",
+  );
+  const ameriaBatches = await api(
+    `/rest/v1/import_batches?select=account_id,status,format&user_id=eq.${userId}&bank_id=eq.${
+      ameriaBank[0].id
+    }`,
+  );
+  assert(
+    ameriaBatches.length === 2 && ameriaBatches.every((b: any) =>
+      b.status === "ready"
+    ) && ameriaBatches.some((b: any) =>
+      b.account_id === accountAmeria && b.format === "ameria_account_xlsx_v1"
+    ) && ameriaBatches.some((b: any) =>
+      b.account_id === cardAmeria && b.format === "ameria_xlsx_v1"
+    ),
+    "Ameria prepared batches used incorrect accounts",
+  );
   const acbaBank = await api("/rest/v1/banks?select=id&code=eq.acba_am");
   const acbaAccountId = crypto.randomUUID();
   await api("/rest/v1/accounts", "POST", {
@@ -171,7 +264,8 @@ try {
   }
   assert(missingPassword, "missing ACBA password was not detected");
   const acbaMail: Mailbox = {
-    list: () => Promise.resolve({ ids: ["synthetic_acba"] }),
+    list: () =>
+      Promise.resolve({ ids: ["synthetic_acba"] }),
     message: (id) =>
       Promise.resolve({
         id,
@@ -261,7 +355,11 @@ try {
 } finally {
   if (created) {
     await api("/storage/v1/object/statements", "DELETE", {
-      prefixes: [`${userId}/${hash}.xlsx`, `${userId}/${acbaHash}.xlsx`],
+      prefixes: [
+        `${userId}/${hash}.xlsx`,
+        `${userId}/${acbaHash}.xlsx`,
+        ...ameriaHashes.map((h) => `${userId}/${h}.xlsx`),
+      ],
     });
     await api(`/auth/v1/admin/users/${userId}`, "DELETE");
   }

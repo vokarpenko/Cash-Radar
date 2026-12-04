@@ -171,3 +171,49 @@ Deno.test("missing ACBA password does not stop other bank routes", async () => {
       stats.prepared === 1 && f.marked.join(",") === "alfa_message",
   );
 });
+
+Deno.test("Ameria attachments use independently resolved accounts, skip validated empty files and preserve unresolved mail", async () => {
+  const f = fake();
+  const refs = ["account", "card", "empty", "unknown"].map((name, i) => ({
+    ...ref,
+    partId: String(i),
+    filename: `${name}.xlsx`,
+  }));
+  let unknown = true;
+  const claims: string[] = [], preparations: string[] = [];
+  f.mail.list = () => Promise.resolve({ ids: ["one"] });
+  f.mail.message = () => Promise.resolve({ id: "one", attachments: refs });
+  f.mail.attachment = (_id, item) =>
+    Promise.resolve(new TextEncoder().encode(item.filename));
+  f.store.resolveAttachment = (r, bytes) => {
+    const name = new TextDecoder().decode(bytes);
+    if (name === "empty.xlsx") return Promise.resolve(null);
+    if (name === "unknown.xlsx" && unknown) {
+      return Promise.reject(new GmailError("statement_account_unmapped"));
+    }
+    return Promise.resolve({
+      ...r,
+      accountId: name === "account.xlsx" ? "account" : "card",
+    });
+  };
+  f.store.claim = (r, _id, item) => {
+    claims.push(`${item.filename}:${r.accountId}`);
+    return Promise.resolve("claimed");
+  };
+  f.store.prepare = (r, _bytes, filename) => {
+    preparations.push(`${filename}:${r.accountId}`);
+    return Promise.resolve({ batch: "batch_1" });
+  };
+  f.store.finish = () => Promise.resolve(true);
+  const ameria = { ...route, bankCode: "ameria_am" as const };
+  const first = await poll(f.mail, f.store, [ameria], "Label_done");
+  check(first.prepared === 2 && first.failed === 1 && first.marked === 0);
+  check(
+    claims.join(",") ===
+      `account.xlsx:account,card.xlsx:card,unknown.xlsx:${route.accountId}`,
+  );
+  check(preparations.join(",") === "account.xlsx:account,card.xlsx:card");
+  unknown = false;
+  const second = await poll(f.mail, f.store, [ameria], "Label_done");
+  check(second.marked === 1 && second.failed === 0);
+});
