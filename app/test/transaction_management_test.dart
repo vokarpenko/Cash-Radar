@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'support/fake_auth.dart';
 
@@ -50,11 +51,59 @@ class TransactionTestAccounts implements AccountsRepository {
   Future<void> setActive(String id, bool active) async {}
 }
 
+class NotificationTestAccounts extends TransactionTestAccounts {
+  @override
+  Future<List<AccountSummary>> loadAccounts() async => [
+    const AccountSummary(
+      id: 'a1',
+      name: 'AMD счёт',
+      type: 'cash',
+      currency: 'AMD',
+    ),
+    const AccountSummary(
+      id: 'rub',
+      name: 'RUB счёт',
+      type: 'cash',
+      currency: 'RUB',
+    ),
+    const AccountSummary(
+      id: 'archived',
+      name: 'Архивный AMD',
+      type: 'cash',
+      currency: 'AMD',
+      isActive: false,
+    ),
+  ];
+}
+
 class MemoryNotificationMatches implements NotificationMatchesRepository {
   List<NotificationMatch> available = [];
   Completer<List<NotificationMatch>>? pendingCandidates;
   String? savedEvent;
   NotificationMatch? savedMatch;
+  String? createdEvent, createdAccount, createdCategory;
+  bool lastAllowDuplicate = false, duplicate = false;
+  void Function(String)? onCreated;
+
+  @override
+  Future<void> createTransaction(
+    String eventId,
+    String accountId,
+    String categoryId, {
+    bool allowDuplicate = false,
+  }) async {
+    if (duplicate && !allowDuplicate) {
+      throw const PostgrestException(
+        message: 'Possible duplicate transaction',
+        code: 'P0001',
+      );
+    }
+    createdEvent = eventId;
+    createdAccount = accountId;
+    createdCategory = categoryId;
+    lastAllowDuplicate = allowDuplicate;
+    onCreated?.call(eventId);
+  }
 
   @override
   Future<List<NotificationMatch>> candidates(String eventId) async =>
@@ -148,13 +197,16 @@ void main() {
   setUp(() {
     auth = FakeAuth()..active = true;
     repository = MemoryTransactions();
-    matches = MemoryNotificationMatches();
+    matches = MemoryNotificationMatches()
+      ..onCreated = (id) =>
+          repository.pending.removeWhere((item) => item.id == id);
   });
   tearDown(() => auth.controller.close());
   Future<void> open(
     WidgetTester tester, {
     Size size = const Size(1200, 1000),
     RecordingRules? rules,
+    AccountsRepository? accounts,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -164,7 +216,7 @@ void main() {
       ProviderScope(
         overrides: [
           accountsRepositoryProvider.overrideWithValue(
-            TransactionTestAccounts(),
+            accounts ?? TransactionTestAccounts(),
           ),
           transactionsRepositoryProvider.overrideWithValue(repository),
           notificationMatchesRepositoryProvider.overrideWithValue(matches),
@@ -580,9 +632,9 @@ void main() {
       expect(find.byTooltip('Назад'), findsOneWidget);
       await tester.tap(find.text('Магазин 11'));
       await tester.pumpAndSettle();
-      expect(find.text('Связать с выпиской'), findsOneWidget);
+      expect(find.text('Связать с операцией'), findsOneWidget);
       expect(
-        find.textContaining('Подходящих операций в выписках ещё нет'),
+        find.textContaining('Подходящих операций пока нет'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -639,6 +691,99 @@ void main() {
     expect(find.byType(TransactionsScreen), findsOneWidget);
   });
 
+  testWidgets(
+    'creates an expense from a notification using only matching accounts and categories',
+    (tester) async {
+      repository.pending.add(
+        const PendingNotification(
+          id: 'event-create',
+          source: 'wallet',
+          kind: 'purchase',
+          amount: '42.00',
+          currency: 'AMD',
+          merchant: 'Магазин',
+          cardLast4: '1111',
+          occurredAt: '2026-11-17T12:00:00Z',
+          timeSource: 'notification',
+        ),
+      );
+      await open(
+        tester,
+        size: const Size(390, 800),
+        accounts: NotificationTestAccounts(),
+      );
+      await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Создать операцию'));
+      await tester.pumpAndSettle();
+      expect(find.text('Создать операцию'), findsOneWidget);
+      expect(find.text('Расход · 42.00 AMD'), findsOneWidget);
+      final fields = find.byType(DropdownButtonFormField<String>);
+      await tester.tap(fields.first);
+      await tester.pumpAndSettle();
+      expect(find.text('RUB счёт · RUB'), findsNothing);
+      expect(find.text('Архивный AMD · AMD'), findsNothing);
+      await tester.tap(find.text('AMD счёт · AMD').last);
+      await tester.pumpAndSettle();
+      await tester.tap(fields.last);
+      await tester.pumpAndSettle();
+      expect(find.text('Зарплата'), findsNothing);
+      await tester.tap(find.text('Еда').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Создать'));
+      await tester.pumpAndSettle();
+      expect(matches.createdEvent, 'event-create');
+      expect(matches.createdAccount, 'a1');
+      expect(matches.createdCategory, 'food');
+      expect(find.text('Новых уведомлений нет'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'warns about a possible duplicate and lets the user inspect matches',
+    (tester) async {
+      repository.pending.add(
+        const PendingNotification(
+          id: 'event-duplicate',
+          source: 'wallet',
+          kind: 'purchase',
+          amount: '42.00',
+          currency: 'AMD',
+          merchant: 'Магазин',
+          cardLast4: '1111',
+          occurredAt: '2026-11-17T12:00:00Z',
+          timeSource: 'notification',
+        ),
+      );
+      matches.duplicate = true;
+      await open(
+        tester,
+        size: const Size(390, 800),
+        accounts: NotificationTestAccounts(),
+      );
+      await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Создать операцию'));
+      await tester.pumpAndSettle();
+      final fields = find.byType(DropdownButtonFormField<String>);
+      await tester.tap(fields.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('AMD счёт · AMD').last);
+      await tester.pumpAndSettle();
+      await tester.tap(fields.last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Еда').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Создать'));
+      await tester.pumpAndSettle();
+      expect(find.text('Возможное совпадение'), findsOneWidget);
+      await tester.tap(find.text('Посмотреть совпадения'));
+      await tester.pumpAndSettle();
+      expect(find.text('Связать с операцией'), findsOneWidget);
+      expect(matches.createdEvent, isNull);
+    },
+  );
+
   testWidgets('loads and links a notification to a statement operation', (
     tester,
   ) async {
@@ -671,7 +816,7 @@ void main() {
     await open(tester, size: const Size(360, 800));
     await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Подобрать операцию из выписки'));
+    await tester.tap(find.byTooltip('Подобрать операцию'));
     await tester.pump();
     expect(tester.takeException(), isNull);
     matches.pendingCandidates!.complete([match]);
@@ -710,9 +855,9 @@ void main() {
     await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.byTooltip('Подобрать операцию из выписки'));
+    await tester.ensureVisible(find.byTooltip('Подобрать операцию'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Подобрать операцию из выписки'));
+    await tester.tap(find.byTooltip('Подобрать операцию'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

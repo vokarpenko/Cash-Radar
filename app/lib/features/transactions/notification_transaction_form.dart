@@ -1,0 +1,273 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../app/auth_navigation.dart';
+import '../../app/ledger_updates.dart';
+import '../../shared/adaptive_dialog.dart';
+import '../../shared/loading_skeleton.dart';
+import '../accounts/accounts_repository.dart';
+import '../accounts/money.dart';
+import 'notification_matches_repository.dart';
+import 'transactions_repository.dart';
+
+enum NotificationCreateResult { created, findMatches }
+
+class NotificationTransactionForm extends ConsumerStatefulWidget {
+  const NotificationTransactionForm({
+    required this.notification,
+    required this.owner,
+    super.key,
+  });
+  final PendingNotification notification;
+  final String owner;
+
+  @override
+  ConsumerState<NotificationTransactionForm> createState() =>
+      _NotificationTransactionFormState();
+}
+
+class _NotificationTransactionFormState
+    extends ConsumerState<NotificationTransactionForm> {
+  late final AuthNavigation _navigation;
+  String? _accountId, _categoryId, _error;
+  bool _saving = false, _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _navigation = ref.read(authNavigationProvider);
+    _navigation.addListener(_onSessionChanged);
+  }
+
+  void _onSessionChanged() {
+    if (_closing ||
+        (_navigation.hasSession && _navigation.userId == widget.owner)) {
+      return;
+    }
+    _closing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route != null && route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _navigation.removeListener(_onSessionChanged);
+    super.dispose();
+  }
+
+  Future<void> _save({bool allowDuplicate = false}) async {
+    final account = _accountId, category = _categoryId;
+    if (_saving ||
+        account == null ||
+        category == null ||
+        !_navigation.hasSession ||
+        _navigation.userId != widget.owner) {
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(notificationMatchesRepositoryProvider)
+          .createTransaction(
+            widget.notification.id,
+            account,
+            category,
+            allowDuplicate: allowDuplicate,
+          );
+      if (!mounted ||
+          !_navigation.hasSession ||
+          _navigation.userId != widget.owner) {
+        return;
+      }
+      invalidateLedger(ref);
+      Navigator.of(context).pop(NotificationCreateResult.created);
+    } on PostgrestException catch (error) {
+      if (!mounted ||
+          !_navigation.hasSession ||
+          _navigation.userId != widget.owner) {
+        return;
+      }
+      if (error.code == 'P0001' &&
+          error.message == 'Possible duplicate transaction' &&
+          !allowDuplicate) {
+        setState(() => _saving = false);
+        final choice = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Возможное совпадение'),
+            content: const Text(
+              'На этом счёте уже есть операция с такой суммой и близкой датой. Проверьте, не относится ли уведомление к ней.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Посмотреть совпадения'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Создать всё равно'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted ||
+            !_navigation.hasSession ||
+            _navigation.userId != widget.owner) {
+          return;
+        }
+        if (choice == false) {
+          Navigator.of(context).pop(NotificationCreateResult.findMatches);
+        } else if (choice == true) {
+          await _save(allowDuplicate: true);
+        }
+      } else {
+        setState(
+          () => _error = error.code == '22023' || error.code == '42501'
+              ? 'Уведомление, счёт или категория изменились. Обновите список и попробуйте снова.'
+              : 'Не удалось создать операцию. Попробуйте снова.',
+        );
+      }
+    } catch (_) {
+      if (mounted && _navigation.userId == widget.owner) {
+        setState(
+          () => _error = 'Не удалось создать операцию. Попробуйте снова.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.notification;
+    final income = item.kind == 'credit';
+    final accounts = ref.watch(accountsProvider);
+    final categories = ref.watch(transactionCategoriesProvider);
+    final availableAccounts =
+        accounts.asData?.value
+            .where((a) => a.isActive && a.currency == item.currency)
+            .toList() ??
+        [];
+    final availableCategories =
+        categories.asData?.value
+            .where((c) => c.kind == (income ? 'income' : 'expense'))
+            .toList() ??
+        [];
+    final account = availableAccounts.any((a) => a.id == _accountId)
+        ? _accountId
+        : null;
+    final category = availableCategories.any((c) => c.id == _categoryId)
+        ? _categoryId
+        : null;
+    return AdaptiveFormDialog(
+      title: const Text('Создать операцию'),
+      width: 460,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(item.merchant, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            '${income ? 'Доход' : 'Расход'} · ${Money.formatStored(item.amount)} ${item.currency}',
+          ),
+          if (item.kind == 'pre_purchase' ||
+              item.kind == 'pre_purchase_completion')
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Сумма холда может отличаться от окончательной суммы в выписке.',
+              ),
+            ),
+          const SizedBox(height: 16),
+          accounts.when(
+            loading: () => const SkeletonField(),
+            error: (_, _) => TextButton(
+              onPressed: () => ref.invalidate(accountsProvider),
+              child: const Text('Не удалось загрузить счета. Повторить'),
+            ),
+            data: (_) => availableAccounts.isEmpty
+                ? Text(
+                    'Нет активных счетов в валюте ${item.currency}. Создайте подходящий счёт в разделе «Счета».',
+                  )
+                : DropdownButtonFormField<String>(
+                    initialValue: account,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Счёт'),
+                    items: [
+                      for (final a in availableAccounts)
+                        DropdownMenuItem(
+                          value: a.id,
+                          child: Text(
+                            '${a.name} · ${a.currency}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _accountId = value),
+                  ),
+          ),
+          const SizedBox(height: 16),
+          categories.when(
+            loading: () => const SkeletonField(),
+            error: (_, _) => TextButton(
+              onPressed: () => ref.invalidate(transactionCategoriesProvider),
+              child: const Text('Не удалось загрузить категории. Повторить'),
+            ),
+            data: (_) => availableCategories.isEmpty
+                ? const Text(
+                    'Нет подходящих категорий. Создайте категорию в настройках.',
+                  )
+                : DropdownButtonFormField<String>(
+                    initialValue: category,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Категория'),
+                    items: [
+                      for (final c in availableCategories)
+                        DropdownMenuItem(
+                          value: c.id,
+                          child: Text(c.name, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _categoryId = value),
+                  ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          onPressed: _saving || account == null || category == null
+              ? null
+              : _save,
+          child: Text(_saving ? 'Сохранение…' : 'Создать'),
+        ),
+      ],
+    );
+  }
+}

@@ -58,6 +58,23 @@ class NotificationMatchesRepository {
     return rows.map(NotificationMatch.fromJson).toList(growable: false);
   }
 
+  Future<void> createTransaction(
+    String eventId,
+    String accountId,
+    String categoryId, {
+    bool allowDuplicate = false,
+  }) async {
+    await client.rpc(
+      'create_notification_transaction',
+      params: {
+        'p_event_id': eventId,
+        'p_account_id': accountId,
+        'p_category_id': categoryId,
+        'p_allow_duplicate': allowDuplicate,
+      },
+    );
+  }
+
   Future<void> setMatch(String eventId, NotificationMatch? match) async {
     await client.rpc(
       'set_notification_match',

@@ -1158,7 +1158,11 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                             Text(
                               candidate.type == 'file'
                                   ? 'В этом файле: строка ${candidate.rowNumber} · ${candidate.date} · ${candidate.description ?? ''}'
-                                  : 'В операциях: ${candidate.date} · ${candidate.description ?? ''} · ${candidate.source == 'manual' ? 'вручную' : 'выписка'}',
+                                  : 'В операциях: ${candidate.date} · ${candidate.description ?? ''} · ${candidate.source == 'manual'
+                                        ? 'вручную'
+                                        : candidate.source == 'notification'
+                                        ? 'из уведомления'
+                                        : 'выписка'}',
                             ),
                           if ((row.candidateCount ?? 0) > row.candidates.length)
                             Text(

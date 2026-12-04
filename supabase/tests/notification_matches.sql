@@ -62,7 +62,8 @@ begin
   perform set_config('test.notification_match_event',event_id::text,true);
   select array_agg(id), max(updated_at) filter (where id=posting)
     into matches,version from public.notification_match_candidates(event_id);
-  if matches is distinct from array[posting,'9e000000-0000-4000-8000-000000000032'::uuid]
+  if matches is distinct from array[posting,'9e000000-0000-4000-8000-000000000035'::uuid,
+                                    '9e000000-0000-4000-8000-000000000032'::uuid]
      or not (select exact_amount from public.notification_match_candidates(event_id) where id=posting) then
     raise exception 'Incorrect candidates, ordering or account-currency match';
   end if;

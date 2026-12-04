@@ -7,8 +7,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/auth_navigation.dart';
 import '../../shared/mobile_refresh.dart';
+import '../../shared/adaptive_dialog.dart';
 import '../accounts/money.dart';
 import 'notification_matches_repository.dart';
+import 'notification_transaction_form.dart';
 import 'transactions_repository.dart';
 
 class PendingNotificationsDialog extends ConsumerStatefulWidget {
@@ -138,6 +140,24 @@ class _PendingNotificationsDialogState
         'Не удалось сохранить связь. Попробуйте ещё раз.',
       );
 
+  Future<void> _create(PendingNotification item) async {
+    if (_busy || !_sameUser) return;
+    final result = await showAdaptiveAction<NotificationCreateResult>(
+      context: context,
+      builder: (_) =>
+          NotificationTransactionForm(notification: item, owner: widget.owner),
+    );
+    if (!mounted || !_sameUser) return;
+    if (result == NotificationCreateResult.created) {
+      _refresh();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Операция создана.')));
+    } else if (result == NotificationCreateResult.findMatches) {
+      _select(item);
+    }
+  }
+
   void _select(PendingNotification? item) {
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
@@ -168,7 +188,7 @@ class _PendingNotificationsDialogState
                   child: Text(
                     selected == null
                         ? 'Предварительные уведомления'
-                        : 'Связать с выпиской',
+                        : 'Связать с операцией',
                     style: theme.textTheme.titleLarge,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -194,7 +214,7 @@ class _PendingNotificationsDialogState
                   alignment: Alignment.centerLeft,
                   child: Text(
                     '${selected.merchant} · ${Money.formatStored(selected.amount)} ${selected.currency}\n'
-                    'Выберите операцию из выписки за близкую дату.',
+                    'Выберите существующую операцию за близкую дату.',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -267,7 +287,7 @@ class _PendingNotificationsDialogState
               icon: const Icon(Icons.arrow_back),
             ),
             title: Text(
-              selected == null ? 'Уведомления' : 'Связать с выпиской',
+              selected == null ? 'Уведомления' : 'Связать с операцией',
             ),
           ),
           body: SafeArea(top: false, child: content),
@@ -336,7 +356,7 @@ class _PendingNotificationsDialogState
         '$kind · $source${item.cardLast4?.isNotEmpty != true ? '' : ' · ••${item.cardLast4}'}\n'
         '$when${item.timeSource == 'notification' ? ' · время уведомления' : ''}\n'
         '$amount'
-        '${item.matchedDate == null ? '' : '\nВыписка: ${item.matchedDate} · ${item.matchedDescription ?? 'Операция'}'}',
+        '${item.matchedDate == null ? '' : '\nОперация: ${item.matchedDate} · ${item.matchedDescription ?? 'Операция'}'}',
       ),
       onTap: _busy || _showMatched ? null : () => _select(item),
       trailing: _showMatched
@@ -349,7 +369,12 @@ class _PendingNotificationsDialogState
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  tooltip: 'Подобрать операцию из выписки',
+                  tooltip: 'Создать операцию',
+                  onPressed: _busy ? null : () => _create(item),
+                  icon: const Icon(Icons.add_circle_outline),
+                ),
+                IconButton(
+                  tooltip: 'Подобрать операцию',
                   onPressed: _busy ? null : () => _select(item),
                   icon: const Icon(Icons.link),
                 ),
@@ -374,7 +399,7 @@ class _PendingNotificationsDialogState
           data: (matches) => matches.isEmpty
               ? const _DialogState(
                   child: Text(
-                    'Подходящих операций в выписках ещё нет. Импортируйте выписку и обновите список.',
+                    'Подходящих операций пока нет. Можно создать операцию из уведомления или импортировать выписку.',
                     textAlign: TextAlign.center,
                   ),
                 )
@@ -386,7 +411,7 @@ class _PendingNotificationsDialogState
                       ? ''
                       : ' · по счёту ${Money.formatStored(match.accountAmount)} ${match.accountCurrency}';
                   return ListTile(
-                    title: Text(match.description ?? 'Операция из выписки'),
+                    title: Text(match.description ?? 'Операция'),
                     subtitle: Text(
                       '${match.date} · ${match.accountName}\n$amount$debit'
                       '${match.exactAmount ? '\nСовпадает сумма' : ''}',
