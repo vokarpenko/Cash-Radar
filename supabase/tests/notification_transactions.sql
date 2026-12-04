@@ -20,12 +20,14 @@ begin
  first_event:=(public.ingest_notification_event(token,data)->>'id')::uuid;
  second_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('b',64)))->>'id')::uuid;
  third_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('c',64)))->>'id')::uuid;
+ if public.notification_suggested_account(second_event) is not null then raise exception 'Unknown wallet card was guessed'; end if;
  credit_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('d',64),'source','alfa','kind','credit','currency','RUB','card_last4','','amount','200'))->>'id')::uuid;
  begin perform public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000012',expense); raise exception 'Wrong currency accepted'; exception when invalid_parameter_value then null; end;
  begin perform public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000013',expense); raise exception 'Archived account accepted'; exception when invalid_parameter_value then null; end;
  begin perform public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000014',expense); raise exception 'Foreign account accepted'; exception when invalid_parameter_value then null; end;
  begin perform public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000011',income); raise exception 'Wrong category accepted'; exception when invalid_parameter_value then null; end;
  tx:=public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000011',expense);
+ if public.notification_suggested_account(second_event) is distinct from 'ad000000-0000-4000-8000-000000000011'::uuid then raise exception 'Previously selected card account not suggested'; end if;
  perform set_config('test.notification_create_tx',tx::text,true);
  if not exists(select 1 from public.transaction_details where id=tx and source='notification' and amount::numeric=100 and raw_description='Synthetic Shop') then raise exception 'Transaction fields are incorrect'; end if;
  if (select current_balance::numeric from public.account_balances where id='ad000000-0000-4000-8000-000000000011')<>900 then raise exception 'Expense did not update balance'; end if;

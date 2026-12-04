@@ -61,8 +61,8 @@ class _NotificationTransactionFormState
     super.dispose();
   }
 
-  Future<void> _save({bool allowDuplicate = false}) async {
-    final account = _accountId, category = _categoryId;
+  Future<void> _save(String? account, {bool allowDuplicate = false}) async {
+    final category = _categoryId;
     if (_saving ||
         account == null ||
         category == null ||
@@ -127,7 +127,7 @@ class _NotificationTransactionFormState
         if (choice == false) {
           Navigator.of(context).pop(NotificationCreateResult.findMatches);
         } else if (choice == true) {
-          await _save(allowDuplicate: true);
+          await _save(account, allowDuplicate: true);
         }
       } else {
         setState(
@@ -153,6 +153,9 @@ class _NotificationTransactionFormState
     final income = item.kind == 'credit';
     final accounts = ref.watch(accountsProvider);
     final categories = ref.watch(transactionCategoriesProvider);
+    final suggestion = ref.watch(
+      notificationSuggestedAccountProvider((widget.owner, item.id)),
+    );
     final availableAccounts =
         accounts.asData?.value
             .where((a) => a.isActive && a.currency == item.currency)
@@ -163,8 +166,9 @@ class _NotificationTransactionFormState
             .where((c) => c.kind == (income ? 'income' : 'expense'))
             .toList() ??
         [];
-    final account = availableAccounts.any((a) => a.id == _accountId)
-        ? _accountId
+    final candidateAccount = _accountId ?? suggestion.asData?.value;
+    final account = availableAccounts.any((a) => a.id == candidateAccount)
+        ? candidateAccount
         : null;
     final category = availableCategories.any((c) => c.id == _categoryId)
         ? _categoryId
@@ -201,6 +205,7 @@ class _NotificationTransactionFormState
                     'Нет активных счетов в валюте ${item.currency}. Создайте подходящий счёт в разделе «Счета».',
                   )
                 : DropdownButtonFormField<String>(
+                    key: ValueKey(account),
                     initialValue: account,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Счёт'),
@@ -264,7 +269,7 @@ class _NotificationTransactionFormState
         FilledButton(
           onPressed: _saving || account == null || category == null
               ? null
-              : _save,
+              : () => _save(account),
           child: Text(_saving ? 'Сохранение…' : 'Создать'),
         ),
       ],

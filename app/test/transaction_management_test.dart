@@ -84,6 +84,10 @@ class MemoryNotificationMatches implements NotificationMatchesRepository {
   String? createdEvent, createdAccount, createdCategory;
   bool lastAllowDuplicate = false, duplicate = false;
   void Function(String)? onCreated;
+  String? suggestedAccountId;
+
+  @override
+  Future<String?> suggestedAccount(String eventId) async => suggestedAccountId;
 
   @override
   Future<void> createTransaction(
@@ -738,6 +742,43 @@ void main() {
       expect(find.text('Новых уведомлений нет'), findsOneWidget);
     },
   );
+
+  testWidgets('preselects the suggested account and only requires a category', (
+    tester,
+  ) async {
+    matches.suggestedAccountId = 'a1';
+    repository.pending.add(
+      const PendingNotification(
+        id: 'event-suggestion',
+        source: 'acba',
+        kind: 'purchase',
+        amount: '42.00',
+        currency: 'AMD',
+        merchant: 'Магазин',
+        cardLast4: '1111',
+        occurredAt: '2026-11-17T12:00:00Z',
+        timeSource: 'notification',
+      ),
+    );
+    await open(
+      tester,
+      size: const Size(390, 800),
+      accounts: NotificationTestAccounts(),
+    );
+    await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Создать операцию'));
+    await tester.pumpAndSettle();
+    expect(find.text('AMD счёт · AMD'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Еда').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Создать'));
+    await tester.pumpAndSettle();
+    expect(matches.createdAccount, 'a1');
+    expect(matches.createdCategory, 'food');
+  });
 
   testWidgets(
     'warns about a possible duplicate and lets the user inspect matches',

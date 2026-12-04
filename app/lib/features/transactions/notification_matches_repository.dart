@@ -58,6 +58,12 @@ class NotificationMatchesRepository {
     return rows.map(NotificationMatch.fromJson).toList(growable: false);
   }
 
+  Future<String?> suggestedAccount(String eventId) async =>
+      await client.rpc<String?>(
+        'notification_suggested_account',
+        params: {'p_event_id': eventId},
+      );
+
   Future<void> createTransaction(
     String eventId,
     String accountId,
@@ -105,6 +111,15 @@ final notificationMatchCandidatesProvider = FutureProvider.autoDispose
     .family<List<NotificationMatch>, (String, String)>(
       (ref, key) =>
           ref.watch(notificationMatchesRepositoryProvider).candidates(key.$2),
+      dependencies: [notificationMatchesRepositoryProvider],
+      retry: (_, _) => null,
+    );
+
+final notificationSuggestedAccountProvider = FutureProvider.autoDispose
+    .family<String?, (String, String)>(
+      (ref, key) => ref
+          .watch(notificationMatchesRepositoryProvider)
+          .suggestedAccount(key.$2),
       dependencies: [notificationMatchesRepositoryProvider],
       retry: (_, _) => null,
     );
