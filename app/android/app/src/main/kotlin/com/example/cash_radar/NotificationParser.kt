@@ -17,7 +17,7 @@ object NotificationParser {
     private val money = "([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)"
     private val maskedCard = "[0-9]{4}\\*{3}([0-9]{4}),?"
     private val bankDate = "([0-9]{2}\\.[0-9]{2}\\.[0-9]{4} [0-9]{2}:[0-9]{2})"
-    private val wallet = Regex("(?i)^$currency\\s+$money\\s+with\\s+.{1,120}?(?:mastercard|visa)\\b.{0,100}?[•·*]{1,4}\\s*([0-9]{4})$")
+    private val wallet = Regex("(?i)^$currency\\s+$money\\s+with\\s+.{0,120}?(?:mastercard|visa)\\b.{0,100}?[•·*]{1,4}\\s*([0-9]{4})$")
     private val ameria = Regex("(?i)^(PRE-PURCHASE|PURCHASE|CREDIT ACCOUNT)\\s*\\|\\s*$money\\s+$currency\\s*\\|\\s*$maskedCard\\s*\\|\\s*(.{2,120}?)\\s*\\|\\s*$bankDate(?:\\s*\\|\\s*BALANCE:.*)?$")
     private val acba = Regex("(?i)^(PRE-PURCHASE COMPLETION|PRE-PURCHASE)\\s+$money\\s+$currency\\s+$maskedCard\\s+(.{2,120}?)\\s+$bankDate$")
     private val alfaTransfer = Regex("(?i)^Перевод на сумму ([0-9]+(?:[.,][0-9]{1,2})?) (?:RUR|RUB|₽) из .{2,120} от .{2,120} по СБП\\.$")

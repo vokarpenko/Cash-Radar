@@ -16,6 +16,14 @@ class NotificationParserTest {
         val x=NotificationParser.parse(NotificationParser.WALLET,"Synthetic Shop","AMD 1,550.00 with Ameriabank Mastercard Standard ••1111",time)!!
         assertEquals("wallet",x.source);assertEquals("1550.00",x.amount);assertEquals("1111",x.cardLast4);assertEquals("notification",x.timeSource)
     }
+    @Test fun walletParsesVisaStudentNotifications() {
+        for (name in listOf("SAS Food Court", "SAS 10-1")) {
+            val event = NotificationParser.parse(NotificationParser.WALLET, name, "AMD 4,360.00 with Visa Student_AMD ••1234", time)
+            assertNotNull("Wallet notification must be recognized: $name", event)
+            assertEquals("4360.00", event!!.amount)
+            assertEquals("1234", event.cardLast4)
+        }
+    }
     @Test fun ameriaParsesPurchaseAndTreatsCreditSeparately() {
         val x=NotificationParser.parse(NotificationParser.AMERIA,"АРКА транзакции","PURCHASE | 24,100.00 AMD | 5501***1111, | SYNTHETIC MARKET, AM | 17.11.2026 20:54 | BALANCE: 2,575.65 AMD",time)!!
         assertEquals("purchase",x.kind);assertEquals("24100.00",x.amount);assertEquals("SYNTHETIC MARKET, AM",x.merchant);assertEquals("1111",x.cardLast4);assertEquals("bank",x.timeSource)
