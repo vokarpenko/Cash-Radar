@@ -42,6 +42,8 @@ class BankIcon extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
+        color: bankName == 'Сбербанк' ? const Color(0xffe8f5e9) : null,
+        colorBlendMode: bankName == 'Сбербанк' ? BlendMode.multiply : null,
         excludeFromSemantics: true,
         errorBuilder: (_, _, _) => fallback(),
       ),
