@@ -24,6 +24,24 @@ class NotificationParserTest {
             assertEquals("1234", event.cardLast4)
         }
     }
+    @Test fun walletAcceptsDifferentCardNamesWithoutPersistingThem() {
+        val labels = listOf("ACBA Everyday", "Ameria card", "МИР", "My card", "")
+        for (label in labels) {
+            val event = NotificationParser.parse(NotificationParser.WALLET, "Synthetic Shop", "AMD 42.00 with $label ••1234", time)
+            assertNotNull("Expected payment for card label: $label", event)
+            assertEquals("Synthetic Shop", event!!.merchant)
+            assertEquals("1234", event.cardLast4)
+        }
+    }
+    @Test fun walletStillRejectsSensitiveOrNonPaymentNotifications() {
+        val prefix = "AMD 42.00 with "
+        assertNull(NotificationParser.parse(NotificationParser.WALLET, "Synthetic Shop", prefix + "Card 12345678 ••1234", time))
+        assertNull(NotificationParser.parse(NotificationParser.WALLET, "Synthetic Shop", prefix + "verification code ••1234", time))
+        assertNull(NotificationParser.parse(NotificationParser.WALLET, "Payment declined", prefix + "ACBA card ••1234", time))
+        assertNull(NotificationParser.parse(NotificationParser.WALLET, "Synthetic Shop", "REFUNDED - " + prefix + "ACBA card ••1234", time))
+        assertNull(NotificationParser.parse(NotificationParser.WALLET, "Synthetic Shop", prefix + "Card https://example.test ••1234", time))
+        assertNull(NotificationParser.parse(NotificationParser.WALLET, "Synthetic Shop", "Your one-time code is 123456", time))
+    }
     @Test fun ameriaParsesPurchaseAndTreatsCreditSeparately() {
         val x=NotificationParser.parse(NotificationParser.AMERIA,"АРКА транзакции","PURCHASE | 24,100.00 AMD | 5501***1111, | SYNTHETIC MARKET, AM | 17.11.2026 20:54 | BALANCE: 2,575.65 AMD",time)!!
         assertEquals("purchase",x.kind);assertEquals("24100.00",x.amount);assertEquals("SYNTHETIC MARKET, AM",x.merchant);assertEquals("1111",x.cardLast4);assertEquals("bank",x.timeSource)

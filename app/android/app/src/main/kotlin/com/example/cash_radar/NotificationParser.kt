@@ -17,7 +17,8 @@ object NotificationParser {
     private val money = "([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)"
     private val maskedCard = "[0-9]{4}\\*{3}([0-9]{4}),?"
     private val bankDate = "([0-9]{2}\\.[0-9]{2}\\.[0-9]{4} [0-9]{2}:[0-9]{2})"
-    private val wallet = Regex("(?i)^$currency\\s+$money\\s+with\\s+.{0,120}?(?:mastercard|visa)\\b.{0,100}?[•·*]{1,4}\\s*([0-9]{4})$")
+    private val wallet = Regex("(?i)^$currency\\s+$money\\s+with\\s+(.{0,120}?)[•·*]{1,4}\\s*([0-9]{4})$")
+    private val nonPurchase = Regex("(?iu)(\\bdeclined\\b|\\bfailed\\b|\\brejected\\b|\\brefund(?:ed)?\\b|\\breversal\\b|\\bcancell?ed\\b|отклон|отказ|возврат|отмен[аё]|не прош[её]л)")
     private val ameria = Regex("(?i)^(PRE-PURCHASE|PURCHASE|CREDIT ACCOUNT)\\s*\\|\\s*$money\\s+$currency\\s*\\|\\s*$maskedCard\\s*\\|\\s*(.{2,120}?)\\s*\\|\\s*$bankDate(?:\\s*\\|\\s*BALANCE:.*)?$")
     private val acba = Regex("(?i)^(PRE-PURCHASE COMPLETION|PRE-PURCHASE)\\s+$money\\s+$currency\\s+$maskedCard\\s+(.{2,120}?)\\s+$bankDate$")
     private val alfaTransfer = Regex("(?i)^Перевод на сумму ([0-9]+(?:[.,][0-9]{1,2})?) (?:RUR|RUB|₽) из .{2,120} от .{2,120} по СБП\\.$")
@@ -59,8 +60,11 @@ object NotificationParser {
         if(postedAtMillis<=0) return null
         return when(packageName) {
             WALLET -> {
+                if (nonPurchase.containsMatchIn(t) || nonPurchase.containsMatchIn(text)) return null
                 val m=wallet.matchEntire(text) ?: return null
-                Event("wallet","purchase",amount(m.groupValues[2]) ?: return null,m.groupValues[1].uppercase(Locale.ROOT),merchant(t) ?: return null,m.groupValues[3],postedAtMillis,"notification")
+                val cardLabel = m.groupValues[3]
+                if (cardLabel.count { it in '0'..'9' } >= 4 || Regex("(?i)https?://|www\\.|@").containsMatchIn(cardLabel)) return null
+                Event("wallet","purchase",amount(m.groupValues[2]) ?: return null,m.groupValues[1].uppercase(Locale.ROOT),merchant(t) ?: return null,m.groupValues[4],postedAtMillis,"notification")
             }
             AMERIA -> {
                 if(!t.equals("АРКА транзакции",true) && !t.equals("ARKA transactions",true)) return null
