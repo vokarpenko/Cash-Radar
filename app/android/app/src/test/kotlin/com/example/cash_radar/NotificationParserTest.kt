@@ -61,6 +61,14 @@ class NotificationParserTest {
         assertEquals("SYNTHETIC SHOP, ESP",event.merchant);assertEquals("notification",event.timeSource);assertEquals(time,event.occurredAtMillis)
         assertNull(NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK","PURCHASE 11 041.20 AMD 4355********1234 CODE 123456 2026-12-04 11:35:15",time))
     }
+    @Test fun acbaParsesCardTransferAndAccountMovements() {
+        for ((label, kind) in listOf("C2C" to "card_transfer", "DEBIT ACCOUNT" to "account_debit", "CREDIT ACCOUNT" to "account_credit")) {
+            val event=NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK", "$label\n1 001.00 AMD\n4355********1234\nACBA BANK, AM\n2026-12-06 14:09:10",time)!!
+            assertEquals(kind,event.kind);assertEquals("1001.00",event.amount);assertEquals("1234",event.cardLast4);assertEquals(time,event.occurredAtMillis);assertEquals("notification",event.timeSource)
+        }
+        assertNull(NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK","C2C 100.00 AMD 4355123456781234 ACBA BANK, AM 2026-12-06 14:09:10",time))
+        assertNull(NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK","C2C 100.00 AMD 4355********1234 CODE 123456 2026-12-06 14:09:10",time))
+    }
     @Test fun rejectsMessagesOtpUnknownTruncatedAndFullCardNumbers() {
         assertFalse(NotificationParser.acceptsTitle(NotificationParser.ALFA,"Код подтверждения"))
         assertFalse(NotificationParser.acceptsTitle(NotificationParser.AMERIA,"Код для входа"))

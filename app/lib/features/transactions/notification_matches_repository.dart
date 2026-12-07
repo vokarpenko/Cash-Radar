@@ -81,6 +81,23 @@ class NotificationMatchesRepository {
     );
   }
 
+  Future<void> createTransfer(
+    String eventId,
+    String cardId,
+    String depositId, {
+    bool allowDuplicate = false,
+  }) async {
+    await client.rpc(
+      'create_notification_transfer',
+      params: {
+        'p_event_id': eventId,
+        'p_card_id': cardId,
+        'p_deposit_id': depositId,
+        'p_allow_duplicate': allowDuplicate,
+      },
+    );
+  }
+
   Future<void> setMatch(String eventId, NotificationMatch? match) async {
     await client.rpc(
       'set_notification_match',

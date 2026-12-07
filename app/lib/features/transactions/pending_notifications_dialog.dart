@@ -335,6 +335,9 @@ class _PendingNotificationsDialogState
       'pre_purchase' => 'Холд',
       'pre_purchase_completion' => 'Завершение холда',
       'credit' => 'Зачисление или перевод',
+      'card_transfer' => 'Перевод с карты',
+      'account_debit' => 'Списание с карты',
+      'account_credit' => 'Зачисление на карту',
       _ => 'Покупка',
     };
     final source = switch (item.source) {

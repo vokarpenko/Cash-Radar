@@ -22,6 +22,7 @@ object NotificationParser {
     private val ameria = Regex("(?i)^(PRE-PURCHASE|PURCHASE|CREDIT ACCOUNT)\\s*\\|\\s*$money\\s+$currency\\s*\\|\\s*$maskedCard\\s*\\|\\s*(.{2,120}?)\\s*\\|\\s*$bankDate(?:\\s*\\|\\s*BALANCE:.*)?$")
     private val acba = Regex("(?i)^(PRE-PURCHASE COMPLETION|PRE-PURCHASE)\\s+$money\\s+$currency\\s+$maskedCard\\s+(.{2,120}?)\\s+$bankDate$")
     private val acbaPurchase = Regex("(?i)^PURCHASE\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
+    private val acbaTransfer = Regex("(?i)^(C2C|DEBIT ACCOUNT|CREDIT ACCOUNT)\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
     private val alfaTransfer = Regex("(?i)^Перевод на сумму ([0-9]+(?:[.,][0-9]{1,2})?) (?:RUR|RUB|₽) из .{2,120} от .{2,120} по СБП\\.$")
     private val alfaSalary = Regex("(?i)^Пополнение \\+([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽$")
     private val alfaSalaryBody = Regex("(?i)^Карта [•·*]{1,4}([0-9]{4})\\. Зачисление зарплаты\\. Доступно [0-9 ,\\.]+\\s*₽$")
@@ -75,6 +76,15 @@ object NotificationParser {
             }
             ACBA -> {
                 if(!t.equals("ACBA BANK",true)) return null
+                val transfer=acbaTransfer.matchEntire(text)
+                if (transfer != null) {
+                    val format=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).apply { isLenient=false }
+                    try { format.parse(transfer.groupValues[6]) ?: return null } catch (_:Exception) { return null }
+                    merchant(transfer.groupValues[5]) ?: return null
+                    val kind=when(transfer.groupValues[1].uppercase(Locale.ROOT)) { "C2C" -> "card_transfer"; "DEBIT ACCOUNT" -> "account_debit"; else -> "account_credit" }
+                    val label=when(kind) { "card_transfer" -> "Перевод с карты на карту"; "account_debit" -> "Списание с карты ACBA"; else -> "Зачисление на карту ACBA" }
+                    return Event("acba",kind,amount(transfer.groupValues[2].replace(" ","")) ?: return null,transfer.groupValues[3].uppercase(Locale.ROOT),label,transfer.groupValues[4],postedAtMillis,"notification")
+                }
                 val purchase=acbaPurchase.matchEntire(text)
                 if (purchase != null) {
                     val format=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).apply { isLenient=false }
