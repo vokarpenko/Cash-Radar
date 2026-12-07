@@ -155,7 +155,7 @@ void main() {
     final router = GoRouter.of(tester.element(find.byType(AppShell)));
     router.go('/transactions');
     await tester.pumpAndSettle();
-    expect(find.text('История операций'), findsOneWidget);
+    expect(find.text('История операций · 0'), findsOneWidget);
     router.go('/settings');
     await tester.pumpAndSettle();
     expect(find.text('Управление приложением и доступом'), findsOneWidget);
@@ -206,7 +206,7 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
     await tester.tap(find.text('Операции'));
     await tester.pumpAndSettle();
-    expect(find.text('История операций'), findsOneWidget);
+    expect(find.text('История операций · 0'), findsOneWidget);
     await tester.tap(find.text('Ещё'));
     await tester.pumpAndSettle();
     expect(find.text('Импорт'), findsOneWidget);
