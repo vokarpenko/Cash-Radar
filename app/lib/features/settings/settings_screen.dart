@@ -87,7 +87,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
-  Future<void> _configureAlfaRecipient() async {
+  Future<void> _configureSbpRecipient() async {
     final auth = ref.read(authNavigationProvider);
     final owner = auth.userId;
     if (owner == null || !auth.hasSession || _notificationBusy) return;
@@ -96,14 +96,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final value = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Свой номер для переводов Альфа-Банка'),
+        title: const Text('Номер телефона СБП'),
         content: Form(
           key: form,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Укажите номер получателя с кодом страны. Сохраняется только маска, видимая в уведомлении; другие номера с такой же маской могут совпасть.',
+                'Укажите номер получателя с кодом страны. Сейчас поддерживаются уведомления Альфа-Банка. Сохраняется только маска; другие номера с такой же маской могут совпасть.',
               ),
               TextFormField(
                 keyboardType: TextInputType.phone,
@@ -131,7 +131,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             onPressed: () => Navigator.pop(context),
             child: const Text('Отмена'),
           ),
-          if (_notificationStatus?.alfaRecipientMask != null)
+          if (_notificationStatus?.sbpRecipientMask != null)
             TextButton(
               onPressed: () => Navigator.pop(context, ''),
               child: const Text('Удалить'),
@@ -152,7 +152,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
     setState(() => _notificationBusy = true);
     try {
-      await NotificationBridge.setAlfaRecipient(owner, value);
+      await NotificationBridge.setSbpRecipient(owner, value);
       await _loadNotificationStatus();
       if (mounted && auth.userId == owner) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -392,18 +392,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   ),
                   ListTile(
                     leading: const Icon(Icons.swap_horiz),
-                    title: const Text('Свой номер для переводов Альфа-Банка'),
+                    title: const Text('Номер телефона СБП'),
                     subtitle: Text(
-                      _notificationStatus?.alfaRecipientMask == null
+                      _notificationStatus?.sbpRecipientMask == null
                           ? 'Не задан'
-                          : 'Маска получателя: ${_notificationStatus!.alfaRecipientMask}',
+                          : 'Маска получателя: ${_notificationStatus!.sbpRecipientMask}',
                     ),
                     enabled:
                         !_notificationBusy &&
                         _notificationStatus?.enabled == true &&
                         _notificationStatus?.ownerId ==
                             ref.read(authNavigationProvider).userId,
-                    onTap: _configureAlfaRecipient,
+                    onTap: _configureSbpRecipient,
                   ),
                   ListTile(
                     leading: const Icon(Icons.notification_add_outlined),

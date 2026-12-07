@@ -54,13 +54,14 @@ object NotificationStore {
         config.put("installation_id",installation ?: java.util.UUID.randomUUID().toString())
         write(ctx,JSONObject().put("config",config).put("events",events).put("dropped",if(sameOwner) existing.optInt("dropped",0) else 0))
     }
-    fun alfaRecipientMask(ctx:Context, owner:String):String? = synchronized(lock) {
+    // Keep the legacy key so a previously configured number remains available.
+    fun sbpRecipientMask(ctx:Context, owner:String):String? = synchronized(lock) {
         try { val config=read(ctx).optJSONObject("config") ?: return@synchronized null
             if (config.optString("user_id") != owner) return@synchronized null
             config.optString("alfa_recipient_mask").takeIf { it.matches(Regex("^[0-9]{3}\\*[0-9]{4}$")) }
         } catch (_:Exception) { null }
     }
-    fun setAlfaRecipient(ctx:Context, owner:String, phone:String) = synchronized(lock) {
+    fun setSbpRecipient(ctx:Context, owner:String, phone:String) = synchronized(lock) {
         val data=read(ctx); val config=data.optJSONObject("config") ?: error("not enabled")
         require(config.optString("user_id")==owner && config.optBoolean("enabled",false))
         require(phone.isEmpty() || phone.matches(Regex("^\\+?[0-9 ()-]{11,25}$")))

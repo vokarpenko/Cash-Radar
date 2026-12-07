@@ -58,7 +58,7 @@ object NotificationParser {
         format.isLenient=false
         format.parse(value)?.time
     } catch (_:Exception) { null }
-    fun parse(packageName:String, title:String?, body:String?, postedAtMillis:Long, alfaRecipientMask:String? = null):Event? {
+    fun parse(packageName:String, title:String?, body:String?, postedAtMillis:Long, sbpRecipientMask:String? = null):Event? {
         if(!acceptsTitle(packageName, title) || title == null || body == null || body.length>2000) return null
         if(sensitive.containsMatchIn(title) || sensitive.containsMatchIn(body)) return null
         val t=title.trim(); val text=body.trim().replace(Regex("\\s+")," ")
@@ -109,7 +109,7 @@ object NotificationParser {
                 val outgoing = if (t.equals("Уведомление", true)) alfaOwnTransfer.matchEntire(text) else null
                 if (outgoing != null) {
                     val recipient = outgoing.groupValues[3].replace(Regex("\\*+"), "*")
-                    if (alfaRecipientMask == null || recipient != alfaRecipientMask) return null
+                    if (sbpRecipientMask == null || recipient != sbpRecipientMask) return null
                     val timestamp = SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.US).apply { isLenient = false }
                     try { timestamp.parse(outgoing.groupValues[4]) ?: return null } catch (_:Exception) { return null }
                     return Event("alfa", "own_transfer", amount(outgoing.groupValues[2].replace(',', '.')) ?: return null, "RUB", "Перевод собственных средств", outgoing.groupValues[1], postedAtMillis, "notification")
