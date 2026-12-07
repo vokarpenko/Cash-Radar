@@ -109,12 +109,19 @@ export function parseAlfaPdfText(
   for (const page of pages) {
     const headers = page.filter((t) => t.x < 65 && t.text === "Дата проводки");
     if (headers.length !== 1) throw invalid();
+    // The signature block is below the table, including the employee name
+    // above this label. Do not attach it to the last transaction on the page.
+    const signatures = page.filter((t) =>
+      t.x > 300 && t.y < 150 && t.text === "Уполномоченное лицо"
+    );
+    if (signatures.length !== 1) throw invalid();
+    const tableBottom = signatures[0].y + 15;
     const dates = page.filter((t) =>
-      t.x < 65 && datePattern.test(t.text) && t.y > 110 &&
+      t.x < 65 && datePattern.test(t.text) && t.y > tableBottom &&
       t.y < headers[0].y - 5
     ).sort((a, b) => b.y - a.y);
     for (let index = 0; index < dates.length; index++) {
-      const row = dates[index], nextY = dates[index + 1]?.y ?? 110;
+      const row = dates[index], nextY = dates[index + 1]?.y ?? tableBottom;
       const same = page.filter((t) => Math.abs(t.y - row.y) < 2);
       const codes = same.filter((t) => t.x >= 75 && t.x < 185);
       const amounts = same.filter((t) => t.x >= 490);

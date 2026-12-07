@@ -10,6 +10,7 @@ function fixture() {
   return [[
     token("Выписка по счету", 28, 710),
     token("АО «АЛЬФА-БАНК»", 52, 102),
+    token("Уполномоченное лицо", 371, 112),
     token("Входящий остаток", 312, 662),
     token("100,00 RUR", 500, 662),
     token("Поступления", 316, 645),
@@ -48,5 +49,33 @@ Deno.test("Alfa PDF rejects missing operations and wrong currency", () => {
     } catch (e) {
       if (!(e instanceof ImportFormatError)) throw e;
     }
+  }
+});
+
+Deno.test("Alfa PDF excludes signature text but preserves the last multiline description", () => {
+  const pages = fixture();
+  const page = pages[0];
+  page.push(token("Текст операции", 188, 136));
+  page.push(token("Сотрудник банка", 388, 123));
+  page.push(token("03.11.2026", 27, 145));
+  page.push(token("CREDIT_2", 96, 145));
+  page.push(token("Перевод", 188, 145));
+  page.push(token("10,00 RUR", 510, 145));
+  page.find((t) => t.text === "50,00 RUR" && t.y === 645)!.text = "60,00 RUR";
+  page.find((t) => t.text === "120,00 RUR")!.text = "130,00 RUR";
+  const last = parseAlfaPdfText(pages, "RUB", categories).items.at(-1)!;
+  if (last.raw_description !== "Перевод Текст операции") {
+    throw Error("Footer included or operation text lost");
+  }
+});
+
+Deno.test("Alfa PDF rejects pages without a recognizable signature boundary", () => {
+  const pages = fixture();
+  pages[0] = pages[0].filter((t) => t.text !== "Уполномоченное лицо");
+  try {
+    parseAlfaPdfText(pages, "RUB", categories);
+    throw Error("Missing signature boundary accepted");
+  } catch (e) {
+    if (!(e instanceof ImportFormatError)) throw e;
   }
 });
