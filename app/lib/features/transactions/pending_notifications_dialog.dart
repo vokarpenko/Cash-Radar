@@ -347,6 +347,8 @@ class _PendingNotificationsDialogState
       'ameria' => 'My Ameria',
       'acba' => 'acba digital',
       'alfa' => 'Альфа-Банк',
+      'sber' => 'Сбербанк',
+      'raiffeisen' => 'Райффайзенбанк',
       _ => item.source,
     };
     final date = DateTime.tryParse(item.occurredAt)?.toLocal();

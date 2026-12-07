@@ -50,6 +50,7 @@ object NotificationStore {
         val sameOwner=previous?.optString("user_id") == config.optString("user_id")
         val events=if(sameOwner) existing.optJSONArray("events") ?: JSONArray() else JSONArray()
         if (sameOwner) previous?.optString("alfa_recipient_mask")?.takeIf { it.isNotEmpty() }?.let { config.put("alfa_recipient_mask",it) }
+        if (sameOwner) previous?.optString("sbp_phone_hash")?.takeIf { it.isNotEmpty() }?.let { config.put("sbp_phone_hash",it) }
         val installation=if(sameOwner) previous?.optString("installation_id")?.takeIf { it.isNotEmpty() } else null
         config.put("installation_id",installation ?: java.util.UUID.randomUUID().toString())
         write(ctx,JSONObject().put("config",config).put("events",events).put("dropped",if(sameOwner) existing.optInt("dropped",0) else 0))
@@ -61,14 +62,20 @@ object NotificationStore {
             config.optString("alfa_recipient_mask").takeIf { it.matches(Regex("^[0-9]{3}\\*[0-9]{4}$")) }
         } catch (_:Exception) { null }
     }
+    fun sbpPhoneHash(ctx:Context, owner:String):String? = synchronized(lock) {
+        try { val config=read(ctx).optJSONObject("config") ?: return@synchronized null
+            if (config.optString("user_id") != owner) return@synchronized null
+            config.optString("sbp_phone_hash").takeIf { it.matches(Regex("^[0-9a-f]{64}$")) }
+        } catch (_:Exception) { null }
+    }
     fun setSbpRecipient(ctx:Context, owner:String, phone:String) = synchronized(lock) {
         val data=read(ctx); val config=data.optJSONObject("config") ?: error("not enabled")
         require(config.optString("user_id")==owner && config.optBoolean("enabled",false))
         require(phone.isEmpty() || phone.matches(Regex("^\\+?[0-9 ()-]{11,25}$")))
         val digits=phone.filter { it in '0'..'9' }
         require(phone.isEmpty() || digits.length in 11..15)
-        if (phone.isEmpty()) config.remove("alfa_recipient_mask")
-        else config.put("alfa_recipient_mask",digits.take(3)+"*"+digits.takeLast(4))
+        if (phone.isEmpty()) { config.remove("alfa_recipient_mask"); config.remove("sbp_phone_hash") }
+        else { config.put("alfa_recipient_mask",digits.take(3)+"*"+digits.takeLast(4)); config.put("sbp_phone_hash",NotificationParser.phoneHash(digits)) }
         write(ctx,data)
     }
     fun owner(ctx:Context):String? = synchronized(lock) { try { read(ctx).optJSONObject("config")?.optString("user_id")?.takeIf { it.isNotEmpty() } } catch (_:Exception) { null } }

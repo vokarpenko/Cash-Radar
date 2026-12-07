@@ -102,4 +102,17 @@ class NotificationParserTest {
         assertNull(NotificationParser.parse(NotificationParser.AMERIA,"АРКА транзакции","PURCHASE | 1,000",time))
         assertNull(NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK","PRE-PURCHASE 10.00 AMD 4355123412342222, SYNTHETIC SHOP 11.11.2026 22:47",time))
     }
+    @Test fun sberAndRaiffeisenSbpNotifications() {
+        val hash=NotificationParser.phoneHash("79991234567")
+        val incoming=NotificationParser.parse(NotificationParser.RAIFFEISEN,"Пришел перевод на счет *2314","+ 5.00 ₽ от +79991234567, Имя Фамилия К. Теперь на счете 416.21 ₽",time,null,hash)!!
+        assertEquals("raiffeisen",incoming.source);assertEquals("credit",incoming.kind);assertEquals("Перевод собственных средств",incoming.merchant);assertEquals("2314",incoming.cardLast4)
+        val other=NotificationParser.parse(NotificationParser.RAIFFEISEN,"Пришел перевод на счет *2314","+ 5.00 ₽ от +79991234568, Имя К.",time,null,hash)!!
+        assertEquals("Перевод по СБП",other.merchant)
+        val outgoing=NotificationParser.parse(NotificationParser.RAIFFEISEN,"Перевели со счета *2314","-5.00 ₽ по номеру телефона +79991234567, Имя К.",time,null,hash)!!
+        assertEquals("own_transfer",outgoing.kind);assertEquals("5.00",outgoing.amount)
+        assertNull(NotificationParser.parse(NotificationParser.RAIFFEISEN,"Перевели со счета *2314","-5.00 ₽ по номеру телефона +79991234568, Имя К.",time,null,hash))
+        val sber=NotificationParser.parse(NotificationParser.ALFA,"Перевод по СБП от ИМЯ ОТЧЕСТВО К.","+ 1 ₽ — Плат. счёт • • 8389 Перевод денежных средств",time)!!
+        assertEquals("sber",sber.source);assertEquals("credit",sber.kind);assertEquals("8389",sber.cardLast4);assertEquals("Перевод по СБП",sber.merchant)
+    }
+
 }

@@ -240,7 +240,11 @@ class _NotificationTransactionFormState
         .toList();
     final categoryChoice =
         _categoryId ??
-        (item.kind == 'own_transfer' && ownCategories.length == 1
+        ((item.kind == 'own_transfer' ||
+                    (item.source == 'raiffeisen' &&
+                        item.kind == 'credit' &&
+                        item.merchant == 'Перевод собственных средств')) &&
+                ownCategories.length == 1
             ? ownCategories.first.id
             : null);
     final category = availableCategories.any((c) => c.id == categoryChoice)

@@ -11,7 +11,9 @@ object NotificationParser {
     const val AMERIA = "com.banqr.ameriabank"
     const val ACBA = "am.acba.ACBA_Mobile"
     const val ALFA = "ru.alfabank.mobile.android"
-    val allowedPackages = setOf(WALLET, AMERIA, ACBA, ALFA)
+    const val SBER = "ru.sberbankmobile"
+    const val RAIFFEISEN = "ru.raiffeisennews"
+    val allowedPackages = setOf(WALLET, AMERIA, ACBA, ALFA, SBER, RAIFFEISEN)
     private val sensitive = Regex("(?iu)(\\botp\\b|one[ -]?time|pass(?:word|code)|verification|authentication|security code|\\bcode\\b|\\bкод\\b|одноразов|парол|подтверждени[ея]|вход в (?:аккаунт|приложение))")
     private val currency = "(AMD|RUB|USD|EUR)"
     private val money = "([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)"
@@ -23,6 +25,13 @@ object NotificationParser {
     private val acba = Regex("(?i)^(PRE-PURCHASE COMPLETION|PRE-PURCHASE)\\s+$money\\s+$currency\\s+$maskedCard\\s+(.{2,120}?)\\s+$bankDate$")
     private val acbaPurchase = Regex("(?i)^PURCHASE\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
     private val acbaTransfer = Regex("(?i)^(C2C|DEBIT ACCOUNT|CREDIT ACCOUNT)\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
+    private val sberTitle = Regex("(?iu)^Перевод по СБП от .{2,120}$")
+    private val sberBody = Regex("(?iu)^\\+\\s*([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\s*[—-]\\s*.{1,100}?(?:[•·*]\\s*){1,4}([0-9]{4})(?:\\s+.{0,200})?$")
+    private val raiffIncomingTitle = Regex("(?iu)^Приш[её]л перевод на сч[её]т\\s*\\*([0-9]{4})$")
+    private val raiffOutgoingTitle = Regex("(?iu)^Перевели со сч[её]та\\s*\\*([0-9]{4})$")
+    private val raiffIncoming = Regex("(?iu)^\\+\\s*([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\s+от\\s+\\+?([0-9]{11,15})(?:,\\s*.{1,300})?$")
+    private val raiffOutgoing = Regex("(?iu)^-\\s*([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\s+по номеру телефона\\s+\\+?([0-9]{11,15})(?:,\\s*.{1,300})?$")
+    internal fun phoneHash(digits:String):String = java.security.MessageDigest.getInstance("SHA-256").digest(digits.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     private val alfaTransfer = Regex("(?i)^Перевод на сумму ([0-9]+(?:[.,][0-9]{1,2})?) (?:RUR|RUB|₽) из .{2,120} от .{2,120} по СБП\\.$")
     private val alfaOwnTransfer = Regex("(?iu)^Списание со сч[её]та\\s+[0-9]\\*+([0-9]{4})\\s+Perevod на ([0-9]+(?:[.,][0-9]{1,2})?)\\s+(?:RUR|RUB)\\s+Получатель\\s+([0-9]{3}\\*+[0-9]{4})\\s+([0-9]{2}\\.[0-9]{2}\\.[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
     private val alfaAccountsTitle = Regex("(?iu)^-([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\.\\s*Перевод провед[её]н$")
@@ -36,7 +45,9 @@ object NotificationParser {
             WALLET -> t.isNotEmpty()
             AMERIA -> t.equals("АРКА транзакции", true) || t.equals("ARKA transactions", true)
             ACBA -> t.equals("ACBA BANK", true)
-            ALFA -> t.equals("Уведомление", true) || alfaSalary.matches(t) || alfaAccountsTitle.matches(t)
+            ALFA -> t.equals("Уведомление", true) || alfaSalary.matches(t) || alfaAccountsTitle.matches(t) || sberTitle.matches(t)
+            SBER -> sberTitle.matches(t)
+            RAIFFEISEN -> raiffIncomingTitle.matches(t) || raiffOutgoingTitle.matches(t) || sberTitle.matches(t)
             else -> false
         }
     }
@@ -58,11 +69,26 @@ object NotificationParser {
         format.isLenient=false
         format.parse(value)?.time
     } catch (_:Exception) { null }
-    fun parse(packageName:String, title:String?, body:String?, postedAtMillis:Long, sbpRecipientMask:String? = null):Event? {
+    fun parse(packageName:String, title:String?, body:String?, postedAtMillis:Long, sbpRecipientMask:String? = null, sbpPhoneHash:String? = null):Event? {
         if(!acceptsTitle(packageName, title) || title == null || body == null || body.length>2000) return null
         if(sensitive.containsMatchIn(title) || sensitive.containsMatchIn(body)) return null
         val t=title.trim(); val text=body.trim().replace(Regex("\\s+")," ")
         if(postedAtMillis<=0) return null
+        // Sber notifications may also be relayed by the bank app that sent the transfer.
+        if (packageName in setOf(SBER, ALFA, RAIFFEISEN) && sberTitle.matches(t)) {
+            val m=sberBody.matchEntire(text) ?: return null
+            return Event("sber", "credit", amount(m.groupValues[1].replace(" ", "").replace(',', '.')) ?: return null, "RUB", "Перевод по СБП", m.groupValues[2], postedAtMillis, "notification")
+        }
+        if (packageName == RAIFFEISEN) {
+            val incoming=raiffIncomingTitle.matchEntire(t)
+            val outgoing=raiffOutgoingTitle.matchEntire(t)
+            val match=if (incoming != null) raiffIncoming.matchEntire(text) else raiffOutgoing.matchEntire(text)
+            if (match == null || (incoming == null && outgoing == null)) return null
+            val own=sbpPhoneHash != null && phoneHash(match.groupValues[2]) == sbpPhoneHash
+            if (outgoing != null && !own) return null
+            val last4=(incoming ?: outgoing!!).groupValues[1]
+            return Event("raiffeisen", if (incoming != null) "credit" else "own_transfer", amount(match.groupValues[1].replace(" ", "").replace(',', '.')) ?: return null, "RUB", if (own) "Перевод собственных средств" else "Перевод по СБП", last4, postedAtMillis, "notification")
+        }
         return when(packageName) {
             WALLET -> {
                 if (nonPurchase.containsMatchIn(t) || nonPurchase.containsMatchIn(text)) return null

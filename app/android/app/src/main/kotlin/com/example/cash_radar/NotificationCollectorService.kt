@@ -36,7 +36,7 @@ class NotificationCollectorService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         if (!NotificationParser.acceptsTitle(sbn.packageName, title)) return null
         val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()
-        return NotificationParser.parse(sbn.packageName, title, body, sbn.postTime, NotificationStore.sbpRecipientMask(this, owner))
+        return NotificationParser.parse(sbn.packageName, title, body, sbn.postTime, NotificationStore.sbpRecipientMask(this, owner), NotificationStore.sbpPhoneHash(this, owner))
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
