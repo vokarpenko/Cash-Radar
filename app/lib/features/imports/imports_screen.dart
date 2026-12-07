@@ -858,11 +858,12 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
   Widget _detail(String id) {
     final detail = ref.watch(importDetailProvider(id));
     final accounts = ref.watch(accountsProvider);
+    final detailBusy = _busy || detail.isLoading;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: detail.when(
-          skipLoadingOnRefresh: false,
+          skipLoadingOnRefresh: true,
           skipLoadingOnReload: false,
           loading: () => const SkeletonList(count: 2, card: false),
           error: (e, s) => TextButton(
@@ -1075,7 +1076,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                     'Изменить категорию: ${_editedCategories[row.id] ?? row.category}',
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(8),
-                                  onTap: _busy
+                                  onTap: detailBusy
                                       ? null
                                       : () => _chooseCategory(row, batch.id),
                                   child: Row(
@@ -1181,20 +1182,20 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                             children: [
                               if (row.hasCandidates) ...[
                                 TextButton(
-                                  onPressed: _busy
+                                  onPressed: detailBusy
                                       ? null
                                       : () => _resolve(row, 'skip', batch.id),
                                   child: const Text('Пропустить строку'),
                                 ),
                                 TextButton(
-                                  onPressed: _busy
+                                  onPressed: detailBusy
                                       ? null
                                       : () => _resolve(row, 'keep', batch.id),
                                   child: const Text('Импортировать строку'),
                                 ),
                               ] else
                                 TextButton(
-                                  onPressed: _busy
+                                  onPressed: detailBusy
                                       ? null
                                       : () => _resolve(row, 'clear', batch.id),
                                   child: const Text('Сбросить решение'),
@@ -1217,13 +1218,15 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                   children: [
                     if (batch.status == 'completed')
                       OutlinedButton.icon(
-                        onPressed: _busy ? null : () => _repeatImport(batch),
+                        onPressed: detailBusy
+                            ? null
+                            : () => _repeatImport(batch),
                         icon: const Icon(Icons.replay),
                         label: const Text('Подготовить повторно'),
                       ),
                     if (batch.status == 'ready')
                       FilledButton(
-                        onPressed: _busy || !canConfirm
+                        onPressed: detailBusy || !canConfirm
                             ? null
                             : () => _apply(
                                 batch,
@@ -1243,7 +1246,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                       ),
                     if (batch.status == 'ready' || batch.status == 'invalid')
                       TextButton(
-                        onPressed: _busy
+                        onPressed: detailBusy
                             ? null
                             : () => _apply(batch, cancel: true),
                         child: const Text('Отменить подготовку'),

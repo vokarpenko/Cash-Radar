@@ -59,6 +59,7 @@ class MemoryImports implements ImportsRepository {
   String? savedCategoryId;
   int detailLoads = 0;
   Completer<void>? categorySave;
+  Completer<void>? detailRefresh;
   List<ImportRow>? fixtureRows;
   int confirms = 0, cancellations = 0;
   String? submittedOwner, submittedAccount, submittedPassword;
@@ -82,6 +83,7 @@ class MemoryImports implements ImportsRepository {
   @override
   Future<ImportDetail> loadDetail(String id) async {
     detailLoads++;
+    if (detailRefresh != null) await detailRefresh!.future;
     return ImportDetail(
       batch,
       status == 'cancelled'
@@ -520,6 +522,55 @@ void main() {
       isNotNull,
     );
   });
+  testWidgets('keeps duplicate preview visible while the decision refreshes', (
+    tester,
+  ) async {
+    imports.hasCandidate = true;
+    await open(tester);
+    await prepare(tester);
+    final action = find.text('Импортировать строку');
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    final rowPosition = tester.getTopLeft(find.text('Строка 2'));
+    imports.detailRefresh = Completer<void>();
+    await tester.tap(action);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.text('Возможное совпадение — проверьте строку'),
+      findsOneWidget,
+    );
+    expect(tester.getTopLeft(find.text('Строка 2')), rowPosition);
+    expect(
+      tester
+          .widget<TextButton>(
+            find.widgetWithText(TextButton, 'Импортировать строку'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Подтвердить импорт'),
+          )
+          .onPressed,
+      isNull,
+    );
+    imports.detailRefresh!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Решение: импортировать'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Строка 2')), rowPosition);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Подтвердить импорт'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+  });
+
   testWidgets('labels Ameria XLSX in the preview', (tester) async {
     imports.format = 'ameria_xlsx_v1';
     await open(tester);
