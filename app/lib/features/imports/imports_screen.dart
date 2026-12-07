@@ -883,6 +883,9 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                 ? data.rows.where((row) => row.needsReview).toList()
                 : const <ImportRow>[];
             final canConfirm = accountAvailable && reviewRows.isEmpty;
+            final autoMatches = data.rows
+                .where((row) => row.automaticNotificationMatch != null)
+                .length;
             final reviewOnly = batch.status == 'ready' && _reviewOnly;
             final rows = reviewOnly ? reviewRows : data.rows;
             final pageCount = rows.isEmpty
@@ -958,6 +961,11 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                   runSpacing: 10,
                   children: [
                     _ImportMetric(label: 'Строк', value: '${batch.rowCount}'),
+                    if (batch.status == 'ready' && autoMatches > 0)
+                      _ImportMetric(
+                        label: 'Совпало с уведомлениями',
+                        value: '$autoMatches',
+                      ),
                     _ImportMetric(
                       label: 'Ошибок',
                       value: '${batch.errorCount}',
@@ -1162,11 +1170,15 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                           Text(
                             row.needsReview
                                 ? 'Возможное совпадение — проверьте строку'
+                                : row.automaticNotificationMatch != null
+                                ? 'Совпадение с уведомлением будет сопоставлено автоматически'
                                 : 'Решение: ${row.duplicateDecision == 'skip' ? 'пропустить' : 'импортировать'}',
                           ),
                           for (final candidate in row.candidates)
                             Text(
-                              candidate.type == 'file'
+                              candidate.type == 'notification'
+                                  ? 'В уведомлениях: ${candidate.date} · ${candidate.description ?? ''}'
+                                  : candidate.type == 'file'
                                   ? 'В этом файле: строка ${candidate.rowNumber} · ${candidate.date} · ${candidate.description ?? ''}'
                                   : 'В операциях: ${candidate.date} · ${candidate.description ?? ''} · ${candidate.source == 'manual'
                                         ? 'вручную'

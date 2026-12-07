@@ -8,7 +8,7 @@ insert into public.accounts(id,user_id,name,account_type,currency,initial_balanc
  ('81000000-0000-4000-8000-000000000002','80000000-0000-4000-8000-000000000002','B','cash','AMD',100);
 select set_config('test.cat',(select id::text from public.categories where user_id='80000000-0000-4000-8000-000000000001' and name='Прочие расходы'),true);
 insert into public.transactions(user_id,account_id,category_id,transaction_type,transaction_date,amount,currency,account_amount,account_currency,raw_description)
-values ('80000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000001',current_setting('test.cat')::uuid,'expense','2026-11-01',10,'AMD',10,'AMD','TEST   MERCHANT');
+values ('80000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000001',current_setting('test.cat')::uuid,'expense','2026-11-02',10,'AMD',10,'AMD','TEST   MERCHANT');
 select set_config('test.data',jsonb_build_array(
  jsonb_build_object('row_number',2,'transaction_date','2026-11-02','transaction_type','expense','amount','10.00','currency','AMD','account_amount','10.00','category_id',current_setting('test.cat'),'raw_description','test merchant','raw_data','{}'::jsonb,'commission_amount','2.00','commission_category_id',current_setting('test.cat')),
  jsonb_build_object('row_number',3,'transaction_date','2026-11-03','transaction_type','expense','amount','5.00','currency','AMD','account_amount','5.00','category_id',current_setting('test.cat'),'raw_description','Other merchant','raw_data','{}'::jsonb)
@@ -70,7 +70,7 @@ reset role;
 -- Bank statement rows are trusted within the file, but saved operations remain candidates.
 select set_config('test.bankdata',jsonb_build_array(
  jsonb_build_object('row_number',2,'transaction_date','2026-10-01','transaction_type','expense','amount','19.00','currency','AMD','account_amount','19.00','category_id',current_setting('test.cat'),'raw_description','Repeated payment','raw_data','{}'::jsonb),
- jsonb_build_object('row_number',3,'transaction_date','2026-10-02','transaction_type','expense','amount','19.00','currency','AMD','account_amount','19.00','category_id',current_setting('test.cat'),'raw_description','Repeated payment','raw_data','{}'::jsonb),
+ jsonb_build_object('row_number',3,'transaction_date','2026-10-01','transaction_type','expense','amount','19.00','currency','AMD','account_amount','19.00','category_id',current_setting('test.cat'),'raw_description','Repeated payment','raw_data','{}'::jsonb),
  jsonb_build_object('row_number',4,'transaction_date','2026-11-02','transaction_type','expense','amount','10.00','currency','AMD','account_amount','10.00','category_id',current_setting('test.cat'),'raw_description','test merchant','raw_data','{}'::jsonb)
 )::text,true);
 select set_config('test.bankbatch',(public.register_statement_import('80000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000001','AMD','bank.csv',repeat('4',64),current_setting('test.bankdata')::jsonb,'[]',0,'cashradar_csv_v1')->>'id'),true);

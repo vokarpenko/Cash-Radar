@@ -54,6 +54,7 @@ class MemoryImports implements ImportsRepository {
   String status = 'ready', format = 'cashradar_csv_v1';
   bool prepared = false, duplicate = false, hasCandidate = false;
   bool needsCategoryReview = false;
+  bool automaticNotificationMatch = false;
   String? reviewDecision;
   String selectedCategory = 'Продукты';
   String? savedCategoryId;
@@ -105,6 +106,10 @@ class MemoryImports implements ImportsRepository {
                         : const [],
                     candidateSignature: hasCandidate ? 'signature' : null,
                     duplicateDecision: reviewDecision,
+                    automaticNotificationMatch:
+                        automaticNotificationMatch && reviewDecision == null
+                        ? 'notification'
+                        : null,
                     duplicateSignature: reviewDecision == null
                         ? null
                         : 'signature',
@@ -570,6 +575,29 @@ void main() {
       isNotNull,
     );
   });
+
+  testWidgets(
+    'shows an automatic notification match without requiring a decision',
+    (tester) async {
+      imports.hasCandidate = true;
+      imports.automaticNotificationMatch = true;
+      await open(tester);
+      await prepare(tester);
+      expect(find.text('Совпало с уведомлениями'), findsOneWidget);
+      expect(
+        find.text('Совпадение с уведомлением будет сопоставлено автоматически'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Подтвердить импорт'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
 
   testWidgets('labels Ameria XLSX in the preview', (tester) async {
     imports.format = 'ameria_xlsx_v1';

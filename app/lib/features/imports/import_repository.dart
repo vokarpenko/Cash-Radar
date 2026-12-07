@@ -133,6 +133,7 @@ class ImportRow {
     this.candidates = const [],
     this.candidateCount,
     this.duplicateDecision,
+    this.automaticNotificationMatch,
     this.candidateSignature,
     this.duplicateSignature,
     this.categorizationSource,
@@ -146,6 +147,7 @@ class ImportRow {
       commissionAmount,
       id,
       duplicateDecision,
+      automaticNotificationMatch,
       candidateSignature,
       duplicateSignature,
       categorizationSource,
@@ -156,7 +158,9 @@ class ImportRow {
   final int? candidateCount;
   bool get hasCandidates => (candidateCount ?? candidates.length) > 0;
   bool get needsReview => hasCandidates
-      ? duplicateDecision == null || candidateSignature != duplicateSignature
+      ? (duplicateDecision == null && automaticNotificationMatch == null) ||
+            (duplicateDecision != null &&
+                candidateSignature != duplicateSignature)
       : duplicateDecision != null;
   factory ImportRow.fromJson(
     Map<String, dynamic> row,
@@ -166,6 +170,7 @@ class ImportRow {
     candidates: candidates,
     candidateCount: row['candidate_count'] as int?,
     duplicateDecision: row['duplicate_decision'] as String?,
+    automaticNotificationMatch: row['automatic_notification_match'] as String?,
     candidateSignature: row['candidate_signature'] as String?,
     duplicateSignature: row['duplicate_signature'] as String?,
     categorizationSource: row['categorization_source'] as String?,
@@ -347,7 +352,7 @@ class SupabaseImportsRepository implements ImportsRepository {
     final items = await client
         .from('import_item_details')
         .select(
-          'id,row_number,transaction_date,transaction_type,amount,currency,account_amount,category_name,raw_description,commission_amount,duplicate_decision,candidate_count,candidate_signature,duplicate_signature,categorization_source,posting_date,bank_operation_code,mcc',
+          'id,row_number,transaction_date,transaction_type,amount,currency,account_amount,category_name,raw_description,commission_amount,duplicate_decision,candidate_count,candidate_signature,duplicate_signature,automatic_notification_match,categorization_source,posting_date,bank_operation_code,mcc',
         )
         .eq('batch_id', id)
         .order('row_number');

@@ -69,7 +69,7 @@ reset role;
 set local role authenticated;
 insert into public.merchant_aliases(kind,alias,canonical_name) values('expense','another alias','canonical cafe');
 reset role;
-select set_config('test.aliasbatch',(public.register_statement_import('90000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001','AMD','alias.xlsx',repeat('6',64),jsonb_build_array(jsonb_build_object('row_number',2,'transaction_date','2026-11-03','transaction_type','expense','amount','11','currency','AMD','account_amount','11','category_id',current_setting('test.default'),'raw_description','Other source description','raw_data',jsonb_build_object('AD','Another Alias'))),'[]',0,'acba_xlsx_v1')->>'id'),true);
+select set_config('test.aliasbatch',(public.register_statement_import('90000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001','AMD','alias.xlsx',repeat('6',64),jsonb_build_array(jsonb_build_object('row_number',2,'transaction_date','2026-11-02','transaction_type','expense','amount','11','currency','AMD','account_amount','11','category_id',current_setting('test.default'),'raw_description','Other source description','raw_data',jsonb_build_object('AD','Another Alias'))),'[]',0,'acba_xlsx_v1')->>'id'),true);
 set local role authenticated;
 do $$ begin
  if not exists(select 1 from public.import_item_details where batch_id=current_setting('test.aliasbatch')::uuid and candidate_count=1) then raise exception 'normalized aliases did not suggest a match'; end if;
