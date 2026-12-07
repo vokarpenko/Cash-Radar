@@ -618,20 +618,18 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     ),
                   ],
                   const SizedBox(height: 24),
-                  if (filtered.isNotEmpty) ...[
-                    Text(
-                      'История операций',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 12),
-                  ],
+                  Text(
+                    'История операций · ${filtered.length}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
                   if (filtered.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24),
                       child: SectionState(
                         icon: Icons.receipt_long_outlined,
                         title: items.isEmpty
-                            ? 'История операций'
+                            ? 'Пока нет операций'
                             : 'Операции не найдены',
                         message: items.isEmpty
                             ? 'Добавьте первый доход или расход.'
