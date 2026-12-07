@@ -36,7 +36,7 @@ class NotificationCollectorService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         if (!NotificationParser.acceptsTitle(sbn.packageName, title)) return null
         val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()
-        return NotificationParser.parse(sbn.packageName, title, body, sbn.postTime)
+        return NotificationParser.parse(sbn.packageName, title, body, sbn.postTime, NotificationStore.alfaRecipientMask(this, owner))
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -108,6 +108,7 @@ class NotificationCollectorService : NotificationListenerService() {
             val event=JSONObject().put("event_key",eventKey).put("source",parsed.source).put("kind",parsed.kind).put("amount",parsed.amount)
                 .put("currency",parsed.currency).put("merchant",parsed.merchant).put("card_last4",parsed.cardLast4 ?: "")
                 .put("occurred_at",NotificationParser.iso(parsed.occurredAtMillis)).put("time_source",parsed.timeSource)
+            if (parsed.targetLast4 != null) event.put("target_last4",parsed.targetLast4)
             if(!NotificationStore.append(ctx,event,owner,installation))return null
             if (scheduleUpload) schedule(ctx)
             return eventKey

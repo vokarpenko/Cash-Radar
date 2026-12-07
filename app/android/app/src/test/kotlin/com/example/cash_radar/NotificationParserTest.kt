@@ -12,6 +12,25 @@ class NotificationParserTest {
         assertEquals("85000.00",salary.amount);assertEquals("1234",salary.cardLast4)
         assertNull(NotificationParser.parse(NotificationParser.ALFA,"Уведомление","Перевод на сумму 50.00 RUR из Тест Банк от Иван И. по СБП. Код 123456",time))
     }
+    @Test fun alfaOwnTransferRequiresConfiguredRecipientMask() {
+        val body="Списание со счёта 4*1234 Perevod на 10.00 RUR Получатель 791*5678 07.12.2026 21:53:33"
+        val x=NotificationParser.parse(NotificationParser.ALFA,"Уведомление",body,time,"791*5678")!!
+        assertEquals("own_transfer",x.kind);assertEquals("10.00",x.amount);assertEquals("1234",x.cardLast4)
+        assertEquals("Перевод собственных средств",x.merchant);assertEquals("notification",x.timeSource)
+        assertNull(NotificationParser.parse(NotificationParser.ALFA,"Уведомление",body,time))
+        assertNull(NotificationParser.parse(NotificationParser.ALFA,"Уведомление",body,time,"791*0000"))
+        assertNull(NotificationParser.parse(NotificationParser.ALFA,"Уведомление",body+" Код 123456",time,"791*5678"))
+        assertNull(NotificationParser.parse(NotificationParser.ALFA,"Уведомление",body.replace("4*1234","4123412341231234"),time,"791*5678"))
+    }
+    @Test fun alfaRecognizesTransfersBetweenMaskedAccounts() {
+        val title="-150 ₽. Перевод проведен"
+        val body="Перевод 150,00 RUB со счета 4*1234 на счет 4*9876 проведен успешно"
+        val x=NotificationParser.parse(NotificationParser.ALFA,title,body,time)!!
+        assertEquals("own_accounts",x.kind);assertEquals("150.00",x.amount);assertEquals("1234",x.cardLast4);assertEquals("9876",x.targetLast4)
+        assertNull(NotificationParser.parse(NotificationParser.ALFA,title,body.replace("150,00", "151,00"),time))
+        assertNull(NotificationParser.parse(NotificationParser.ALFA,title,body.replace("4*9876", "4*1234"),time))
+        assertNull(NotificationParser.parse(NotificationParser.ALFA,title,body.replace("успешно", "отклонен"),time))
+    }
     @Test fun walletParsesOnlySanitizedFields() {
         val x=NotificationParser.parse(NotificationParser.WALLET,"Synthetic Shop","AMD 1,550.00 with Ameriabank Mastercard Standard ••1111",time)!!
         assertEquals("wallet",x.source);assertEquals("1550.00",x.amount);assertEquals("1111",x.cardLast4);assertEquals("notification",x.timeSource)

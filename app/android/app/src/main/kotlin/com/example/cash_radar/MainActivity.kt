@@ -25,7 +25,12 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"cashradar/notifications").setMethodCallHandler { call,result ->
             try {
                 when(call.method) {
-                    "status" -> result.success(mapOf("permission" to NotificationAccess.isGranted(this),"enabled" to NotificationStore.enabled(this),"deviceId" to NotificationStore.deviceId(this),"ownerId" to NotificationStore.owner(this),"queued" to NotificationStore.count(this),"dropped" to NotificationStore.dropped(this)))
+                    "status" -> result.success(mapOf("permission" to NotificationAccess.isGranted(this),"enabled" to NotificationStore.enabled(this),"deviceId" to NotificationStore.deviceId(this),"ownerId" to NotificationStore.owner(this),"queued" to NotificationStore.count(this),"dropped" to NotificationStore.dropped(this),"alfaRecipientMask" to (NotificationStore.owner(this)?.let { NotificationStore.alfaRecipientMask(this,it) })))
+                    "setAlfaRecipient" -> {
+                        val owner=call.argument<String>("userId") ?: error("user")
+                        val phone=call.argument<String>("phone") ?: error("phone")
+                        NotificationStore.setAlfaRecipient(this,owner,phone);result.success(null)
+                    }
                     "scanActive" -> {
                         val owner = call.argument<String>("userId") ?: error("user")
                         if (!NotificationAccess.isGranted(this) || !NotificationStore.enabled(this) || NotificationStore.owner(this) != owner) {

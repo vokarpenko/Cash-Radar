@@ -64,13 +64,14 @@ class _NotificationTransactionFormState
 
   Future<void> _save(
     String? account, {
+    String? category,
     String? deposit,
     bool allowDuplicate = false,
   }) async {
-    final category = _categoryId;
     final internalTransfer =
         widget.notification.kind == 'account_debit' ||
-        widget.notification.kind == 'account_credit';
+        widget.notification.kind == 'account_credit' ||
+        widget.notification.kind == 'own_accounts';
     if (_saving ||
         account == null ||
         (internalTransfer ? deposit == null : category == null) ||
@@ -143,7 +144,12 @@ class _NotificationTransactionFormState
         if (choice == false) {
           Navigator.of(context).pop(NotificationCreateResult.findMatches);
         } else if (choice == true) {
-          await _save(account, deposit: deposit, allowDuplicate: true);
+          await _save(
+            account,
+            category: category,
+            deposit: deposit,
+            allowDuplicate: true,
+          );
         }
       } else {
         setState(
@@ -168,19 +174,29 @@ class _NotificationTransactionFormState
     final item = widget.notification;
     final income = item.kind == 'credit' || item.kind == 'account_credit';
     final internalTransfer =
-        item.kind == 'account_debit' || item.kind == 'account_credit';
+        item.kind == 'account_debit' ||
+        item.kind == 'account_credit' ||
+        item.kind == 'own_accounts';
     final accounts = ref.watch(accountsProvider);
     final categories = ref.watch(transactionCategoriesProvider);
     final suggestion = ref.watch(
       notificationSuggestedAccountProvider((widget.owner, item.id)),
     );
+    final targetSuggestion = item.kind == 'own_accounts'
+        ? ref.watch(
+            notificationSuggestedTargetAccountProvider((widget.owner, item.id)),
+          )
+        : null;
     final availableAccounts =
         accounts.asData?.value
             .where(
               (a) =>
                   a.isActive &&
                   a.currency == item.currency &&
-                  (!internalTransfer || a.type == 'card'),
+                  (!internalTransfer ||
+                      (item.kind == 'own_accounts'
+                          ? isBankAccountType(a.type)
+                          : a.type == 'card')),
             )
             .toList() ??
         [];
@@ -199,7 +215,9 @@ class _NotificationTransactionFormState
             .where(
               (a) =>
                   a.isActive &&
-                  a.type == 'bank' &&
+                  (item.kind == 'own_accounts'
+                      ? isBankAccountType(a.type)
+                      : a.type == 'bank') &&
                   a.currency == item.currency &&
                   a.bankId != null &&
                   a.bankId == card?.bankId &&
@@ -209,12 +227,24 @@ class _NotificationTransactionFormState
         [];
     final candidateDeposit =
         _depositId ??
-        (availableDeposits.length == 1 ? availableDeposits.first.id : null);
+        (item.kind == 'own_accounts'
+            ? targetSuggestion?.asData?.value
+            : availableDeposits.length == 1
+            ? availableDeposits.first.id
+            : null);
     final deposit = availableDeposits.any((a) => a.id == candidateDeposit)
         ? candidateDeposit
         : null;
-    final category = availableCategories.any((c) => c.id == _categoryId)
-        ? _categoryId
+    final ownCategories = availableCategories
+        .where((c) => c.isInternalTransfer)
+        .toList();
+    final categoryChoice =
+        _categoryId ??
+        (item.kind == 'own_transfer' && ownCategories.length == 1
+            ? ownCategories.first.id
+            : null);
+    final category = availableCategories.any((c) => c.id == categoryChoice)
+        ? categoryChoice
         : null;
     return AdaptiveFormDialog(
       title: Text(
@@ -228,7 +258,11 @@ class _NotificationTransactionFormState
           Text(item.merchant, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
           Text(
-            '${internalTransfer ? (income ? 'Со счёта на карту' : 'С карты на счёт') : (income ? 'Доход' : 'Расход')} · ${Money.formatStored(item.amount)} ${item.currency}',
+            '${item.kind == 'own_accounts'
+                ? 'Со счёта на счёт'
+                : internalTransfer
+                ? (income ? 'Со счёта на карту' : 'С карты на счёт')
+                : (income ? 'Доход' : 'Расход')} · ${Money.formatStored(item.amount)} ${item.currency}',
           ),
           if (item.kind == 'pre_purchase' ||
               item.kind == 'pre_purchase_completion')
@@ -254,7 +288,11 @@ class _NotificationTransactionFormState
                     initialValue: account,
                     isExpanded: true,
                     decoration: InputDecoration(
-                      labelText: internalTransfer ? 'Карта' : 'Счёт',
+                      labelText: item.kind == 'own_accounts'
+                          ? 'Счёт списания'
+                          : internalTransfer
+                          ? 'Карта'
+                          : 'Счёт',
                     ),
                     items: [
                       for (final a in availableAccounts)
@@ -281,7 +319,11 @@ class _NotificationTransactionFormState
               key: ValueKey('deposit-$deposit'),
               initialValue: deposit,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Счёт ACBA'),
+              decoration: InputDecoration(
+                labelText: item.kind == 'own_accounts'
+                    ? 'Счёт зачисления'
+                    : 'Счёт ACBA',
+              ),
               items: [
                 for (final a in availableDeposits)
                   DropdownMenuItem(
@@ -347,7 +389,7 @@ class _NotificationTransactionFormState
                   account == null ||
                   (internalTransfer ? deposit == null : category == null)
               ? null
-              : () => _save(account, deposit: deposit),
+              : () => _save(account, category: category, deposit: deposit),
           child: Text(
             _saving
                 ? 'Сохранение…'

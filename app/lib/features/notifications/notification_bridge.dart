@@ -11,11 +11,12 @@ class NotificationCollectorStatus {
     required this.enabled,
     this.deviceId,
     this.ownerId,
+    this.alfaRecipientMask,
     this.queued = 0,
     this.dropped = 0,
   });
   final bool permission, enabled;
-  final String? deviceId, ownerId;
+  final String? deviceId, ownerId, alfaRecipientMask;
   final int queued, dropped;
 }
 
@@ -45,9 +46,18 @@ class NotificationBridge {
       enabled: data['enabled'] == true,
       deviceId: data['deviceId'] as String?,
       ownerId: data['ownerId'] as String?,
+      alfaRecipientMask: data['alfaRecipientMask'] as String?,
       queued: data['queued'] as int? ?? 0,
       dropped: data['dropped'] as int? ?? 0,
     );
+  }
+
+  static Future<void> setAlfaRecipient(String userId, String phone) async {
+    if (!supported) throw StateError('Unavailable');
+    await _channel.invokeMethod<void>('setAlfaRecipient', {
+      'userId': userId,
+      'phone': phone,
+    });
   }
 
   static Future<ActiveNotificationScan> scanActive(String userId) async {

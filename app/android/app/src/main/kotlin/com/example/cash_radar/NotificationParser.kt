@@ -24,6 +24,9 @@ object NotificationParser {
     private val acbaPurchase = Regex("(?i)^PURCHASE\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
     private val acbaTransfer = Regex("(?i)^(C2C|DEBIT ACCOUNT|CREDIT ACCOUNT)\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
     private val alfaTransfer = Regex("(?i)^Перевод на сумму ([0-9]+(?:[.,][0-9]{1,2})?) (?:RUR|RUB|₽) из .{2,120} от .{2,120} по СБП\\.$")
+    private val alfaOwnTransfer = Regex("(?iu)^Списание со сч[её]та\\s+[0-9]\\*+([0-9]{4})\\s+Perevod на ([0-9]+(?:[.,][0-9]{1,2})?)\\s+(?:RUR|RUB)\\s+Получатель\\s+([0-9]{3}\\*+[0-9]{4})\\s+([0-9]{2}\\.[0-9]{2}\\.[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
+    private val alfaAccountsTitle = Regex("(?iu)^-([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\.\\s*Перевод провед[её]н$")
+    private val alfaAccountsBody = Regex("(?iu)^Перевод\\s+([0-9 ]+(?:[.,][0-9]{1,2})?)\\s+RUB\\s+со сч[её]та\\s+[0-9]\\*+([0-9]{4})\\s+на сч[её]т\\s+[0-9]\\*+([0-9]{4})\\s+провед[её]н успешно$")
     private val alfaSalary = Regex("(?i)^Пополнение \\+([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽$")
     private val alfaSalaryBody = Regex("(?i)^Карта [•·*]{1,4}([0-9]{4})\\. Зачисление зарплаты\\. Доступно [0-9 ,\\.]+\\s*₽$")
     fun acceptsTitle(packageName:String, title:String?):Boolean {
@@ -33,11 +36,11 @@ object NotificationParser {
             WALLET -> t.isNotEmpty()
             AMERIA -> t.equals("АРКА транзакции", true) || t.equals("ARKA transactions", true)
             ACBA -> t.equals("ACBA BANK", true)
-            ALFA -> t.equals("Уведомление", true) || alfaSalary.matches(t)
+            ALFA -> t.equals("Уведомление", true) || alfaSalary.matches(t) || alfaAccountsTitle.matches(t)
             else -> false
         }
     }
-    data class Event(val source:String, val kind:String, val amount:String, val currency:String, val merchant:String, val cardLast4:String?, val occurredAtMillis:Long, val timeSource:String)
+    data class Event(val source:String, val kind:String, val amount:String, val currency:String, val merchant:String, val cardLast4:String?, val occurredAtMillis:Long, val timeSource:String, val targetLast4:String? = null)
     private fun amount(value:String):String? {
         val plain = value.replace(",", "")
         return try {
@@ -55,7 +58,7 @@ object NotificationParser {
         format.isLenient=false
         format.parse(value)?.time
     } catch (_:Exception) { null }
-    fun parse(packageName:String, title:String?, body:String?, postedAtMillis:Long):Event? {
+    fun parse(packageName:String, title:String?, body:String?, postedAtMillis:Long, alfaRecipientMask:String? = null):Event? {
         if(!acceptsTitle(packageName, title) || title == null || body == null || body.length>2000) return null
         if(sensitive.containsMatchIn(title) || sensitive.containsMatchIn(body)) return null
         val t=title.trim(); val text=body.trim().replace(Regex("\\s+")," ")
@@ -95,6 +98,22 @@ object NotificationParser {
                 Event("acba",if(m.groupValues[1].equals("PRE-PURCHASE",true)) "pre_purchase" else "pre_purchase_completion",amount(m.groupValues[2]) ?: return null,m.groupValues[3].uppercase(Locale.ROOT),merchant(m.groupValues[5]) ?: return null,m.groupValues[4],date(m.groupValues[6]) ?: return null,"bank")
             }
             ALFA -> {
+                val accountsTitle = alfaAccountsTitle.matchEntire(t)
+                if (accountsTitle != null) {
+                    val accounts = alfaAccountsBody.matchEntire(text) ?: return null
+                    val titleAmount = amount(accountsTitle.groupValues[1].replace(" ", "").replace(',', '.')) ?: return null
+                    val bodyAmount = amount(accounts.groupValues[1].replace(" ", "").replace(',', '.')) ?: return null
+                    if (titleAmount != bodyAmount || accounts.groupValues[2] == accounts.groupValues[3]) return null
+                    return Event("alfa", "own_accounts", bodyAmount, "RUB", "Перевод между своими счетами", accounts.groupValues[2], postedAtMillis, "notification", accounts.groupValues[3])
+                }
+                val outgoing = if (t.equals("Уведомление", true)) alfaOwnTransfer.matchEntire(text) else null
+                if (outgoing != null) {
+                    val recipient = outgoing.groupValues[3].replace(Regex("\\*+"), "*")
+                    if (alfaRecipientMask == null || recipient != alfaRecipientMask) return null
+                    val timestamp = SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.US).apply { isLenient = false }
+                    try { timestamp.parse(outgoing.groupValues[4]) ?: return null } catch (_:Exception) { return null }
+                    return Event("alfa", "own_transfer", amount(outgoing.groupValues[2].replace(',', '.')) ?: return null, "RUB", "Перевод собственных средств", outgoing.groupValues[1], postedAtMillis, "notification")
+                }
                 val transfer = if (t.equals("Уведомление", true)) alfaTransfer.matchEntire(text) else null
                 if (transfer != null) {
                     Event("alfa", "credit", amount(transfer.groupValues[1].replace(',', '.')) ?: return null, "RUB", "Перевод по СБП", null, postedAtMillis, "notification")

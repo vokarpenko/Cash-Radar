@@ -81,6 +81,12 @@ class NotificationMatchesRepository {
     );
   }
 
+  Future<String?> suggestedTargetAccount(String eventId) async =>
+      await client.rpc<String?>(
+        'notification_suggested_target_account',
+        params: {'p_event_id': eventId},
+      );
+
   Future<void> createTransfer(
     String eventId,
     String cardId,
@@ -137,6 +143,15 @@ final notificationSuggestedAccountProvider = FutureProvider.autoDispose
       (ref, key) => ref
           .watch(notificationMatchesRepositoryProvider)
           .suggestedAccount(key.$2),
+      dependencies: [notificationMatchesRepositoryProvider],
+      retry: (_, _) => null,
+    );
+
+final notificationSuggestedTargetAccountProvider = FutureProvider.autoDispose
+    .family<String?, (String, String)>(
+      (ref, key) => ref
+          .read(notificationMatchesRepositoryProvider)
+          .suggestedTargetAccount(key.$2),
       dependencies: [notificationMatchesRepositoryProvider],
       retry: (_, _) => null,
     );

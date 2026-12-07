@@ -87,6 +87,91 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
+  Future<void> _configureAlfaRecipient() async {
+    final auth = ref.read(authNavigationProvider);
+    final owner = auth.userId;
+    if (owner == null || !auth.hasSession || _notificationBusy) return;
+    var phone = '';
+    final form = GlobalKey<FormState>();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Свой номер для переводов Альфа-Банка'),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Укажите номер получателя с кодом страны. Сохраняется только маска, видимая в уведомлении; другие номера с такой же маской могут совпасть.',
+              ),
+              TextFormField(
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Номер телефона',
+                  hintText: '+7 ...',
+                ),
+                onChanged: (value) => phone = value,
+                validator: (value) {
+                  final input = (value ?? '').trim();
+                  final digits = input.replaceAll(RegExp(r'[^0-9]'), '');
+                  if (!RegExp(r'^\+?[0-9 ()-]+$').hasMatch(input) ||
+                      digits.length < 11 ||
+                      digits.length > 15) {
+                    return 'Введите номер с кодом страны';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
+          if (_notificationStatus?.alfaRecipientMask != null)
+            TextButton(
+              onPressed: () => Navigator.pop(context, ''),
+              child: const Text('Удалить'),
+            ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState?.validate() == true) {
+                Navigator.pop(context, phone.trim());
+              }
+            },
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    if (value == null || !mounted || auth.userId != owner || !auth.hasSession) {
+      return;
+    }
+    setState(() => _notificationBusy = true);
+    try {
+      await NotificationBridge.setAlfaRecipient(owner, value);
+      await _loadNotificationStatus();
+      if (mounted && auth.userId == owner) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Настройка переводов сохранена.')),
+        );
+      }
+    } catch (_) {
+      if (mounted && auth.userId == owner) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Не удалось сохранить номер. Попробуйте ещё раз.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _notificationBusy = false);
+    }
+  }
+
   Future<void> _scanActiveNotifications() async {
     final auth = ref.read(authNavigationProvider);
     final owner = auth.userId;
@@ -304,6 +389,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             : 'Включить',
                       ),
                     ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.swap_horiz),
+                    title: const Text('Свой номер для переводов Альфа-Банка'),
+                    subtitle: Text(
+                      _notificationStatus?.alfaRecipientMask == null
+                          ? 'Не задан'
+                          : 'Маска получателя: ${_notificationStatus!.alfaRecipientMask}',
+                    ),
+                    enabled:
+                        !_notificationBusy &&
+                        _notificationStatus?.enabled == true &&
+                        _notificationStatus?.ownerId ==
+                            ref.read(authNavigationProvider).userId,
+                    onTap: _configureAlfaRecipient,
                   ),
                   ListTile(
                     leading: const Icon(Icons.notification_add_outlined),
