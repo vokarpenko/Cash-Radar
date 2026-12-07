@@ -604,7 +604,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Ameria, ACBA, Альфа-Банк · XLSX; Сбербанк · PDF; Райффайзенбанк и CashRadar · CSV. До 1 МиБ и 500 операций.',
+                        'Ameria, ACBA · XLSX; Альфа-Банк · XLSX и PDF; Сбербанк · PDF; Райффайзенбанк и CashRadar · CSV. До 1 МиБ и 500 операций.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
@@ -935,6 +935,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                         'acba_xlsx_v1' => 'ACBA XLSX',
                         'acba_account_xlsx_v1' => 'ACBA · счёт XLSX',
                         'alfa_xlsx_v1' => 'Альфа-Банк XLSX',
+                        'alfa_pdf_v1' => 'Альфа-Банк PDF',
                         'sber_pdf_v1' => 'Сбербанк PDF',
                         'raiffeisen_csv_v1' => 'Райффайзенбанк CSV',
                         _ => 'CashRadar CSV',

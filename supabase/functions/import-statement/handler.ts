@@ -1,4 +1,5 @@
 import { parseAlfaXlsx } from "./alfa.ts";
+import { parseAlfaPdf } from "./alfa-pdf.ts";
 import { parseAcbaXlsx } from "./acba.ts";
 import { isAcbaAccountHeader, parseAcbaAccountXlsx } from "./acba-account.ts";
 import { readXlsx } from "./xlsx.ts";
@@ -207,10 +208,14 @@ export async function handleImport(
           "Выберите счёт соответствующего банка.",
         );
       }
-      if ((format === "pdf") !== (bankCode === "sber_ru")) {
+      if (
+        (format === "pdf" &&
+          !["sber_ru", "alfa_ru"].includes(bankCode ?? "")) ||
+        (bankCode === "sber_ru" && format !== "pdf")
+      ) {
         throw new HttpError(
           400,
-          "PDF-выписку Сбербанка импортируйте на счёт Сбербанка.",
+          "PDF-выписку импортируйте на счёт соответствующего банка.",
         );
       }
       if ((format === "raiffeisen_csv") !== (bankCode === "raiffeisen_ru")) {
@@ -263,7 +268,9 @@ export async function handleImport(
     } else if (format === "raiffeisen_csv") {
       parsed = parseRaiffeisenCsv(bytes, account.currency, categories);
     } else if (format === "pdf") {
-      parsed = await parseSberPdf(bytes, account.currency, categories);
+      parsed = bankCode === "alfa_ru"
+        ? await parseAlfaPdf(bytes, account.currency, categories)
+        : await parseSberPdf(bytes, account.currency, categories);
     } else {
       const content = format === "encrypted_xlsx"
         ? await decryptAcba(bytes, body.password)
@@ -290,7 +297,7 @@ export async function handleImport(
       : format === "raiffeisen_csv"
       ? "raiffeisen_csv_v1"
       : format === "pdf"
-      ? "sber_pdf_v1"
+      ? bankCode === "alfa_ru" ? "alfa_pdf_v1" : "sber_pdf_v1"
       : bankCode === "alfa_ru"
       ? "alfa_xlsx_v1"
       : bankCode === "acba_am"
