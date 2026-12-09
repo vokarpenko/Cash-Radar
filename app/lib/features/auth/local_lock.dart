@@ -445,66 +445,159 @@ class _LocalLockGateState extends State<LocalLockGate>
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (!_locked) return widget.child;
+    const foreground = Colors.white;
+    Widget keyButton(Widget child, VoidCallback? onTap, String label) =>
+        Semantics(
+          button: true,
+          label: label,
+          child: InkResponse(
+            onTap: onTap,
+            radius: 38,
+            child: SizedBox(width: 72, height: 64, child: Center(child: child)),
+          ),
+        );
+    void addDigit(String digit) {
+      if (_checkingPin || _pin.text.length >= 4) return;
+      setState(() {
+        _pin.text += digit;
+        _error = null;
+      });
+      if (_pin.text.length == 4) _unlockPin();
+    }
+
     return Scaffold(
+      backgroundColor: const Color(0xff101010),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
+            constraints: const BoxConstraints(maxWidth: 420),
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'Разблокировка CashRadar',
-                    style: Theme.of(context).textTheme.titleLarge,
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Войти в аккаунт заново',
+                      color: foreground,
+                      onPressed: () async {
+                        final owner = widget.owner;
+                        try {
+                          await widget.signOut();
+                          await LocalLockStore.remove(owner);
+                        } catch (_) {
+                          if (mounted) {
+                            setState(
+                              () => _error = 'Не удалось выйти из аккаунта.',
+                            );
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.logout),
+                    ),
                   ),
-                  const SizedBox(height: 24),
-                  TextField(
-                    controller: _pin,
-                    obscureText: true,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(4),
-                    ],
-                    decoration: const InputDecoration(labelText: 'PIN-код'),
-                    onSubmitted: (_) => _unlockPin(),
+                  const Spacer(flex: 2),
+                  const Text(
+                    'Введите\nкороткий код',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 29,
+                      fontWeight: FontWeight.w700,
+                      height: 1.18,
+                    ),
                   ),
-                  if (_error != null)
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                  const Spacer(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(
+                      4,
+                      (index) => Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 8),
+                        width: 13,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: index < _pin.text.length
+                              ? foreground
+                              : Colors.white30,
+                        ),
                       ),
                     ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: _unlockPin,
-                    child: const Text('Открыть'),
                   ),
-                  if (_biometric)
-                    TextButton.icon(
-                      onPressed: _unlockBiometric,
-                      icon: const Icon(Icons.fingerprint),
-                      label: const Text('Биометрия'),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.redAccent),
+                      ),
                     ),
-                  TextButton(
-                    onPressed: () async {
-                      final owner = widget.owner;
-                      try {
-                        await widget.signOut();
-                        await LocalLockStore.remove(owner);
-                      } catch (_) {
-                        if (mounted) {
-                          setState(
-                            () => _error = 'Не удалось выйти из аккаунта.',
-                          );
-                        }
-                      }
-                    },
-                    child: const Text('Забыли PIN? Войти заново'),
+                  const Spacer(flex: 2),
+                  for (var row = 0; row < 3; row++)
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          for (var column = 1; column <= 3; column++)
+                            keyButton(
+                              Text(
+                                '${row * 3 + column}',
+                                style: const TextStyle(
+                                  color: foreground,
+                                  fontSize: 32,
+                                ),
+                              ),
+                              () => addDigit('${row * 3 + column}'),
+                              '${row * 3 + column}',
+                            ),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        keyButton(
+                          Icon(
+                            Icons.fingerprint,
+                            color: _biometric ? foreground : Colors.transparent,
+                            size: 30,
+                          ),
+                          _biometric ? _unlockBiometric : null,
+                          'Биометрия',
+                        ),
+                        keyButton(
+                          const Text(
+                            '0',
+                            style: TextStyle(color: foreground, fontSize: 32),
+                          ),
+                          () => addDigit('0'),
+                          '0',
+                        ),
+                        keyButton(
+                          const Icon(
+                            Icons.backspace_outlined,
+                            color: foreground,
+                          ),
+                          () {
+                            if (_pin.text.isNotEmpty && !_checkingPin) {
+                              setState(() {
+                                _pin.text = _pin.text.substring(
+                                  0,
+                                  _pin.text.length - 1,
+                                );
+                                _error = null;
+                              });
+                            }
+                          },
+                          'Удалить цифру',
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(height: 16),
                 ],
               ),
             ),
