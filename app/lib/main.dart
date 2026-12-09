@@ -13,6 +13,7 @@ import 'app/theme_preference.dart';
 import 'config/app_config.dart';
 import 'features/auth/auth_service.dart';
 import 'features/auth/fast_login.dart';
+import 'features/auth/local_lock.dart';
 import 'features/auth/secure_session_storage.dart';
 import 'health/health_screen.dart';
 
@@ -95,6 +96,7 @@ Future<Widget> _initializeApp() async {
     check: check,
     auth: auth,
     fastLogin: fastLogin,
+    localLockEnabled: localLockSupported,
     configurationError: configurationError,
     initialRecovery: initialRecovery,
     themePreferences: themePreferences,
@@ -204,6 +206,7 @@ class CashRadarApp extends StatelessWidget {
     this.check,
     this.auth,
     this.fastLogin,
+    this.localLockEnabled = false,
     this.configurationError,
     this.initialRecovery = false,
     this.themePreferences,
@@ -212,6 +215,7 @@ class CashRadarApp extends StatelessWidget {
   final HealthCheck? check;
   final AuthService? auth;
   final FastLoginController? fastLogin;
+  final bool localLockEnabled;
   final String? configurationError;
   final bool initialRecovery;
   final SharedPreferences? themePreferences;
@@ -233,6 +237,7 @@ class CashRadarApp extends StatelessWidget {
       overrides: [
         authServiceProvider.overrideWithValue(service),
         fastLoginProvider.overrideWithValue(fastLogin),
+        localLockEnabledProvider.overrideWithValue(localLockEnabled),
         initialRecoveryProvider.overrideWithValue(initialRecovery),
         themePreferencesProvider.overrideWithValue(themePreferences),
       ],

@@ -23,8 +23,8 @@
 Команды ниже принимают путь к защищённому файлу переменных и идентификатор тестового проекта.
 
 ```sh
-npx --yes supabase@3 secrets set --env-file "$FAST_LOGIN_ENV_FILE" --project-ref "$FAST_LOGIN_TEST_PROJECT"
-npx --yes supabase@3 functions deploy fast-login --no-verify-jwt --project-ref "$FAST_LOGIN_TEST_PROJECT"
+npx --yes supabase@3 secrets set --env-file "$FAST_LOGIN_ENV_FILE" --remote="$FAST_LOGIN_TEST_PROJECT"
+npx --yes supabase@3 functions deploy fast-login --no-verify-jwt --use-api --remote="$FAST_LOGIN_TEST_PROJECT"
 ```
 
 При отзыве отдельного аккаунта оператор БД может вызвать `select private.fast_login_revoke_owner('<user-uuid>'::uuid);`. При ротации PIN pepper отзовите старые регистрации. При компрометации ключа OIDC отключите провайдер, отзовите выданные сессии и замените ключ. Проверьте, что GoTrue использует новый `kid`, прежде чем вновь подключать установки. Отключение провайдера останавливает новый обмен. Для прекращения обновления уже выданных сессий нужен отдельный отзыв.

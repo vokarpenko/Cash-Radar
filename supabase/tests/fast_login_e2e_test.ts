@@ -1,10 +1,15 @@
 import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { jwtClaims, signingMessage } from "../functions/fast-login/crypto.ts";
 
-const api = Deno.env.get("CASHRADAR_TEST_API_URL");
-const endpoint = Deno.env.get("CASHRADAR_TEST_FAST_URL");
-const anon = Deno.env.get("SUPABASE_ANON_KEY");
-const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+function testEnvironment(variable: string): string | undefined {
+  const permission = Deno.permissions.querySync({ name: "env", variable });
+  return permission.state === "granted" ? Deno.env.get(variable) : undefined;
+}
+
+const api = testEnvironment("CASHRADAR_TEST_API_URL");
+const endpoint = testEnvironment("CASHRADAR_TEST_FAST_URL");
+const anon = testEnvironment("SUPABASE_ANON_KEY");
+const service = testEnvironment("SUPABASE_SERVICE_ROLE_KEY");
 
 function local(url: string | undefined): url is string {
   return !!url && ["127.0.0.1", "localhost"].includes(new URL(url).hostname);

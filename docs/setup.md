@@ -106,7 +106,7 @@ npx --yes supabase@3 db push --remote
 
 ## Автоматическая публикация Supabase
 
-Workflow `.github/workflows/supabase-deploy.yml` проверяет pull request в `main`. После push или merge в `main` он повторяет проверки, применяет миграции и публикует `import-statement`, `gmail-collector`, `exchange-rates` и `categorize-merchant` в проект `mawljmoijqhcdbmszglq`. Проверки включают Flutter, Deno и локальный Supabase. Android-сборка и тесты запускаются локально. Запуски деплоя выполняются последовательно. Перед записью workflow сверяет текущий commit ветки.
+Workflow `.github/workflows/supabase-deploy.yml` проверяет pull request в `main`. После push или merge в `main` он повторяет проверки, применяет миграции и публикует `import-statement`, `gmail-collector`, `exchange-rates`, `categorize-merchant` и `fast-login` в проект `mawljmoijqhcdbmszglq`. Для быстрого входа один раз настройте секреты и провайдер OIDC. Проверки включают Flutter, Deno и локальный Supabase. Android-сборка и тесты запускаются локально. Запуски деплоя выполняются последовательно. Перед записью workflow сверяет текущий commit ветки.
 
 Однократная настройка владельцем репозитория:
 

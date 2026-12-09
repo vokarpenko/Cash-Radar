@@ -132,3 +132,5 @@ jobs:
         run: supabase functions deploy exchange-rates --remote="$PROJECT_REF" --use-api --yes
       - name: Deploy AI categorization
         run: supabase functions deploy categorize-merchant --remote="$PROJECT_REF" --use-api --yes
+      - name: Deploy Android fast sign-in
+        run: supabase functions deploy fast-login --remote="$PROJECT_REF" --use-api --no-verify-jwt --yes

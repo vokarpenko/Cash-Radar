@@ -472,7 +472,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 if (ref.watch(fastLoginProvider) case final controller?
                     when fastLoginEnabled || controller.record != null)
                   FastLoginSettings(controller: controller)
-                else if (localLockSupported) ...[
+                else if (ref.watch(localLockEnabledProvider)) ...[
                   ListTile(
                     leading: const Icon(Icons.lock_outline),
                     title: const Text('Установить или изменить PIN-код'),

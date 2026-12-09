@@ -27,6 +27,7 @@ const _protectedPaths = {
 final routerProvider = Provider<GoRouter>((ref) {
   final auth = ref.watch(authNavigationProvider);
   final fastLogin = auth.fastLogin;
+  final localLockEnabled = ref.watch(localLockEnabledProvider);
   final router = GoRouter(
     initialLocation: '/dashboard',
     refreshListenable: Listenable.merge([auth, fastLogin]),
@@ -97,9 +98,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         builder: (context, state, child) =>
-            localLockSupported &&
-                auth.userId != null &&
-                fastLogin?.record == null
+            localLockEnabled && auth.userId != null && fastLogin?.record == null
             ? LocalLockGate(
                 key: ValueKey(auth.userId),
                 owner: auth.userId!,
@@ -153,4 +152,4 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
   ref.onDispose(router.dispose);
   return router;
-}, dependencies: [authNavigationProvider]);
+}, dependencies: [authNavigationProvider, localLockEnabledProvider]);
