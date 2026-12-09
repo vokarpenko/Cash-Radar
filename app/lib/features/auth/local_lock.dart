@@ -90,9 +90,9 @@ Future<String?> _pinDialog(BuildContext context, String title) async {
         keyboardType: TextInputType.number,
         inputFormatters: [
           FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(6),
+          LengthLimitingTextInputFormatter(4),
         ],
-        decoration: const InputDecoration(labelText: '6 цифр'),
+        decoration: const InputDecoration(labelText: '4 цифры'),
         onChanged: (v) => pin = v,
       ),
       actions: [
@@ -102,7 +102,9 @@ Future<String?> _pinDialog(BuildContext context, String title) async {
         ),
         FilledButton(
           onPressed: () {
-            if (pin.length == 6) Navigator.pop(ctx, pin);
+            if (pin.length == 4) {
+              Navigator.pop(ctx, pin);
+            }
           },
           child: const Text('Продолжить'),
         ),
@@ -464,7 +466,7 @@ class _LocalLockGateState extends State<LocalLockGate>
                     keyboardType: TextInputType.number,
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(6),
+                      LengthLimitingTextInputFormatter(4),
                     ],
                     decoration: const InputDecoration(labelText: 'PIN-код'),
                     onSubmitted: (_) => _unlockPin(),
