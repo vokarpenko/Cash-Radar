@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/accounts/accounts_screen.dart';
 import '../features/analytics/analytics_screen.dart';
 import '../features/auth/auth_screen.dart';
+import '../features/auth/local_lock.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/imports/imports_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -61,7 +62,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       ShellRoute(
-        builder: (context, state, child) => AppShell(child: child),
+        builder: (context, state, child) =>
+            localLockSupported && auth.userId != null
+            ? LocalLockGate(
+                key: ValueKey(auth.userId),
+                owner: auth.userId!,
+                signOut: auth.auth.signOut,
+                child: AppShell(child: child),
+              )
+            : AppShell(child: child),
         routes: [
           GoRoute(
             path: '/dashboard',

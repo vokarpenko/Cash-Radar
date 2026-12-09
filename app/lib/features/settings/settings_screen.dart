@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../config/app_config.dart';
 import '../notifications/notification_bridge.dart';
+import '../auth/local_lock.dart';
 import '../../app/auth_navigation.dart';
 import '../categorization/rules_screen.dart';
 import 'categories_dialog.dart';
@@ -438,6 +439,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   onTap: _revokeAllNotificationDevices,
                 ),
                 const Divider(height: 1),
+                if (localLockSupported) ...[
+                  ListTile(
+                    leading: const Icon(Icons.lock_outline),
+                    title: const Text('Установить или изменить PIN-код'),
+                    subtitle: const Text(
+                      'Защита приложения на этом устройстве',
+                    ),
+                    onTap: () {
+                      final owner = ref.read(authNavigationProvider).userId;
+                      if (owner != null) configureLocalLock(context, owner);
+                    },
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.fingerprint),
+                    title: const Text('Включить или отключить биометрию'),
+                    onTap: () {
+                      final owner = ref.read(authNavigationProvider).userId;
+                      if (owner != null) configureBiometrics(context, owner);
+                    },
+                  ),
+                  const Divider(height: 1),
+                ],
                 ListTile(
                   leading: const Icon(Icons.logout),
                   title: const Text('Выйти'),
