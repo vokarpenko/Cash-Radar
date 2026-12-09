@@ -69,8 +69,9 @@ class _NotificationTransactionFormState
     bool allowDuplicate = false,
   }) async {
     final internalTransfer =
-        widget.notification.kind == 'account_debit' ||
-        widget.notification.kind == 'account_credit' ||
+        (widget.notification.source == 'acba' &&
+            (widget.notification.kind == 'account_debit' ||
+                widget.notification.kind == 'account_credit')) ||
         widget.notification.kind == 'own_accounts';
     if (_saving ||
         account == null ||
@@ -174,8 +175,8 @@ class _NotificationTransactionFormState
     final item = widget.notification;
     final income = item.kind == 'credit' || item.kind == 'account_credit';
     final internalTransfer =
-        item.kind == 'account_debit' ||
-        item.kind == 'account_credit' ||
+        (item.source == 'acba' &&
+            (item.kind == 'account_debit' || item.kind == 'account_credit')) ||
         item.kind == 'own_accounts';
     final accounts = ref.watch(accountsProvider);
     final categories = ref.watch(transactionCategoriesProvider);

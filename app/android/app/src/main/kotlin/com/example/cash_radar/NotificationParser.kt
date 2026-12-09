@@ -31,6 +31,7 @@ object NotificationParser {
     private val raiffOutgoingTitle = Regex("(?iu)^Перевели со сч[её]та\\s*\\*([0-9]{4})$")
     private val raiffIncoming = Regex("(?iu)^\\+\\s*([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\s+от\\s+\\+?([0-9]{11,15})(?:,\\s*.{1,300})?$")
     private val raiffOutgoing = Regex("(?iu)^-\\s*([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\s+по номеру телефона\\s+\\+?([0-9]{11,15})(?:,\\s*.{1,300})?$")
+    private val raiffAccountDebit = Regex("(?iu)^-\\s*([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\.\\s*Теперь на сч[её]те\\s+[0-9 ]+(?:[.,][0-9]{1,2})?\\s*₽$")
     internal fun phoneHash(digits:String):String = java.security.MessageDigest.getInstance("SHA-256").digest(digits.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     private val alfaTransfer = Regex("(?i)^Перевод на сумму ([0-9]+(?:[.,][0-9]{1,2})?) (?:RUR|RUB|₽) из .{2,120} от .{2,120} по СБП\\.$")
     private val alfaOwnTransfer = Regex("(?iu)^Списание со сч[её]та\\s+[0-9]\\*+([0-9]{4})\\s+Perevod на ([0-9]+(?:[.,][0-9]{1,2})?)\\s+(?:RUR|RUB)\\s+Получатель\\s+([0-9]{3}\\*+[0-9]{4})\\s+([0-9]{2}\\.[0-9]{2}\\.[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
@@ -82,6 +83,10 @@ object NotificationParser {
         if (packageName == RAIFFEISEN) {
             val incoming=raiffIncomingTitle.matchEntire(t)
             val outgoing=raiffOutgoingTitle.matchEntire(t)
+            val debit=if (outgoing != null) raiffAccountDebit.matchEntire(text) else null
+            if (debit != null) {
+                return Event("raiffeisen", "account_debit", amount(debit.groupValues[1].replace(" ", "").replace(',', '.')) ?: return null, "RUB", "Перевод со счёта", outgoing!!.groupValues[1], postedAtMillis, "notification")
+            }
             val match=if (incoming != null) raiffIncoming.matchEntire(text) else raiffOutgoing.matchEntire(text)
             if (match == null || (incoming == null && outgoing == null)) return null
             val own=sbpPhoneHash != null && phoneHash(match.groupValues[2]) == sbpPhoneHash

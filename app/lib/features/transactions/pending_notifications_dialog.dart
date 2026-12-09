@@ -338,7 +338,7 @@ class _PendingNotificationsDialogState
       'card_transfer' => 'Перевод с карты',
       'own_transfer' => 'Перевод собственных средств',
       'own_accounts' => 'Перевод между своими счетами',
-      'account_debit' => 'Списание с карты',
+      'account_debit' => item.source == 'raiffeisen' ? 'Списание со счёта' : 'Списание с карты',
       'account_credit' => 'Зачисление на карту',
       _ => 'Покупка',
     };
