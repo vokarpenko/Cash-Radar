@@ -8,6 +8,7 @@ import '../features/accounts/accounts_repository.dart';
 import '../features/analytics/analytics_repository.dart';
 import '../features/analytics/period_report.dart';
 import '../features/auth/auth_service.dart';
+import '../features/auth/fast_login.dart';
 import '../features/categorization/rules_repository.dart';
 import '../features/imports/import_repository.dart';
 import '../features/notifications/notification_bridge.dart';
@@ -30,10 +31,15 @@ class AuthNavigation extends ChangeNotifier {
     this.auth, {
     required bool initialRecovery,
     required this.onIdentityChanged,
+    this.fastLogin,
   }) : hasSession = auth.hasSession,
        userId = auth.userId,
        recovery = initialRecovery && auth.hasSession {
-    unawaited(NotificationBridge.syncOwner(userId).catchError((_) {}));
+    unawaited(
+      NotificationBridge.syncOwner(
+        userId ?? fastLogin?.record?.owner,
+      ).catchError((_) {}),
+    );
     _subscription = auth.changes.listen(
       _onChange,
       onError: (Object error, StackTrace stack) {
@@ -44,6 +50,7 @@ class AuthNavigation extends ChangeNotifier {
   }
 
   final AuthService auth;
+  final FastLoginController? fastLogin;
   final VoidCallback onIdentityChanged;
   late final StreamSubscription<AuthState> _subscription;
   bool hasSession;
@@ -56,7 +63,11 @@ class AuthNavigation extends ChangeNotifier {
     final nextId = valid ? state.session!.user.id : null;
     if (userId != nextId) {
       userId = nextId;
-      unawaited(NotificationBridge.syncOwner(nextId).catchError((_) {}));
+      unawaited(
+        NotificationBridge.syncOwner(
+          nextId ?? fastLogin?.record?.owner,
+        ).catchError((_) {}),
+      );
       onIdentityChanged();
     }
     hasSession = valid;
@@ -83,6 +94,7 @@ final authNavigationProvider = Provider<AuthNavigation>(
     final controller = AuthNavigation(
       ref.watch(authServiceProvider),
       initialRecovery: ref.watch(initialRecoveryProvider),
+      fastLogin: ref.watch(fastLoginProvider),
       onIdentityChanged: () {
         ref.invalidate(accountsProvider);
         ref.invalidate(monthlyAnalyticsProvider);
@@ -107,6 +119,7 @@ final authNavigationProvider = Provider<AuthNavigation>(
   dependencies: [
     authServiceProvider,
     initialRecoveryProvider,
+    fastLoginProvider,
     accountsProvider,
     monthlyAnalyticsProvider,
     periodReportProvider,

@@ -9,6 +9,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../config/app_config.dart';
 import '../notifications/notification_bridge.dart';
 import '../auth/local_lock.dart';
+import '../auth/auth_service.dart';
+import '../auth/fast_login.dart';
+import '../auth/fast_login_settings.dart';
 import '../../app/auth_navigation.dart';
 import '../categorization/rules_screen.dart';
 import 'categories_dialog.dart';
@@ -264,10 +267,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
-  Future<void> _signOut() async {
+  Future<void> _signOut({bool everywhere = false}) async {
+    final auth = ref.read(authServiceProvider);
+    if (everywhere && auth is SupabaseAuthService) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Выйти на всех устройствах?'),
+          content: const Text(
+            'Сессии и быстрый вход на подключённых устройствах будут отозваны.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Выйти'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     setState(() => _signingOut = true);
     try {
-      await ref.read(authServiceProvider).signOut();
+      if (everywhere && auth is SupabaseAuthService) {
+        await auth.signOutEverywhere();
+      } else {
+        await auth.signOut();
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -439,7 +469,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   onTap: _revokeAllNotificationDevices,
                 ),
                 const Divider(height: 1),
-                if (localLockSupported) ...[
+                if (ref.watch(fastLoginProvider) case final controller?
+                    when fastLoginEnabled || controller.record != null)
+                  FastLoginSettings(controller: controller)
+                else if (localLockSupported) ...[
                   ListTile(
                     leading: const Icon(Icons.lock_outline),
                     title: const Text('Установить или изменить PIN-код'),
@@ -467,8 +500,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   title: const Text('Выйти'),
                   subtitle: const Text('Завершить сессию на этом устройстве'),
                   enabled: !_signingOut,
-                  onTap: _signingOut ? null : _signOut,
+                  onTap: _signingOut ? null : () => _signOut(),
                 ),
+                if (ref.watch(authServiceProvider) is SupabaseAuthService)
+                  ListTile(
+                    leading: const Icon(Icons.devices),
+                    title: const Text('Выйти на всех устройствах'),
+                    onTap: _signingOut
+                        ? null
+                        : () => _signOut(everywhere: true),
+                  ),
               ],
             ),
           ),

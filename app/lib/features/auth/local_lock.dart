@@ -77,7 +77,10 @@ class LocalLockStore {
   }
 }
 
-Future<String?> _pinDialog(BuildContext context, String title) async {
+Future<String?> showFourDigitPinDialog(
+  BuildContext context,
+  String title,
+) async {
   var pin = '';
   return showDialog<String>(
     context: context,
@@ -118,7 +121,10 @@ Future<void> configureLocalLock(BuildContext context, String owner) async {
     final existing = await LocalLockStore.read(owner);
     if (!context.mounted) return;
     if (existing != null) {
-      final old = await _pinDialog(context, 'Введите текущий PIN-код');
+      final old = await showFourDigitPinDialog(
+        context,
+        'Введите текущий PIN-код',
+      );
       if (old == null || !context.mounted) return;
       if (!await LocalLockStore.verify(owner, old)) {
         if (context.mounted) {
@@ -132,9 +138,9 @@ Future<void> configureLocalLock(BuildContext context, String owner) async {
       }
     }
     if (!context.mounted) return;
-    final pin = await _pinDialog(context, 'Придумайте PIN-код');
+    final pin = await showFourDigitPinDialog(context, 'Придумайте PIN-код');
     if (pin == null || !context.mounted) return;
-    final confirm = await _pinDialog(context, 'Повторите PIN-код');
+    final confirm = await showFourDigitPinDialog(context, 'Повторите PIN-код');
     if (confirm == null || !context.mounted) return;
     if (pin != confirm) {
       ScaffoldMessenger.of(
@@ -204,7 +210,10 @@ Future<void> configureBiometrics(BuildContext context, String owner) async {
       );
       return;
     }
-    final pin = await _pinDialog(context, 'Введите текущий PIN-код');
+    final pin = await showFourDigitPinDialog(
+      context,
+      'Введите текущий PIN-код',
+    );
     if (pin == null || !context.mounted) return;
     if (!await LocalLockStore.verify(owner, pin)) {
       if (context.mounted) {
@@ -266,10 +275,12 @@ class LocalLockGate extends StatefulWidget {
     required this.owner,
     required this.child,
     required this.signOut,
+    this.offerSetup = true,
   });
   final String owner;
   final Widget child;
   final Future<void> Function() signOut;
+  final bool offerSetup;
   @override
   State<LocalLockGate> createState() => _LocalLockGateState();
 }
@@ -318,7 +329,7 @@ class _LocalLockGateState extends State<LocalLockGate>
         _loading = false;
       });
       if (_locked && _biometric) _unlockBiometric();
-      if (!_hasPin) {
+      if (!_hasPin && widget.offerSetup) {
         WidgetsBinding.instance.addPostFrameCallback((_) async {
           if (!mounted) return;
           final yes = await showDialog<bool>(
@@ -445,6 +456,64 @@ class _LocalLockGateState extends State<LocalLockGate>
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (!_locked) return widget.child;
+    return PinUnlockView(
+      digits: _pin.text.length,
+      error: _error,
+      onDigit: _checkingPin
+          ? null
+          : (digit) {
+              if (_pin.text.length >= 4) return;
+              setState(() {
+                _pin.text += digit;
+                _error = null;
+              });
+              if (_pin.text.length == 4) _unlockPin();
+            },
+      onDelete: _checkingPin
+          ? null
+          : () {
+              if (_pin.text.isEmpty) return;
+              setState(() {
+                _pin.text = _pin.text.substring(0, _pin.text.length - 1);
+                _error = null;
+              });
+            },
+      onBiometric: _biometric ? _unlockBiometric : null,
+      onPassword: () async {
+        final owner = widget.owner;
+        try {
+          await widget.signOut();
+          await LocalLockStore.remove(owner);
+        } catch (_) {
+          if (mounted) {
+            setState(() => _error = 'Не удалось выйти из аккаунта.');
+          }
+        }
+      },
+    );
+  }
+}
+
+class PinUnlockView extends StatelessWidget {
+  const PinUnlockView({
+    super.key,
+    required this.digits,
+    required this.onDigit,
+    required this.onDelete,
+    required this.onPassword,
+    this.onBiometric,
+    this.error,
+  });
+
+  final int digits;
+  final ValueChanged<String>? onDigit;
+  final VoidCallback? onDelete;
+  final VoidCallback onPassword;
+  final VoidCallback? onBiometric;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
     const foreground = Colors.white;
     Widget keyButton(Widget child, VoidCallback? onTap, String label) =>
         Semantics(
@@ -456,15 +525,6 @@ class _LocalLockGateState extends State<LocalLockGate>
             child: SizedBox(width: 72, height: 64, child: Center(child: child)),
           ),
         );
-    void addDigit(String digit) {
-      if (_checkingPin || _pin.text.length >= 4) return;
-      setState(() {
-        _pin.text += digit;
-        _error = null;
-      });
-      if (_pin.text.length == 4) _unlockPin();
-    }
-
     return Scaffold(
       backgroundColor: const Color(0xff101010),
       body: SafeArea(
@@ -480,19 +540,7 @@ class _LocalLockGateState extends State<LocalLockGate>
                     child: IconButton(
                       tooltip: 'Войти в аккаунт заново',
                       color: foreground,
-                      onPressed: () async {
-                        final owner = widget.owner;
-                        try {
-                          await widget.signOut();
-                          await LocalLockStore.remove(owner);
-                        } catch (_) {
-                          if (mounted) {
-                            setState(
-                              () => _error = 'Не удалось выйти из аккаунта.',
-                            );
-                          }
-                        }
-                      },
+                      onPressed: onPassword,
                       icon: const Icon(Icons.logout),
                     ),
                   ),
@@ -518,18 +566,16 @@ class _LocalLockGateState extends State<LocalLockGate>
                         height: 13,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: index < _pin.text.length
-                              ? foreground
-                              : Colors.white30,
+                          color: index < digits ? foreground : Colors.white30,
                         ),
                       ),
                     ),
                   ),
-                  if (_error != null)
+                  if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Text(
-                        _error!,
+                        error!,
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: Colors.redAccent),
                       ),
@@ -549,7 +595,9 @@ class _LocalLockGateState extends State<LocalLockGate>
                                   fontSize: 32,
                                 ),
                               ),
-                              () => addDigit('${row * 3 + column}'),
+                              onDigit == null
+                                  ? null
+                                  : () => onDigit!('${row * 3 + column}'),
                               '${row * 3 + column}',
                             ),
                         ],
@@ -562,10 +610,12 @@ class _LocalLockGateState extends State<LocalLockGate>
                         keyButton(
                           Icon(
                             Icons.fingerprint,
-                            color: _biometric ? foreground : Colors.transparent,
+                            color: onBiometric != null
+                                ? foreground
+                                : Colors.transparent,
                             size: 30,
                           ),
-                          _biometric ? _unlockBiometric : null,
+                          onBiometric,
                           'Биометрия',
                         ),
                         keyButton(
@@ -573,7 +623,7 @@ class _LocalLockGateState extends State<LocalLockGate>
                             '0',
                             style: TextStyle(color: foreground, fontSize: 32),
                           ),
-                          () => addDigit('0'),
+                          onDigit == null ? null : () => onDigit!('0'),
                           '0',
                         ),
                         keyButton(
@@ -581,17 +631,7 @@ class _LocalLockGateState extends State<LocalLockGate>
                             Icons.backspace_outlined,
                             color: foreground,
                           ),
-                          () {
-                            if (_pin.text.isNotEmpty && !_checkingPin) {
-                              setState(() {
-                                _pin.text = _pin.text.substring(
-                                  0,
-                                  _pin.text.length - 1,
-                                );
-                                _error = null;
-                              });
-                            }
-                          },
+                          onDelete,
                           'Удалить цифру',
                         ),
                       ],

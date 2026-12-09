@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../features/accounts/accounts_screen.dart';
 import '../features/analytics/analytics_screen.dart';
 import '../features/auth/auth_screen.dart';
+import '../features/auth/fast_login.dart';
+import '../features/auth/fast_login_screen.dart';
 import '../features/auth/local_lock.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/imports/imports_screen.dart';
@@ -24,22 +26,44 @@ const _protectedPaths = {
 
 final routerProvider = Provider<GoRouter>((ref) {
   final auth = ref.watch(authNavigationProvider);
+  final fastLogin = auth.fastLogin;
   final router = GoRouter(
     initialLocation: '/dashboard',
-    refreshListenable: auth,
+    refreshListenable: Listenable.merge([auth, fastLogin]),
     redirect: (context, state) {
       final path = state.uri.path;
       if (auth.hasSession && auth.recovery) {
         return path == '/auth/recovery' ? null : '/auth/recovery';
       }
+      if (fastLogin?.locked == true) {
+        if (path == '/fast-login') return null;
+        final from =
+            state.uri.queryParameters['from'] ??
+            (_protectedPaths.contains(path) ? path : null);
+        return Uri(
+          path: '/fast-login',
+          queryParameters: {
+            if (from != null && _protectedPaths.contains(from)) 'from': from,
+          },
+        ).toString();
+      }
       if (!auth.hasSession) {
         if (path == '/login') return null;
+        if (path == '/fast-login') {
+          final from = state.uri.queryParameters['from'];
+          return Uri(
+            path: '/login',
+            queryParameters: {
+              if (from != null && _protectedPaths.contains(from)) 'from': from,
+            },
+          ).toString();
+        }
         final from = _protectedPaths.contains(path)
             ? '?from=${Uri.encodeQueryComponent(path)}'
             : '';
         return '/login$from';
       }
-      if (path == '/login') {
+      if (path == '/login' || path == '/fast-login') {
         final from = state.uri.queryParameters['from'];
         return from != null && _protectedPaths.contains(from)
             ? from
@@ -51,8 +75,18 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/login',
-        builder: (context, state) => AuthScreen(auth: auth.auth),
+        builder: (context, state) => AuthScreen(
+          auth: auth.auth,
+          onFastLogin: fastLogin?.record != null && fastLoginEnabled
+              ? fastLogin!.showFastLogin
+              : null,
+        ),
       ),
+      if (fastLogin != null)
+        GoRoute(
+          path: '/fast-login',
+          builder: (context, state) => FastLoginScreen(controller: fastLogin),
+        ),
       GoRoute(
         path: '/auth/recovery',
         builder: (context, state) => AuthScreen(
@@ -63,10 +97,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         builder: (context, state, child) =>
-            localLockSupported && auth.userId != null
+            localLockSupported &&
+                auth.userId != null &&
+                fastLogin?.record == null
             ? LocalLockGate(
                 key: ValueKey(auth.userId),
                 owner: auth.userId!,
+                offerSetup: fastLogin == null || !fastLoginEnabled,
                 signOut: auth.auth.signOut,
                 child: AppShell(child: child),
               )

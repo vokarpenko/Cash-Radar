@@ -424,3 +424,8 @@ enabled = true
 # formatted with uppercase keywords, indent 2, max width 180, trailing commas,
 # and column/key alignment. Set to "null" to emit raw, unformatted SQL.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
+
+[functions.fast-login]
+# Enrollment and management verify the user JWT in the function. A locked
+# installation has no user JWT and must prove possession of its device key.
+verify_jwt = false

@@ -12,11 +12,13 @@ class AuthScreen extends StatefulWidget {
     required this.auth,
     this.initialMode = AuthMode.signIn,
     this.onPasswordUpdated,
+    this.onFastLogin,
   });
 
   final AuthService auth;
   final AuthMode initialMode;
   final VoidCallback? onPasswordUpdated;
+  final VoidCallback? onFastLogin;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -237,6 +239,11 @@ class _AuthScreenState extends State<AuthScreen> {
                     : () => _switchMode(AuthMode.forgotPassword),
                 child: const Text('Забыли пароль?'),
               ),
+            ),
+          if (_mode == AuthMode.signIn && widget.onFastLogin != null)
+            TextButton(
+              onPressed: _busy ? null : widget.onFastLogin,
+              child: const Text('Вернуться к быстрому входу'),
             ),
           if (_message != null) ...[
             const SizedBox(height: 16),

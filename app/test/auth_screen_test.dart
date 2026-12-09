@@ -6,6 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fake_auth.dart';
 
 void main() {
+  final ordinaryPlatform = TargetPlatformVariant({TargetPlatform.linux});
+  void testOrdinaryWidget(String description, WidgetTesterCallback body) {
+    testWidgets(description, body, variant: ordinaryPlatform);
+  }
+
   late FakeAuth auth;
   setUp(() => auth = FakeAuth());
   tearDown(() => auth.controller.close());
@@ -21,7 +26,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).last, password);
   }
 
-  testWidgets('dismisses keyboard when tapping outside the form', (
+  testOrdinaryWidget('dismisses keyboard when tapping outside the form', (
     tester,
   ) async {
     await tester.pumpWidget(CashRadarApp(auth: auth));
@@ -33,7 +38,7 @@ void main() {
     expect(tester.testTextInput.isVisible, isFalse);
   });
 
-  testWidgets('toggles password visibility', (tester) async {
+  testOrdinaryWidget('toggles password visibility', (tester) async {
     await tester.pumpWidget(CashRadarApp(auth: auth));
     expect(
       tester.widget<TextField>(find.byType(TextField).last).obscureText,
@@ -53,7 +58,9 @@ void main() {
     );
   });
 
-  testWidgets('registers and asks for email confirmation', (tester) async {
+  testOrdinaryWidget('registers and asks for email confirmation', (
+    tester,
+  ) async {
     await tester.pumpWidget(CashRadarApp(auth: auth));
     await tester.tap(find.text('Создать аккаунт'));
     await tester.pumpAndSettle();
@@ -65,7 +72,7 @@ void main() {
     expect(find.text('Войти'), findsOneWidget);
   });
 
-  testWidgets(
+  testOrdinaryWidget(
     'signs in from the keyboard and protects the page after sign out',
     (tester) async {
       await tester.pumpWidget(CashRadarApp(auth: auth));
@@ -88,7 +95,7 @@ void main() {
     },
   );
 
-  testWidgets('requests recovery without disclosing account existence', (
+  testOrdinaryWidget('requests recovery without disclosing account existence', (
     tester,
   ) async {
     await tester.pumpWidget(CashRadarApp(auth: auth));
@@ -101,19 +108,20 @@ void main() {
     expect(find.textContaining('Если аккаунт существует'), findsOneWidget);
   });
 
-  testWidgets('recovery link requests a new password for an active session', (
-    tester,
-  ) async {
-    auth.active = true;
-    await tester.pumpWidget(CashRadarApp(auth: auth, initialRecovery: true));
-    await tester.enterText(find.byType(TextFormField), 'newpassword123');
-    await tester.tap(find.text('Сохранить пароль'));
-    await tester.pumpAndSettle();
-    expect(auth.passwordValue, 'newpassword123');
-    expect(find.byType(DashboardScreen), findsOneWidget);
-  });
+  testOrdinaryWidget(
+    'recovery link requests a new password for an active session',
+    (tester) async {
+      auth.active = true;
+      await tester.pumpWidget(CashRadarApp(auth: auth, initialRecovery: true));
+      await tester.enterText(find.byType(TextFormField), 'newpassword123');
+      await tester.tap(find.text('Сохранить пароль'));
+      await tester.pumpAndSettle();
+      expect(auth.passwordValue, 'newpassword123');
+      expect(find.byType(DashboardScreen), findsOneWidget);
+    },
+  );
 
-  testWidgets('rejects a short registration password', (tester) async {
+  testOrdinaryWidget('rejects a short registration password', (tester) async {
     await tester.pumpWidget(CashRadarApp(auth: auth));
     await tester.tap(find.text('Создать аккаунт'));
     await tester.pumpAndSettle();

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../notifications/notification_bridge.dart';
+import 'fast_login.dart';
 
 /// Isolates UI code from the authentication provider.
 abstract interface class AuthService {
@@ -15,8 +16,9 @@ abstract interface class AuthService {
 }
 
 class SupabaseAuthService implements AuthService {
-  SupabaseAuthService(this._client);
+  SupabaseAuthService(this._client, {this.fastLogin});
   final SupabaseClient _client;
+  final FastLoginController? fastLogin;
 
   String get _redirectUrl {
     if (kIsWeb) return '${Uri.base.origin}/';
@@ -55,11 +57,33 @@ class SupabaseAuthService implements AuthService {
   }
 
   @override
-  Future<void> signOut() async {
+  Future<void> signOut() => _signOut(SignOutScope.local);
+
+  Future<void> signOutEverywhere() => _signOut(SignOutScope.global);
+
+  Future<void> _signOut(SignOutScope scope) async {
     try {
       await NotificationBridge.disable(_client);
     } finally {
-      await _client.auth.signOut();
+      final controller = fastLogin;
+      final device = controller?.record?.device;
+      try {
+        if (scope == SignOutScope.local && device != null) {
+          // Explicit logout disables the installation. A lifecycle lock keeps it.
+          try {
+            await controller!.revoke(device);
+          } finally {
+            await controller!.forgetDevice(restoreOrdinary: false);
+          }
+        }
+      } finally {
+        try {
+          await _client.auth.signOut(scope: scope);
+        } finally {
+          await controller?.forgetDevice(restoreOrdinary: false);
+          controller?.resumeOrdinaryPersistence();
+        }
+      }
     }
   }
 
@@ -70,5 +94,6 @@ class SupabaseAuthService implements AuthService {
   @override
   Future<void> updatePassword(String password) async {
     await _client.auth.updateUser(UserAttributes(password: password));
+    await fastLogin?.forgetDevice();
   }
 }

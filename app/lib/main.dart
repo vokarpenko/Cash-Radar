@@ -12,6 +12,7 @@ import 'app/app_theme.dart';
 import 'app/theme_preference.dart';
 import 'config/app_config.dart';
 import 'features/auth/auth_service.dart';
+import 'features/auth/fast_login.dart';
 import 'features/auth/secure_session_storage.dart';
 import 'health/health_screen.dart';
 
@@ -26,6 +27,7 @@ Future<Widget> _initializeApp() async {
   var configurationError = config.validationError;
   HealthCheck? check;
   AuthService? auth;
+  FastLoginController? fastLogin;
   SharedPreferences? themePreferences;
   final initialRecovery = kIsWeb && Uri.base.queryParameters['recovery'] == '1';
 
@@ -36,12 +38,30 @@ Future<Widget> _initializeApp() async {
       // Theme storage is optional during startup.
     }
     try {
+      FastLoginRecord? record;
+      var storageAvailable = true;
+      if (fastLoginAndroid) {
+        try {
+          record = await FastLoginRecord.read(config.url);
+        } catch (_) {
+          // If the enrollment marker is unreadable, do not try a cached session.
+          storageAvailable = false;
+        }
+      }
+      final managedAndroid =
+          fastLoginAndroid &&
+          (fastLoginEnabled || record != null || !storageAvailable);
+      final storage = SecureSessionStorage(
+        config.url,
+        persistent: storageAvailable && record == null,
+      );
       await Supabase.initialize(
         url: config.url,
         publishableKey: config.publishableKey,
         debug: false,
         authOptions: FlutterAuthClientOptions(
-          localStorage: kIsWeb ? null : SecureSessionStorage(config.url),
+          autoRefreshToken: !managedAndroid,
+          localStorage: kIsWeb ? null : storage,
         ),
       );
       final client = Supabase.instance.client;
@@ -54,7 +74,15 @@ Future<Widget> _initializeApp() async {
           // The auth state determines whether to show sign-in after a failed refresh.
         }
       }
-      auth = SupabaseAuthService(client);
+      if (managedAndroid) {
+        fastLogin = FastLoginController(
+          config: config,
+          auth: client.auth,
+          storage: storage,
+          record: record,
+        );
+      }
+      auth = SupabaseAuthService(client, fastLogin: fastLogin);
       check = () async =>
           await Supabase.instance.client.rpc('cash_radar_health') == 'ok';
     } catch (_) {
@@ -66,6 +94,7 @@ Future<Widget> _initializeApp() async {
   return CashRadarApp(
     check: check,
     auth: auth,
+    fastLogin: fastLogin,
     configurationError: configurationError,
     initialRecovery: initialRecovery,
     themePreferences: themePreferences,
@@ -174,6 +203,7 @@ class CashRadarApp extends StatelessWidget {
     super.key,
     this.check,
     this.auth,
+    this.fastLogin,
     this.configurationError,
     this.initialRecovery = false,
     this.themePreferences,
@@ -181,6 +211,7 @@ class CashRadarApp extends StatelessWidget {
 
   final HealthCheck? check;
   final AuthService? auth;
+  final FastLoginController? fastLogin;
   final String? configurationError;
   final bool initialRecovery;
   final SharedPreferences? themePreferences;
@@ -201,6 +232,7 @@ class CashRadarApp extends StatelessWidget {
     return ProviderScope(
       overrides: [
         authServiceProvider.overrideWithValue(service),
+        fastLoginProvider.overrideWithValue(fastLogin),
         initialRecoveryProvider.overrideWithValue(initialRecovery),
         themePreferencesProvider.overrideWithValue(themePreferences),
       ],

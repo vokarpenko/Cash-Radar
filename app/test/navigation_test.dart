@@ -68,6 +68,11 @@ class EmptyTransactions implements TransactionsRepository {
 }
 
 void main() {
+  final ordinaryPlatform = TargetPlatformVariant({TargetPlatform.linux});
+  void testOrdinaryWidget(String description, WidgetTesterCallback body) {
+    testWidgets(description, body, variant: ordinaryPlatform);
+  }
+
   late FakeAuth auth;
   late ControlledAccounts accounts;
   setUp(() {
@@ -85,7 +90,7 @@ void main() {
     child: CashRadarApp(auth: auth),
   );
 
-  testWidgets('startup waits for session before showing the app', (
+  testOrdinaryWidget('startup waits for session before showing the app', (
     tester,
   ) async {
     final initialization = Completer<Widget>();
@@ -116,18 +121,19 @@ void main() {
     expect(find.byType(AuthScreen), findsNothing);
   });
 
-  testWidgets('startup completes its animation before showing a ready app', (
-    tester,
-  ) async {
-    await tester.pumpWidget(StartupApp(initialize: () async => app()));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('CashRadar'), findsOneWidget);
-    expect(find.byType(DashboardScreen), findsNothing);
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
-    expect(find.byType(DashboardScreen), findsOneWidget);
-  });
+  testOrdinaryWidget(
+    'startup completes its animation before showing a ready app',
+    (tester) async {
+      await tester.pumpWidget(StartupApp(initialize: () async => app()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('CashRadar'), findsOneWidget);
+      expect(find.byType(DashboardScreen), findsNothing);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byType(DashboardScreen), findsOneWidget);
+    },
+  );
 
   test('restores the selected theme when the app starts again', () async {
     SharedPreferences.setMockInitialValues({});
@@ -147,7 +153,9 @@ void main() {
     expect(after.read(appDarkModeProvider), isTrue);
   });
 
-  testWidgets('navigates between sections on a wide screen', (tester) async {
+  testOrdinaryWidget('navigates between sections on a wide screen', (
+    tester,
+  ) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     expect(find.byType(NavigationRail), findsOneWidget);
@@ -164,7 +172,7 @@ void main() {
     expect(find.byType(DashboardScreen), findsOneWidget);
   });
 
-  testWidgets('protects a direct route and restores it after login', (
+  testOrdinaryWidget('protects a direct route and restores it after login', (
     tester,
   ) async {
     auth.active = false;
@@ -184,7 +192,9 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.path, '/accounts');
   });
 
-  testWidgets('ignores an external redirect after login', (tester) async {
+  testOrdinaryWidget('ignores an external redirect after login', (
+    tester,
+  ) async {
     auth.active = false;
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
@@ -196,7 +206,7 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.path, '/dashboard');
   });
 
-  testWidgets('shows navigation on a narrow screen', (tester) async {
+  testOrdinaryWidget('shows navigation on a narrow screen', (tester) async {
     tester.view.physicalSize = const Size(390, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -234,7 +244,7 @@ void main() {
     );
   });
 
-  testWidgets('accounts show loading, error, retry and real values', (
+  testOrdinaryWidget('accounts show loading, error, retry and real values', (
     tester,
   ) async {
     await tester.pumpWidget(app());
@@ -262,7 +272,7 @@ void main() {
     expect(find.text('0.00 AMD'), findsOneWidget);
   });
 
-  testWidgets('accounts show an empty state', (tester) async {
+  testOrdinaryWidget('accounts show an empty state', (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     GoRouter.of(tester.element(find.byType(AppShell))).go('/accounts');
@@ -272,30 +282,31 @@ void main() {
     expect(find.text('Счетов пока нет'), findsOneWidget);
   });
 
-  testWidgets('hides previous account data immediately when identity changes', (
-    tester,
-  ) async {
-    await tester.pumpWidget(app());
-    await tester.pumpAndSettle();
-    GoRouter.of(tester.element(find.byType(AppShell))).go('/accounts');
-    await tester.pump();
-    accounts.requests.single.complete([
-      const AccountSummary(
-        id: '1',
-        name: 'Личный счёт A',
-        type: 'cash',
-        currency: 'AMD',
-      ),
-    ]);
-    await tester.pumpAndSettle();
-    expect(find.text('Личный счёт A'), findsOneWidget);
-    auth.changeUser('different-user');
-    await tester.pump();
-    expect(find.text('Личный счёт A'), findsNothing);
-    expect(find.byType(SkeletonList), findsOneWidget);
-    expect(accounts.requests, hasLength(2));
-    accounts.requests.last.complete([]);
-    await tester.pumpAndSettle();
-    expect(find.text('Счетов пока нет'), findsOneWidget);
-  });
+  testOrdinaryWidget(
+    'hides previous account data immediately when identity changes',
+    (tester) async {
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      GoRouter.of(tester.element(find.byType(AppShell))).go('/accounts');
+      await tester.pump();
+      accounts.requests.single.complete([
+        const AccountSummary(
+          id: '1',
+          name: 'Личный счёт A',
+          type: 'cash',
+          currency: 'AMD',
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Личный счёт A'), findsOneWidget);
+      auth.changeUser('different-user');
+      await tester.pump();
+      expect(find.text('Личный счёт A'), findsNothing);
+      expect(find.byType(SkeletonList), findsOneWidget);
+      expect(accounts.requests, hasLength(2));
+      accounts.requests.last.complete([]);
+      await tester.pumpAndSettle();
+      expect(find.text('Счетов пока нет'), findsOneWidget);
+    },
+  );
 }

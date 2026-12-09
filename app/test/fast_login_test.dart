@@ -1,0 +1,258 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:cash_radar/config/app_config.dart';
+import 'package:cash_radar/features/auth/fast_login.dart';
+import 'package:cash_radar/features/auth/fast_login_screen.dart';
+import 'package:cash_radar/features/auth/secure_session_storage.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+const _device = 'b84f1897-93f4-4b6e-9494-865285097e9c';
+const _owner = '7b2efe4a-4ab1-4b3c-b4ef-2686fa1ec9e4';
+const _challenge = 'd1702994-d89b-446e-91d8-33bddb519180';
+const _config = AppConfig(
+  url: 'https://cashradar.test',
+  publishableKey: 'test-key',
+);
+
+class _Keys extends FastLoginKeys {
+  Uint8List? signed;
+  String? code;
+
+  @override
+  Future<String> sign(String id, String kind, Uint8List message) async {
+    if (code case final failure?) throw FastLoginException(failure);
+    signed = message;
+    return 'synthetic-signature';
+  }
+
+  @override
+  Future<void> cancel() async {}
+}
+
+class _Fixture {
+  _Fixture({required this.onVerify, bool biometric = false}) {
+    sdk = GoTrueClient(
+      url: '${_config.url}/auth/v1',
+      autoRefreshToken: false,
+      httpClient: MockClient((request) async {
+        sdkRequests.add(request.url.path);
+        return http.Response('', 204);
+      }),
+    );
+    controller = FastLoginController(
+      config: _config,
+      auth: sdk,
+      storage: storage,
+      record: FastLoginRecord(_device, _owner, biometric ? _device : null),
+      keys: keys,
+      enabled: true,
+      api: FastLoginApi(
+        _config,
+        client: MockClient((request) async {
+          expect(request.headers['authorization'], isNull);
+          final payload = jsonDecode(request.body) as Map;
+          requests.add(payload);
+          if (payload['action'] == 'challenge') {
+            return http.Response(
+              jsonEncode({
+                'challenge': _challenge,
+                'nonce': 'test-nonce',
+                'audience': 'test-app',
+              }),
+              200,
+            );
+          }
+          return onVerify();
+        }),
+      ),
+    );
+    controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+  }
+
+  final Future<http.Response> Function() onVerify;
+  final storage = SecureSessionStorage(_config.url, persistent: false);
+  final keys = _Keys();
+  late final GoTrueClient sdk;
+  late final FastLoginController controller;
+  final requests = <Map>[];
+  final sdkRequests = <String>[];
+
+  void dispose() {
+    controller.dispose();
+    sdk.dispose();
+  }
+}
+
+http.Response _session() {
+  String segment(Map data) =>
+      base64Url.encode(utf8.encode(jsonEncode(data))).replaceAll('=', '');
+  final expiry = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+  final access =
+      "${segment({'alg': 'HS256'})}.${segment({'exp': expiry})}.c2ln";
+  return http.Response(
+    jsonEncode({
+      'session': {
+        'access_token': access,
+        'token_type': 'bearer',
+        'refresh_token': 'synthetic-refresh',
+        'expires_in': 3600,
+        'user': {
+          'id': _owner,
+          'aud': 'authenticated',
+          'created_at': '2026-01-01T00:00:00.000Z',
+          'app_metadata': <String, dynamic>{},
+          'user_metadata': <String, dynamic>{},
+        },
+      },
+    }),
+    200,
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'enrolled startup never reads or persists a cached Supabase session',
+    () async {
+      final storageValues = {
+        'cash_radar_auth_cashradar.test': 'previous-session',
+      };
+      const secureChannel = MethodChannel(
+        'plugins.it_nomadsurahman.com/flutter_secure_storage',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(secureChannel, (call) async {
+        calls.add(call.method);
+        return storageValues[(call.arguments as Map)['key']];
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(secureChannel, null),
+      );
+      final storage = SecureSessionStorage(_config.url, persistent: false);
+      await storage.initialize();
+      expect(await storage.accessToken(), isNull);
+      expect(await storage.hasAccessToken(), isFalse);
+      await storage.persistSession('fresh-session');
+      expect(calls, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'four digits submit PIN and protected session is absent until proof returns',
+    (tester) async {
+      final response = Completer<http.Response>();
+      final fixture = _Fixture(onVerify: () => response.future);
+      await tester.pumpWidget(
+        MaterialApp(home: FastLoginScreen(controller: fixture.controller)),
+      );
+      expect(fixture.controller.locked, isTrue);
+      for (final digit in ['0', '0', '7']) {
+        await tester.tap(find.text(digit));
+      }
+      expect(fixture.requests, isEmpty);
+      await tester.tap(find.text('4'));
+      await tester.pump();
+      expect(fixture.sdk.currentSession, isNull);
+      expect(fixture.sdkRequests, isEmpty);
+      expect(fixture.requests.last['pin'], '0074');
+      expect(jsonDecode(utf8.decode(fixture.keys.signed!)), [
+        'CashRadar fast login v1',
+        'test-app',
+        'pin',
+        _device,
+        _challenge,
+        'test-nonce',
+        '0074',
+      ]);
+      response.complete(_session());
+      await tester.pump();
+      expect(fixture.sdk.currentSession?.user.id, _owner);
+      expect(fixture.controller.locked, isFalse);
+      expect(fixture.sdkRequests, isEmpty);
+
+      fixture.controller.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      expect(fixture.sdk.currentSession, isNull);
+      expect(fixture.controller.locked, isTrue);
+      await tester.pump();
+      fixture.controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(fixture.sdk.currentSession, isNull);
+      expect(fixture.sdkRequests, ['/auth/v1/logout']);
+      await tester.pumpWidget(const SizedBox());
+      fixture.dispose();
+      await tester.pump(Duration.zero);
+    },
+  );
+
+  testWidgets('background interruption invalidates an in-flight result', (
+    tester,
+  ) async {
+    final response = Completer<http.Response>();
+    final fixture = _Fixture(onVerify: () => response.future);
+    await tester.pumpWidget(
+      MaterialApp(home: FastLoginScreen(controller: fixture.controller)),
+    );
+    for (final digit in ['1', '2', '3', '4']) {
+      await tester.tap(find.text(digit));
+    }
+    await tester.pump();
+    expect(fixture.requests.last['action'], 'verify');
+    fixture.controller.didChangeAppLifecycleState(AppLifecycleState.hidden);
+    fixture.controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    response.complete(_session());
+    await tester.pump();
+    expect(fixture.sdk.currentSession, isNull);
+    expect(fixture.sdkRequests, isEmpty);
+    expect(fixture.controller.locked, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+  });
+
+  testWidgets(
+    'biometric cancellation, key invalidation and network failure leave password and PIN available',
+    (tester) async {
+      final fixture = _Fixture(
+        biometric: true,
+        onVerify: () async {
+          throw http.ClientException('network unavailable');
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(home: FastLoginScreen(controller: fixture.controller)),
+      );
+      for (final code in ['cancelled', 'biometric_changed']) {
+        fixture.keys.code = code;
+        await tester.tap(find.byIcon(Icons.fingerprint));
+        await tester.pump();
+        expect(find.text(FastLoginException(code).message), findsOneWidget);
+        expect(fixture.sdk.currentSession, isNull);
+        expect(fixture.requests.last['action'], 'challenge');
+      }
+      fixture.keys.code = null;
+      for (final digit in ['1', '2', '3', '4']) {
+        await tester.tap(find.text(digit));
+      }
+      await tester.pump();
+      expect(
+        find.text(const FastLoginException('network').message),
+        findsOneWidget,
+      );
+      expect(fixture.sdk.currentSession, isNull);
+
+      await tester.tap(find.byTooltip('Войти в аккаунт заново'));
+      expect(fixture.controller.locked, isFalse);
+      expect(fixture.sdk.currentSession, isNull);
+      expect(fixture.sdkRequests, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      fixture.dispose();
+    },
+  );
+}
