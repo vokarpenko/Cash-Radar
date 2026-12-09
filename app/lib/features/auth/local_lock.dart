@@ -520,14 +520,17 @@ class PinUnlockView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const foreground = Colors.white;
+    const digitStyle = TextStyle(color: foreground, fontSize: 36);
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final keypadBottomGap = (screenHeight * 0.045).clamp(16.0, 40.0);
     Widget keyButton(Widget child, VoidCallback? onTap, String label) =>
         Semantics(
           button: true,
           label: label,
           child: InkResponse(
             onTap: onTap,
-            radius: 38,
-            child: SizedBox(width: 72, height: 64, child: Center(child: child)),
+            radius: 42,
+            child: SizedBox(width: 80, height: 70, child: Center(child: child)),
           ),
         );
     return Scaffold(
@@ -585,7 +588,7 @@ class PinUnlockView extends StatelessWidget {
                         style: const TextStyle(color: Colors.redAccent),
                       ),
                     ),
-                  const Spacer(flex: 2),
+                  Spacer(flex: screenHeight < 700 ? 1 : 2),
                   for (var row = 0; row < 3; row++)
                     Expanded(
                       child: Row(
@@ -593,13 +596,7 @@ class PinUnlockView extends StatelessWidget {
                         children: [
                           for (var column = 1; column <= 3; column++)
                             keyButton(
-                              Text(
-                                '${row * 3 + column}',
-                                style: const TextStyle(
-                                  color: foreground,
-                                  fontSize: 32,
-                                ),
-                              ),
+                              Text('${row * 3 + column}', style: digitStyle),
                               onDigit == null
                                   ? null
                                   : () => onDigit!('${row * 3 + column}'),
@@ -618,16 +615,13 @@ class PinUnlockView extends StatelessWidget {
                             color: onBiometric != null
                                 ? foreground
                                 : Colors.transparent,
-                            size: 30,
+                            size: 32,
                           ),
                           onBiometric,
                           'Биометрия',
                         ),
                         keyButton(
-                          const Text(
-                            '0',
-                            style: TextStyle(color: foreground, fontSize: 32),
-                          ),
+                          const Text('0', style: digitStyle),
                           onDigit == null ? null : () => onDigit!('0'),
                           '0',
                         ),
@@ -635,6 +629,7 @@ class PinUnlockView extends StatelessWidget {
                           const Icon(
                             Icons.backspace_outlined,
                             color: foreground,
+                            size: 26,
                           ),
                           onDelete,
                           'Удалить цифру',
@@ -642,7 +637,7 @@ class PinUnlockView extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: keypadBottomGap),
                 ],
               ),
             ),

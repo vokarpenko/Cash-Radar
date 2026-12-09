@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:cash_radar/config/app_config.dart';
 import 'package:cash_radar/features/auth/fast_login.dart';
 import 'package:cash_radar/features/auth/fast_login_screen.dart';
+import 'package:cash_radar/features/auth/local_lock.dart';
 import 'package:cash_radar/features/auth/secure_session_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -125,6 +126,42 @@ http.Response _session() {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'PIN keypad stays larger and above the bottom on a compact screen',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final digits = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PinUnlockView(
+            digits: 0,
+            error: 'Неверный PIN-код.',
+            onDigit: digits.add,
+            onDelete: () {},
+            onPassword: () {},
+          ),
+        ),
+      );
+
+      final zero = find.text('0');
+      final button = find.ancestor(
+        of: zero,
+        matching: find.byType(InkResponse),
+      );
+      final bounds = tester.getRect(button);
+      expect(tester.widget<Text>(zero).style?.fontSize, 36);
+      expect(bounds.width, 80);
+      expect(bounds.height, greaterThanOrEqualTo(48));
+      expect(bounds.bottom, lessThanOrEqualTo(640 - 28));
+      await tester.tapAt(bounds.center + const Offset(34, 0));
+      expect(digits, ['0']);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test(
     'enrolled startup never reads or persists a cached Supabase session',
