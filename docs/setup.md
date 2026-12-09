@@ -202,3 +202,9 @@ docker exec -i supabase_db_Cash-Radar psql -U postgres -d postgres \
 python3 supabase/tests/transfer_concurrency.py
 python3 supabase/tests/transfer_api_e2e.py
 ```
+
+### Подпись Android release
+
+Release-сборка использует `app/android/key.properties` и указанный в нём keystore. Оба файла содержат секреты и исключены из Git. Сохраните резервные копии keystore и `key.properties` в защищённом месте: потеря ключа может помешать выпускать обновления установленного приложения. Не используйте debug-ключ для публикации. Для новой машины скопируйте оба файла, затем выполните обычную release-сборку.
+
+Публичный отпечаток сертификата указан в `app/web/.well-known/assetlinks.json`. При смене сертификата подписи нужно обновить привязку домена, а также настройки passkey на стороне Supabase. При публикации через Google Play App Signing требуется отпечаток сертификата подписи Google Play, который может отличаться от upload key.

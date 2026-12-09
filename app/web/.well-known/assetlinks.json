@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.cash_radar",
+      "sha256_cert_fingerprints": [
+        "6B:54:37:5C:0B:C1:40:57:AD:74:A6:FE:45:B7:F5:4E:77:11:C1:A6:57:64:4A:94:C9:18:4D:96:A1:CD:D2:EE"
+      ]
+    }
+  }
+]
