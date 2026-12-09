@@ -16,16 +16,23 @@ class _FastLoginScreenState extends State<FastLoginScreen>
   String _pin = '';
   String? _error;
   bool _busy = false;
+  bool _biometricAttempted = false;
   int _attempt = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tryBiometrics());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _tryBiometrics());
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return;
+    }
     if (state != AppLifecycleState.hidden &&
         state != AppLifecycleState.paused) {
       return;
@@ -44,7 +51,30 @@ class _FastLoginScreenState extends State<FastLoginScreen>
     super.dispose();
   }
 
+  bool get _canStartBiometrics {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return mounted &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        widget.controller.locked &&
+        widget.controller.record?.biometricKey != null &&
+        !_busy &&
+        _pin.isEmpty;
+  }
+
+  Future<void> _tryBiometrics() async {
+    if (_biometricAttempted || !_canStartBiometrics) return;
+    _biometricAttempted = true;
+    final attempt = _attempt;
+    final available = await widget.controller.biometricAvailable().catchError(
+      (Object _) => false,
+    );
+    if (available && _attempt == attempt && _canStartBiometrics) {
+      await _submit();
+    }
+  }
+
   Future<void> _submit({String? pin}) async {
+    _biometricAttempted = true;
     final attempt = ++_attempt;
     setState(() {
       _busy = true;

@@ -23,6 +23,14 @@ const _config = AppConfig(
 class _Keys extends FastLoginKeys {
   Uint8List? signed;
   String? code;
+  bool biometricsAvailable = true;
+  int availabilityChecks = 0;
+
+  @override
+  Future<bool> biometricAvailable() async {
+    availabilityChecks++;
+    return biometricsAvailable;
+  }
 
   @override
   Future<String> sign(String id, String kind, Uint8List message) async {
@@ -155,6 +163,7 @@ void main() {
         MaterialApp(home: FastLoginScreen(controller: fixture.controller)),
       );
       expect(fixture.controller.locked, isTrue);
+      expect(fixture.keys.availabilityChecks, 0);
       for (final digit in ['0', '0', '7']) {
         await tester.tap(find.text(digit));
       }
@@ -216,6 +225,63 @@ void main() {
     fixture.dispose();
   });
 
+  testWidgets('opens biometrics automatically when a locked screen resumes', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    final response = Completer<http.Response>();
+    final fixture = _Fixture(biometric: true, onVerify: () => response.future);
+    await tester.pumpWidget(
+      MaterialApp(home: FastLoginScreen(controller: fixture.controller)),
+    );
+    expect(fixture.requests, isEmpty);
+    expect(fixture.keys.availabilityChecks, 0);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+    expect(fixture.keys.availabilityChecks, 1);
+    expect(fixture.requests.map((request) => request['action']), [
+      'challenge',
+      'verify',
+    ]);
+    expect(fixture.requests.map((request) => request['operation']), [
+      'biometric',
+      'biometric',
+    ]);
+    expect(fixture.sdk.currentSession, isNull);
+
+    response.complete(_session());
+    await tester.pump();
+    expect(fixture.controller.locked, isFalse);
+    expect(fixture.sdk.currentSession?.user.id, _owner);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    await tester.pump(Duration.zero);
+  });
+
+  testWidgets('unavailable biometrics leave the PIN screen ready', (
+    tester,
+  ) async {
+    final fixture = _Fixture(biometric: true, onVerify: () async => _session());
+    fixture.keys.biometricsAvailable = false;
+    await tester.pumpWidget(
+      MaterialApp(home: FastLoginScreen(controller: fixture.controller)),
+    );
+    await tester.pump();
+    expect(fixture.keys.availabilityChecks, 1);
+    expect(fixture.requests, isEmpty);
+    for (final digit in ['1', '2', '3', '4']) {
+      await tester.tap(find.text(digit));
+    }
+    await tester.pump();
+    expect(fixture.requests.last['operation'], 'pin');
+    expect(fixture.sdk.currentSession?.user.id, _owner);
+    await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+    await tester.pump(Duration.zero);
+  });
+
   testWidgets(
     'biometric cancellation, key invalidation and network failure leave password and PIN available',
     (tester) async {
@@ -225,17 +291,33 @@ void main() {
           throw http.ClientException('network unavailable');
         },
       );
+      fixture.keys.code = 'cancelled';
       await tester.pumpWidget(
         MaterialApp(home: FastLoginScreen(controller: fixture.controller)),
       );
-      for (final code in ['cancelled', 'biometric_changed']) {
-        fixture.keys.code = code;
-        await tester.tap(find.byIcon(Icons.fingerprint));
-        await tester.pump();
-        expect(find.text(FastLoginException(code).message), findsOneWidget);
-        expect(fixture.sdk.currentSession, isNull);
-        expect(fixture.requests.last['action'], 'challenge');
-      }
+      await tester.pump();
+      expect(
+        find.text(const FastLoginException('cancelled').message),
+        findsOneWidget,
+      );
+      expect(fixture.requests.single['operation'], 'biometric');
+      expect(fixture.sdk.currentSession, isNull);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(fixture.keys.availabilityChecks, 1);
+      expect(fixture.requests, hasLength(1));
+
+      fixture.keys.code = 'biometric_changed';
+      await tester.tap(find.byIcon(Icons.fingerprint));
+      await tester.pump();
+      expect(
+        find.text(const FastLoginException('biometric_changed').message),
+        findsOneWidget,
+      );
+      expect(fixture.sdk.currentSession, isNull);
+      expect(fixture.requests.last['action'], 'challenge');
       fixture.keys.code = null;
       for (final digit in ['1', '2', '3', '4']) {
         await tester.tap(find.text(digit));
