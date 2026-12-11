@@ -173,7 +173,9 @@ class FastLoginController extends ChangeNotifier with WidgetsBindingObserver {
     FastLoginApi? api,
     FastLoginKeys? keys,
     bool enabled = fastLoginEnabled,
+    DateTime Function()? now,
   }) : _url = config.url,
+       _now = now ?? DateTime.now,
        _api = api ?? FastLoginApi(config),
        _enabled = enabled,
        _ordinary = !enabled,
@@ -192,6 +194,10 @@ class FastLoginController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   final String _url;
+  final DateTime Function() _now;
+  static const _backgroundGrace = Duration(minutes: 5);
+  DateTime? _backgroundSince;
+  Timer? _backgroundTimer;
   final GoTrueClient _auth;
   final FastLoginApi _api;
   final FastLoginKeys _keys;
@@ -243,7 +249,7 @@ class FastLoginController extends ChangeNotifier with WidgetsBindingObserver {
       _ordinary = true;
       _unlocked = true;
     }
-    if (!_foreground || (!_unlocked && !_ordinary)) {
+    if ((!_foreground && !_unlocked) || (!_unlocked && !_ordinary)) {
       _clearSession();
       return;
     }
@@ -251,7 +257,9 @@ class FastLoginController extends ChangeNotifier with WidgetsBindingObserver {
       // An account switch cannot carry the previous account's device credential.
       unawaited(forgetDevice().catchError((_) {}));
     }
-    if (state.event != AuthChangeEvent.tokenRefreshed) _auth.startAutoRefresh();
+    if (_foreground && state.event != AuthChangeEvent.tokenRefreshed) {
+      _auth.startAutoRefresh();
+    }
   }
 
   void _clearSession() {
@@ -268,22 +276,48 @@ class FastLoginController extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      if (!_foreground) return;
+      if (!_foreground) {
+        if (state == AppLifecycleState.detached) _lockAfterBackground();
+        return;
+      }
       _foreground = false;
       _generation++;
       if (_record != null) {
-        _unlocked = false;
-        _ordinary = !_enabled;
         unawaited(_keys.cancel().catchError((_) {}));
-        _clearSession();
-        notifyListeners();
+        _auth.stopAutoRefresh();
+        if (_unlocked && state != AppLifecycleState.detached) {
+          _backgroundSince = _now();
+          _backgroundTimer?.cancel();
+          _backgroundTimer = Timer(_backgroundGrace, _lockAfterBackground);
+        } else {
+          _lockAfterBackground();
+        }
       } else {
         _auth.stopAutoRefresh();
       }
     } else if (state == AppLifecycleState.resumed) {
+      final since = _backgroundSince;
+      if (since != null) {
+        final elapsed = _now().difference(since);
+        if (elapsed.isNegative || elapsed >= _backgroundGrace) {
+          _lockAfterBackground();
+        }
+      }
+      _backgroundTimer?.cancel();
+      _backgroundSince = null;
       _foreground = true;
       if (_record == null || _unlocked || _ordinary) _auth.startAutoRefresh();
     }
+  }
+
+  void _lockAfterBackground() {
+    _backgroundTimer?.cancel();
+    _backgroundSince = null;
+    if (_record == null) return;
+    _unlocked = false;
+    _ordinary = !_enabled;
+    _clearSession();
+    notifyListeners();
   }
 
   Future<void> unlock({String? pin}) async {
@@ -552,6 +586,7 @@ class FastLoginController extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _backgroundTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_subscription.cancel());
     _api.close();

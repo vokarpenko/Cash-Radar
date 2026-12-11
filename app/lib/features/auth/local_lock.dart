@@ -299,6 +299,7 @@ class _LocalLockGateState extends State<LocalLockGate>
   bool _authenticating = false;
   bool _checkingPin = false;
   int _lockGeneration = 0;
+  DateTime? _backgroundSince;
   String? _error;
   final _pin = TextEditingController();
   final _auth = LocalAuthentication();
@@ -382,21 +383,26 @@ class _LocalLockGateState extends State<LocalLockGate>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused && _hasPin && !_authenticating) {
+      _backgroundSince ??= DateTime.now();
       _lockGeneration++;
-      _pin.clear();
-      Navigator.of(
-        context,
-        rootNavigator: true,
-      ).popUntil((route) => route is! PopupRoute);
-      setState(() {
-        _locked = true;
-        _error = null;
-      });
-    } else if (state == AppLifecycleState.resumed &&
-        _locked &&
-        _biometric &&
-        !_authenticating) {
-      _unlockBiometric();
+    } else if (state == AppLifecycleState.resumed) {
+      final since = _backgroundSince;
+      _backgroundSince = null;
+      final elapsed = since == null ? null : DateTime.now().difference(since);
+      if (_hasPin &&
+          elapsed != null &&
+          (elapsed.isNegative || elapsed >= const Duration(minutes: 5))) {
+        _pin.clear();
+        Navigator.of(
+          context,
+          rootNavigator: true,
+        ).popUntil((route) => route is! PopupRoute);
+        setState(() {
+          _locked = true;
+          _error = null;
+        });
+      }
+      if (_locked && _biometric && !_authenticating) _unlockBiometric();
     }
   }
 

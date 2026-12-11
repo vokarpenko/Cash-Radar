@@ -61,6 +61,7 @@ class _Fixture {
       record: FastLoginRecord(_device, _owner, biometric ? _device : null),
       keys: keys,
       enabled: true,
+      now: () => now,
       api: FastLoginApi(
         _config,
         client: MockClient((request) async {
@@ -85,6 +86,7 @@ class _Fixture {
   }
 
   final Future<http.Response> Function() onVerify;
+  DateTime now = DateTime(2026, 1, 1);
   final storage = SecureSessionStorage(_config.url, persistent: false);
   final keys = _Keys();
   late final GoTrueClient sdk;
@@ -226,11 +228,20 @@ void main() {
       expect(fixture.sdkRequests, isEmpty);
 
       fixture.controller.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      expect(fixture.sdk.currentSession, isNotNull);
+      expect(fixture.controller.locked, isFalse);
+      await tester.pump();
+      fixture.now = fixture.now.add(const Duration(minutes: 4, seconds: 59));
+      fixture.controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(fixture.sdk.currentSession, isNotNull);
+      expect(fixture.controller.locked, isFalse);
+      expect(fixture.sdkRequests, isEmpty);
+      fixture.controller.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      fixture.now = fixture.now.add(const Duration(minutes: 5));
+      fixture.controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
       expect(fixture.sdk.currentSession, isNull);
       expect(fixture.controller.locked, isTrue);
       await tester.pump();
-      fixture.controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
-      expect(fixture.sdk.currentSession, isNull);
       expect(fixture.sdkRequests, ['/auth/v1/logout']);
       await tester.pumpWidget(const SizedBox());
       fixture.dispose();
@@ -259,6 +270,20 @@ void main() {
     expect(fixture.sdkRequests, isEmpty);
     expect(fixture.controller.locked, isTrue);
     await tester.pumpWidget(const SizedBox());
+    fixture.dispose();
+  });
+
+  testWidgets('session is cleared when the background timeout fires', (
+    tester,
+  ) async {
+    final fixture = _Fixture(onVerify: () async => _session());
+    await fixture.controller.unlock(pin: '1234');
+    expect(fixture.controller.locked, isFalse);
+
+    fixture.controller.didChangeAppLifecycleState(AppLifecycleState.hidden);
+    await tester.pump(const Duration(minutes: 5));
+    expect(fixture.controller.locked, isTrue);
+    expect(fixture.sdk.currentSession, isNull);
     fixture.dispose();
   });
 
