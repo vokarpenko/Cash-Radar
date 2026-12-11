@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.venv/
 **/config/local*.json
 supabase/.temp/
 supabase/.branches/
