@@ -298,6 +298,8 @@ void main() {
     await openAccounts(tester);
     GoRouter.of(tester.element(find.byType(AppShell))).go('/settings');
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Основные'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('AMD'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('USD').last);

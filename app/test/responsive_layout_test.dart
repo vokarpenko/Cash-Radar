@@ -4,7 +4,6 @@ import 'package:cash_radar/features/accounts/accounts_screen.dart';
 import 'package:cash_radar/features/analytics/analytics_screen.dart';
 import 'package:cash_radar/features/dashboard/dashboard_screen.dart';
 import 'package:cash_radar/features/imports/imports_screen.dart';
-import 'package:cash_radar/features/settings/settings_screen.dart';
 import 'package:cash_radar/features/transactions/transactions_screen.dart';
 import 'package:cash_radar/features/analytics/analytics_repository.dart';
 import 'package:cash_radar/features/analytics/period_report.dart';
@@ -56,7 +55,6 @@ void main() {
     ('analytics', AnalyticsScreen),
     ('transactions', TransactionsScreen),
     ('imports', ImportsScreen),
-    ('settings', SettingsScreen),
   ]) {
     testWidgets(
       '$path scrolls from either margin and only once in the center',
@@ -123,7 +121,6 @@ void main() {
     ('accounts', AccountsScreen),
     ('analytics', AnalyticsScreen),
     ('imports', ImportsScreen),
-    ('settings', SettingsScreen),
   ]) {
     testWidgets('$path reaches the navigation bar and retains bottom spacing', (
       tester,

@@ -4,6 +4,7 @@ import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import '../../widgets/currency_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -19,7 +20,8 @@ import 'categories_dialog.dart';
 import 'currency_repository.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.section});
+  final String? section;
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -331,6 +333,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   Widget build(BuildContext context) {
     final currency = ref.watch(baseCurrencyProvider);
+    final section = widget.section;
+    final titles = {
+      'general': 'Основные',
+      'categories': 'Категории и правила',
+      'notifications': 'Уведомления',
+      'security': 'Безопасность',
+      'account': 'Аккаунт',
+    };
     return MobileRefresh(
       onRefresh: () => waitForRefresh([
         ref.refresh(baseCurrencyProvider.future),
@@ -340,184 +350,264 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         padding: const EdgeInsets.only(bottom: 16),
         controller: MainScrollArea.controllerOf(context),
         children: [
-          Text('Настройки', style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 6),
           Text(
-            'Управление приложением и доступом',
-            style: Theme.of(context).textTheme.bodyLarge,
+            section == null ? 'Настройки' : titles[section] ?? 'Настройки',
+            style: Theme.of(context).textTheme.headlineMedium,
           ),
+          if (section == null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Управление приложением и доступом',
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+          ],
           const SizedBox(height: 24),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.currency_exchange),
-                  title: const Text('Основная валюта'),
-                  subtitle: const Text(
-                    'Валюта сводки доходов, расходов и бюджета.',
+          if (section == null)
+            Card(
+              child: Column(
+                children: [
+                  _sectionTile(
+                    'Основные',
+                    'Валюта сводки',
+                    Icons.tune,
+                    'general',
                   ),
-                  trailing: currency.when(
-                    skipLoadingOnRefresh: false,
-                    skipLoadingOnReload: false,
-                    loading: () => const SkeletonLine(width: 64, height: 24),
-                    error: (e, s) => TextButton(
-                      onPressed: () => ref.invalidate(baseCurrencyProvider),
-                      child: const Text('Повторить'),
-                    ),
-                    data: (value) => CurrencySelector(
-                      value: value,
-                      onChanged: _saving
-                          ? null
-                          : (selected) {
-                              if (selected != value) _setCurrency(selected);
-                            },
-                    ),
+                  const Divider(height: 1),
+                  _sectionTile(
+                    'Категории и правила',
+                    'Категории и автоматическая обработка',
+                    Icons.category_outlined,
+                    'categories',
                   ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.category_outlined),
-                  title: const Text('Категории'),
-                  subtitle: const Text('Добавление и переименование категорий'),
-                  onTap: () => showAdaptiveAction<void>(
-                    context: context,
-                    builder: (_) => const CategoriesDialog(),
+                  const Divider(height: 1),
+                  _sectionTile(
+                    'Уведомления',
+                    'Операции и подключённые устройства',
+                    Icons.notifications_outlined,
+                    'notifications',
                   ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.rule),
-                  title: const Text('Правила категорий'),
-                  subtitle: const Text(
-                    'Названия, алиасы, MCC и запомненные исправления',
+                  const Divider(height: 1),
+                  _sectionTile(
+                    'Безопасность',
+                    'PIN-код и биометрия',
+                    Icons.lock_outline,
+                    'security',
                   ),
-                  onTap: () => showAdaptiveAction<void>(
-                    context: context,
-                    builder: (_) => const RulesDialog(),
+                  const Divider(height: 1),
+                  _sectionTile(
+                    'Аккаунт',
+                    'Управление сеансами',
+                    Icons.person_outline,
+                    'account',
                   ),
-                ),
-                const Divider(height: 1),
-                if (NotificationBridge.supported) ...[
-                  ListTile(
-                    leading: const Icon(Icons.notifications_active_outlined),
-                    title: const Text('Уведомления об операциях'),
-                    subtitle: Text(
-                      _notificationStatus == null
-                          ? 'Проверяем доступ…'
-                          : !_notificationStatus!.permission
-                          ? 'Нужен доступ к уведомлениям в настройках Android.'
-                          : _notificationStatus!.enabled
-                          ? 'Включено. В очереди: ${_notificationStatus!.queued}.${_notificationStatus!.dropped > 0 ? ' Пропущено: ${_notificationStatus!.dropped}.' : ''}'
-                          : 'Доступ выдан. Включите сбор в CashRadar.',
-                    ),
-                    trailing: TextButton(
-                      onPressed:
-                          _notificationBusy || _notificationStatus == null
-                          ? null
-                          : _changeNotificationSetting,
-                      child: Text(
-                        _notificationStatus?.permission != true
-                            ? 'Настроить'
-                            : _notificationStatus?.enabled == true
-                            ? 'Выключить'
-                            : 'Включить',
+                ],
+              ),
+            )
+          else
+            Card(
+              child: Column(
+                children: [
+                  if (section == 'general') ...[
+                    ListTile(
+                      leading: const Icon(Icons.currency_exchange),
+                      title: const Text('Основная валюта'),
+                      subtitle: const Text(
+                        'Валюта сводки доходов, расходов и бюджета.',
+                      ),
+                      trailing: currency.when(
+                        skipLoadingOnRefresh: false,
+                        skipLoadingOnReload: false,
+                        loading: () =>
+                            const SkeletonLine(width: 64, height: 24),
+                        error: (e, s) => TextButton(
+                          onPressed: () => ref.invalidate(baseCurrencyProvider),
+                          child: const Text('Повторить'),
+                        ),
+                        data: (value) => CurrencySelector(
+                          value: value,
+                          onChanged: _saving
+                              ? null
+                              : (selected) {
+                                  if (selected != value) _setCurrency(selected);
+                                },
+                        ),
                       ),
                     ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.swap_horiz),
-                    title: const Text('Номер телефона СБП'),
-                    subtitle: Text(
-                      _notificationStatus?.sbpRecipientMask == null
-                          ? 'Не задан'
-                          : 'Маска получателя: ${_notificationStatus!.sbpRecipientMask}',
+                  ],
+                  if (section == 'categories') ...[
+                    ListTile(
+                      leading: const Icon(Icons.category_outlined),
+                      title: const Text('Категории'),
+                      subtitle: const Text(
+                        'Добавление и переименование категорий',
+                      ),
+                      onTap: () => showAdaptiveAction<void>(
+                        context: context,
+                        builder: (_) => const CategoriesDialog(),
+                      ),
                     ),
-                    enabled:
-                        !_notificationBusy &&
-                        _notificationStatus?.enabled == true &&
-                        _notificationStatus?.ownerId ==
-                            ref.read(authNavigationProvider).userId,
-                    onTap: _configureSbpRecipient,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.notification_add_outlined),
-                    title: const Text('Добавить уведомления из шторки'),
-                    subtitle: const Text(
-                      'Проверить оставшиеся уведомления поддерживаемых банков и Google Wallet',
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.rule),
+                      title: const Text('Правила категорий'),
+                      subtitle: const Text(
+                        'Названия, алиасы, MCC и запомненные исправления',
+                      ),
+                      onTap: () => showAdaptiveAction<void>(
+                        context: context,
+                        builder: (_) => const RulesDialog(),
+                      ),
                     ),
-                    enabled:
-                        !_notificationBusy &&
-                        _notificationStatus?.permission == true &&
-                        _notificationStatus?.enabled == true &&
-                        ref.read(authNavigationProvider).hasSession &&
-                        _notificationStatus?.ownerId != null &&
-                        _notificationStatus?.ownerId ==
-                            ref.read(authNavigationProvider).userId,
-                    onTap: _scanActiveNotifications,
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: Text(
-                      'Android предоставляет доступ ко всем уведомлениям. CashRadar обрабатывает только Google Wallet, My Ameria, acba digital и Альфа-Банк; сообщения и коды подтверждения не обрабатываются. Операции предварительные и не меняют остатки.',
+                  ],
+                  if (section == 'notifications') ...[
+                    if (NotificationBridge.supported) ...[
+                      ListTile(
+                        leading: const Icon(
+                          Icons.notifications_active_outlined,
+                        ),
+                        title: const Text('Уведомления об операциях'),
+                        subtitle: Text(
+                          _notificationStatus == null
+                              ? 'Проверяем доступ…'
+                              : !_notificationStatus!.permission
+                              ? 'Нужен доступ к уведомлениям в настройках Android.'
+                              : _notificationStatus!.enabled
+                              ? 'Включено. В очереди: ${_notificationStatus!.queued}.${_notificationStatus!.dropped > 0 ? ' Пропущено: ${_notificationStatus!.dropped}.' : ''}'
+                              : 'Доступ выдан. Включите сбор в CashRadar.',
+                        ),
+                        trailing: TextButton(
+                          onPressed:
+                              _notificationBusy || _notificationStatus == null
+                              ? null
+                              : _changeNotificationSetting,
+                          child: Text(
+                            _notificationStatus?.permission != true
+                                ? 'Настроить'
+                                : _notificationStatus?.enabled == true
+                                ? 'Выключить'
+                                : 'Включить',
+                          ),
+                        ),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.swap_horiz),
+                        title: const Text('Номер телефона СБП'),
+                        subtitle: Text(
+                          _notificationStatus?.sbpRecipientMask == null
+                              ? 'Не задан'
+                              : 'Маска получателя: ${_notificationStatus!.sbpRecipientMask}',
+                        ),
+                        enabled:
+                            !_notificationBusy &&
+                            _notificationStatus?.enabled == true &&
+                            _notificationStatus?.ownerId ==
+                                ref.read(authNavigationProvider).userId,
+                        onTap: _configureSbpRecipient,
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.notification_add_outlined),
+                        title: const Text('Добавить уведомления из шторки'),
+                        subtitle: const Text(
+                          'Проверить оставшиеся уведомления поддерживаемых банков и Google Wallet',
+                        ),
+                        enabled:
+                            !_notificationBusy &&
+                            _notificationStatus?.permission == true &&
+                            _notificationStatus?.enabled == true &&
+                            ref.read(authNavigationProvider).hasSession &&
+                            _notificationStatus?.ownerId != null &&
+                            _notificationStatus?.ownerId ==
+                                ref.read(authNavigationProvider).userId,
+                        onTap: _scanActiveNotifications,
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: Text(
+                          'Android предоставляет доступ ко всем уведомлениям. CashRadar обрабатывает только Google Wallet, My Ameria, acba digital и Альфа-Банк; сообщения и коды подтверждения не обрабатываются. Операции предварительные и не меняют остатки.',
+                        ),
+                      ),
+                      const Divider(height: 1),
+                    ],
+                    ListTile(
+                      leading: const Icon(Icons.phonelink_erase),
+                      title: const Text('Отключить сбор на всех устройствах'),
+                      subtitle: const Text(
+                        'Отозвать доступ Android-устройств к отправке уведомлений',
+                      ),
+                      onTap: _revokeAllNotificationDevices,
                     ),
-                  ),
-                  const Divider(height: 1),
+                  ],
+                  if (section == 'security') ...[
+                    if (ref.watch(fastLoginProvider) case final controller?
+                        when fastLoginEnabled || controller.record != null)
+                      FastLoginSettings(controller: controller)
+                    else if (ref.watch(localLockEnabledProvider)) ...[
+                      ListTile(
+                        leading: const Icon(Icons.lock_outline),
+                        title: const Text('Установить или изменить PIN-код'),
+                        subtitle: const Text(
+                          'Защита приложения на этом устройстве',
+                        ),
+                        onTap: () {
+                          final owner = ref.read(authNavigationProvider).userId;
+                          if (owner != null) configureLocalLock(context, owner);
+                        },
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.fingerprint),
+                        title: const Text('Включить или отключить биометрию'),
+                        onTap: () {
+                          final owner = ref.read(authNavigationProvider).userId;
+                          if (owner != null) {
+                            configureBiometrics(context, owner);
+                          }
+                        },
+                      ),
+                    ] else
+                      const ListTile(
+                        title: Text(
+                          'Настройки защиты недоступны на этом устройстве',
+                        ),
+                      ),
+                  ],
+                  if (section == 'account') ...[
+                    ListTile(
+                      leading: const Icon(Icons.logout),
+                      title: const Text('Выйти'),
+                      subtitle: const Text(
+                        'Завершить сессию на этом устройстве',
+                      ),
+                      enabled: !_signingOut,
+                      onTap: _signingOut ? null : () => _signOut(),
+                    ),
+                    if (ref.watch(authServiceProvider) is SupabaseAuthService)
+                      ListTile(
+                        leading: const Icon(Icons.devices),
+                        title: const Text('Выйти на всех устройствах'),
+                        onTap: _signingOut
+                            ? null
+                            : () => _signOut(everywhere: true),
+                      ),
+                  ],
                 ],
-                ListTile(
-                  leading: const Icon(Icons.phonelink_erase),
-                  title: const Text('Отключить сбор на всех устройствах'),
-                  subtitle: const Text(
-                    'Отозвать доступ Android-устройств к отправке уведомлений',
-                  ),
-                  onTap: _revokeAllNotificationDevices,
-                ),
-                const Divider(height: 1),
-                if (ref.watch(fastLoginProvider) case final controller?
-                    when fastLoginEnabled || controller.record != null)
-                  FastLoginSettings(controller: controller)
-                else if (ref.watch(localLockEnabledProvider)) ...[
-                  ListTile(
-                    leading: const Icon(Icons.lock_outline),
-                    title: const Text('Установить или изменить PIN-код'),
-                    subtitle: const Text(
-                      'Защита приложения на этом устройстве',
-                    ),
-                    onTap: () {
-                      final owner = ref.read(authNavigationProvider).userId;
-                      if (owner != null) configureLocalLock(context, owner);
-                    },
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.fingerprint),
-                    title: const Text('Включить или отключить биометрию'),
-                    onTap: () {
-                      final owner = ref.read(authNavigationProvider).userId;
-                      if (owner != null) configureBiometrics(context, owner);
-                    },
-                  ),
-                  const Divider(height: 1),
-                ],
-                ListTile(
-                  leading: const Icon(Icons.logout),
-                  title: const Text('Выйти'),
-                  subtitle: const Text('Завершить сессию на этом устройстве'),
-                  enabled: !_signingOut,
-                  onTap: _signingOut ? null : () => _signOut(),
-                ),
-                if (ref.watch(authServiceProvider) is SupabaseAuthService)
-                  ListTile(
-                    leading: const Icon(Icons.devices),
-                    title: const Text('Выйти на всех устройствах'),
-                    onTap: _signingOut
-                        ? null
-                        : () => _signOut(everywhere: true),
-                  ),
-              ],
+              ),
             ),
-          ),
         ],
       ),
     );
   }
+
+  Widget _sectionTile(
+    String title,
+    String subtitle,
+    IconData icon,
+    String section,
+  ) => ListTile(
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: Text(subtitle),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => context.push('/settings/$section'),
+  );
 }

@@ -15,6 +15,9 @@ import '../features/transactions/transactions_screen.dart';
 import 'app_shell.dart';
 import 'auth_navigation.dart';
 
+bool _protectedPath(String path) =>
+    _protectedPaths.contains(path) || path.startsWith('/settings/');
+
 const _protectedPaths = {
   '/dashboard',
   '/analytics',
@@ -40,11 +43,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (path == '/fast-login') return null;
         final from =
             state.uri.queryParameters['from'] ??
-            (_protectedPaths.contains(path) ? path : null);
+            (_protectedPath(path) ? path : null);
         return Uri(
           path: '/fast-login',
           queryParameters: {
-            if (from != null && _protectedPaths.contains(from)) 'from': from,
+            if (from != null && _protectedPath(from)) 'from': from,
           },
         ).toString();
       }
@@ -55,20 +58,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           return Uri(
             path: '/login',
             queryParameters: {
-              if (from != null && _protectedPaths.contains(from)) 'from': from,
+              if (from != null && _protectedPath(from)) 'from': from,
             },
           ).toString();
         }
-        final from = _protectedPaths.contains(path)
+        final from = _protectedPath(path)
             ? '?from=${Uri.encodeQueryComponent(path)}'
             : '';
         return '/login$from';
       }
       if (path == '/login' || path == '/fast-login') {
         final from = state.uri.queryParameters['from'];
-        return from != null && _protectedPaths.contains(from)
-            ? from
-            : '/dashboard';
+        return from != null && _protectedPath(from) ? from : '/dashboard';
       }
       if (path == '/' || path == '/auth/recovery') return '/dashboard';
       return null;
@@ -134,6 +135,27 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/settings',
             builder: (context, state) => const SettingsScreen(),
+            routes: [
+              GoRoute(
+                path: ':section',
+                builder: (context, state) {
+                  final section = state.pathParameters['section'];
+                  if (!{
+                    'general',
+                    'categories',
+                    'notifications',
+                    'security',
+                    'account',
+                  }.contains(section)) {
+                    return const SettingsScreen();
+                  }
+                  return SettingsScreen(
+                    key: ValueKey(section),
+                    section: section,
+                  );
+                },
+              ),
+            ],
           ),
         ],
       ),

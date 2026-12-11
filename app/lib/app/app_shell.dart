@@ -66,7 +66,14 @@ class AppShell extends ConsumerWidget {
       ),
     );
     final auth = ref.watch(authNavigationProvider);
-    void navigate(int value) => context.go(_destinations[value].path);
+    void navigate(int value) {
+      if (_destinations[value].path == '/settings') {
+        context.push('/settings');
+      } else {
+        context.go(_destinations[value].path);
+      }
+    }
+
     const mobileIndexes = [0, 2, 3, 1];
     final mobileSelected = mobileIndexes.indexOf(selected);
 
@@ -110,6 +117,46 @@ class AppShell extends ConsumerWidget {
         ),
       );
       if (destination != null && context.mounted) navigate(destination);
+    }
+
+    if (path == '/settings' || path.startsWith('/settings/')) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('CashRadar'),
+          leading: IconButton(
+            tooltip: 'Назад',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else if (path != '/settings') {
+                context.go('/settings');
+              } else {
+                context.go('/dashboard');
+              }
+            },
+          ),
+        ),
+        body: MainScrollArea(
+          key: ValueKey(path),
+          child: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1200),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    wide ? 40 : 20,
+                    wide ? 36 : 24,
+                    wide ? 40 : 20,
+                    0,
+                  ),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
     }
 
     final content = SafeArea(

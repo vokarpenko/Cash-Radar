@@ -123,6 +123,8 @@ void main() {
     await tester.pumpAndSettle();
     GoRouter.of(tester.element(find.byType(AppShell))).go('/settings');
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Категории и правила'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Правила категорий'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Свои переводы ACBA через мобильный банк'));

@@ -83,6 +83,8 @@ void main() {
       expect(find.byType(DashboardScreen), findsOneWidget);
       await tester.tap(find.byIcon(Icons.settings_outlined));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Аккаунт'));
+      await tester.pumpAndSettle();
       await Scrollable.ensureVisible(
         tester.element(find.text('Выйти')),
         alignment: 0.5,
