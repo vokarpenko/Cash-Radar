@@ -62,10 +62,14 @@ void main() {
         final categoriesB = await clientB
             .from('categories')
             .select('id, user_id');
-        expect(categoriesA, hasLength(19));
-        expect(categoriesB, hasLength(19));
+        expect(categoriesA, hasLength(20));
+        expect(categoriesB, hasLength(20));
         expect(categoriesA.every((row) => row['user_id'] == userA), isTrue);
         expect(categoriesB.every((row) => row['user_id'] == userB), isTrue);
+        expect(
+          categoriesA.where((row) => row['name'] == 'Снятие наличных'),
+          hasLength(1),
+        );
         expect(
           categoriesA
               .where((row) => row['is_internal_transfer'] == true)
@@ -261,7 +265,7 @@ void main() {
               .eq('id', parent),
           throwsA(isA<PostgrestException>()),
         );
-        expect(await clientB.from('categories').select('id'), hasLength(19));
+        expect(await clientB.from('categories').select('id'), hasLength(20));
         await expectLater(
           clientA.from('banks').insert({'code': 'unauthorized', 'name': 'Bad'}),
           throwsA(isA<PostgrestException>()),
