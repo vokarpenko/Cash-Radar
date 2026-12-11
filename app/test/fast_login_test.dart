@@ -129,6 +129,96 @@ http.Response _session() {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('PIN setup uses the unlock keypad and returns four digits', (
+    tester,
+  ) async {
+    String? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            return Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  result = await showFourDigitPinDialog(
+                    context,
+                    'Придумайте PIN-код',
+                  );
+                },
+                child: const Text('Начать'),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('Начать'));
+    await tester.pumpAndSettle();
+    expect(find.text('Придумайте PIN-код'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    for (final digit in ['1', '2', '3', '4']) {
+      await tester.tap(find.text(digit));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(result, '1234');
+    await tester.tap(find.text('Начать'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Отмена'));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+  });
+
+  testWidgets('local biometric cancellation does not retry on resume', (
+    tester,
+  ) async {
+    const storage = MethodChannel(
+      'plugins.it_nomads.com/flutter_secure_storage',
+    );
+    const localAuth = MethodChannel('plugins.flutter.io/local_auth');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var attempts = 0;
+    messenger.setMockMethodCallHandler(storage, (call) async {
+      if (call.method == 'read') return jsonEncode({'biometric': true});
+      return null;
+    });
+    messenger.setMockMethodCallHandler(localAuth, (call) async {
+      if (call.method == 'authenticate') {
+        attempts++;
+        return false;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(storage, null);
+      messenger.setMockMethodCallHandler(localAuth, null);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalLockGate(
+          owner: 'test-owner',
+          signOut: () async {},
+          offerSetup: false,
+          child: const Text('Открыто'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(attempts, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(attempts, 1);
+    expect(find.text('Введите\nкороткий код'), findsOneWidget);
+    await tester.tap(find.text('1'));
+    await tester.pump();
+    expect(attempts, 1);
+    await tester.tap(find.byIcon(Icons.fingerprint));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+  });
+
   testWidgets(
     'PIN keypad stays larger and above the bottom on a compact screen',
     (tester) async {

@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -82,42 +81,41 @@ class LocalLockStore {
   }
 }
 
-Future<String?> showFourDigitPinDialog(
-  BuildContext context,
-  String title,
-) async {
-  var pin = '';
-  return showDialog<String>(
-    context: context,
-    barrierDismissible: false,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        autofocus: true,
-        obscureText: true,
-        keyboardType: TextInputType.number,
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(4),
-        ],
-        decoration: const InputDecoration(labelText: '4 цифры'),
-        onChanged: (v) => pin = v,
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Отмена'),
-        ),
-        FilledButton(
-          onPressed: () {
-            if (pin.length == 4) {
-              Navigator.pop(ctx, pin);
-            }
-          },
-          child: const Text('Продолжить'),
-        ),
-      ],
-    ),
+Future<String?> showFourDigitPinDialog(BuildContext context, String title) =>
+    showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _PinEntryScreen(title: title),
+    );
+
+class _PinEntryScreen extends StatefulWidget {
+  const _PinEntryScreen({required this.title});
+  final String title;
+
+  @override
+  State<_PinEntryScreen> createState() => _PinEntryScreenState();
+}
+
+class _PinEntryScreenState extends State<_PinEntryScreen> {
+  String _pin = '';
+
+  @override
+  Widget build(BuildContext context) => PinUnlockView(
+    title: widget.title,
+    digits: _pin.length,
+    onDigit: (digit) {
+      if (_pin.length >= 4) return;
+      setState(() => _pin += digit);
+      if (_pin.length == 4) Navigator.of(context).pop(_pin);
+    },
+    onDelete: () {
+      if (_pin.isNotEmpty) {
+        setState(() => _pin = _pin.substring(0, _pin.length - 1));
+      }
+    },
+    onPassword: () => Navigator.of(context).pop(),
+    exitIcon: Icons.close,
+    exitTooltip: 'Отмена',
   );
 }
 
@@ -297,6 +295,7 @@ class _LocalLockGateState extends State<LocalLockGate>
   bool _hasPin = false;
   bool _biometric = false;
   bool _authenticating = false;
+  bool _biometricAttempted = false;
   bool _checkingPin = false;
   int _lockGeneration = 0;
   DateTime? _backgroundSince;
@@ -334,7 +333,7 @@ class _LocalLockGateState extends State<LocalLockGate>
         _biometric = data?['biometric'] == true;
         _loading = false;
       });
-      if (_locked && _biometric) _unlockBiometric();
+      if (_locked && _biometric) _tryAutomaticBiometric();
       if (!_hasPin && widget.offerSetup) {
         WidgetsBinding.instance.addPostFrameCallback((_) async {
           if (!mounted) return;
@@ -392,6 +391,7 @@ class _LocalLockGateState extends State<LocalLockGate>
       if (_hasPin &&
           elapsed != null &&
           (elapsed.isNegative || elapsed >= const Duration(minutes: 5))) {
+        if (!_locked) _biometricAttempted = false;
         _pin.clear();
         Navigator.of(
           context,
@@ -402,12 +402,19 @@ class _LocalLockGateState extends State<LocalLockGate>
           _error = null;
         });
       }
-      if (_locked && _biometric && !_authenticating) _unlockBiometric();
+      if (_locked && _biometric) _tryAutomaticBiometric();
     }
+  }
+
+  void _tryAutomaticBiometric() {
+    if (_biometricAttempted || _authenticating) return;
+    _biometricAttempted = true;
+    _unlockBiometric();
   }
 
   Future<void> _unlockBiometric() async {
     if (_authenticating) return;
+    _biometricAttempted = true;
     _authenticating = true;
     try {
       final ok = await _auth.authenticate(
@@ -419,6 +426,12 @@ class _LocalLockGateState extends State<LocalLockGate>
           _locked = false;
           _error = null;
         });
+      }
+    } on LocalAuthException catch (error) {
+      if (mounted &&
+          error.code != LocalAuthExceptionCode.userCanceled &&
+          error.code != LocalAuthExceptionCode.userRequestedFallback) {
+        setState(() => _error = 'Биометрия недоступна. Введите PIN-код.');
       }
     } catch (_) {
       if (mounted) {
@@ -514,6 +527,9 @@ class PinUnlockView extends StatelessWidget {
     required this.onPassword,
     this.onBiometric,
     this.error,
+    this.title = 'Введите\nкороткий код',
+    this.exitIcon = Icons.logout,
+    this.exitTooltip = 'Войти в аккаунт заново',
   });
 
   final int digits;
@@ -522,6 +538,9 @@ class PinUnlockView extends StatelessWidget {
   final VoidCallback onPassword;
   final VoidCallback? onBiometric;
   final String? error;
+  final String title;
+  final IconData exitIcon;
+  final String exitTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -552,17 +571,17 @@ class PinUnlockView extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: IconButton(
-                      tooltip: 'Войти в аккаунт заново',
+                      tooltip: exitTooltip,
                       color: foreground,
                       onPressed: onPassword,
-                      icon: const Icon(Icons.logout),
+                      icon: Icon(exitIcon),
                     ),
                   ),
                   const Spacer(flex: 2),
-                  const Text(
-                    'Введите\nкороткий код',
+                  Text(
+                    title,
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: foreground,
                       fontSize: 29,
                       fontWeight: FontWeight.w700,
