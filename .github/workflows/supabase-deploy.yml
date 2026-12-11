@@ -71,6 +71,7 @@ jobs:
             docker exec -i supabase_db_Cash-Radar psql -U postgres -d postgres \
               -v ON_ERROR_STOP=1 < "${test}"
           done
+          python3 supabase/tests/cash_withdrawal_category_test.py
           python3 supabase/tests/category_concurrency.py
           python3 supabase/tests/transfer_concurrency.py
           python3 supabase/tests/transfer_api_e2e.py
