@@ -21,7 +21,8 @@ import 'transactions_repository.dart';
 enum _TransactionAction { edit, delete, unlink }
 
 class TransactionsScreen extends ConsumerStatefulWidget {
-  const TransactionsScreen({super.key});
+  const TransactionsScreen({super.key, this.initialFilters = const {}});
+  final Map<String, String> initialFilters;
   @override
   ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
 }
@@ -39,6 +40,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   @override
   void initState() {
     super.initState();
+    final filters = widget.initialFilters;
+    _type = filters['type'] ?? '';
+    _account = filters['account'] ?? '';
+    _category = filters['category'] ?? '';
+    final start = DateTime.tryParse(filters['from'] ?? '');
+    final end = DateTime.tryParse(filters['to'] ?? '');
+    if (start != null && end != null && !start.isAfter(end)) {
+      _dates = DateTimeRange(start: start, end: end);
+    }
     _navigation = ref.read(authNavigationProvider);
     _userId = _navigation.userId;
     _navigation.addListener(_onSessionChanged);
@@ -497,9 +507,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ],
             data: (items) {
               final accounts = <String, String>{
+                if (_account.isNotEmpty &&
+                    _account == widget.initialFilters['account'] &&
+                    widget.initialFilters['accountName'] != null)
+                  _account: widget.initialFilters['accountName']!,
                 for (final t in items) t.accountId: t.accountName,
               };
               final categories = <String, String>{
+                if (_category.isNotEmpty &&
+                    _category == widget.initialFilters['category'] &&
+                    widget.initialFilters['categoryName'] != null)
+                  _category: widget.initialFilters['categoryName']!,
                 for (final t in items) t.categoryId: t.categoryName,
               };
               final currencies = <String, String>{

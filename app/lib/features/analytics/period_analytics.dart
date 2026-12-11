@@ -1,5 +1,8 @@
 import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../accounts/accounts_repository.dart';
+import '../accounts/bank_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'analytics_format.dart';
@@ -143,10 +146,12 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
   Widget _content(PeriodReport report) {
     final theme = Theme.of(context), currency = report.currency;
     final previous = report.previous;
-    final sortedCategories = report.categories.values.toList()
-      ..sort((a, b) => b.turnover.expense.compareTo(a.turnover.expense));
+    final sortedCategories = report.categories.entries.toList()
+      ..sort(
+        (a, b) => b.value.turnover.expense.compareTo(a.value.turnover.expense),
+      );
     final categoryList = sortedCategories
-        .where((c) => c.turnover.expense > BigInt.zero)
+        .where((c) => c.value.turnover.expense > BigInt.zero)
         .toList();
     final previousPeriod = previous == null
         ? null
@@ -272,9 +277,18 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
                           const _EmptyNote('Расходов за этот период нет'),
                         for (final category in categoryList)
                           _AmountRow(
-                            label: category.name,
-                            value: _money(category.turnover.expense, currency),
+                            label: category.value.name,
+                            value: _money(
+                              category.value.turnover.expense,
+                              currency,
+                            ),
                             icon: Icons.category_outlined,
+                            onTap: () => _openTransactions(
+                              report,
+                              category: category.key,
+                              categoryName: category.value.name,
+                              type: 'expense',
+                            ),
                           ),
                       ],
                     ),
@@ -349,6 +363,26 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
                           width: width,
                           child: _RecordCard(
                             icon: Icons.account_balance_wallet_outlined,
+                            leading: Builder(
+                              builder: (context) {
+                                final accounts =
+                                    ref.watch(accountsProvider).asData?.value ??
+                                    const <AccountSummary>[];
+                                final details = accounts
+                                    .where((a) => a.id == account.id)
+                                    .firstOrNull;
+                                return BankIcon(
+                                  bankName: details?.bankName,
+                                  isBank: isBankAccountType(details?.type),
+                                  size: 28,
+                                );
+                              },
+                            ),
+                            onTap: () => _openTransactions(
+                              report,
+                              account: account.id,
+                              accountName: account.name,
+                            ),
                             title:
                                 '${account.name}${account.active ? '' : ' · архив'}',
                             margin: EdgeInsets.zero,
@@ -388,6 +422,30 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
             ),
           ),
       ],
+    );
+  }
+
+  void _openTransactions(
+    PeriodReport report, {
+    String? account,
+    String? accountName,
+    String? category,
+    String? categoryName,
+    String? type,
+  }) {
+    context.push(
+      Uri(
+        path: '/transactions',
+        queryParameters: {
+          'from': dateKey(report.start),
+          'to': dateKey(report.end),
+          'account': ?account,
+          'accountName': ?accountName,
+          'category': ?category,
+          'categoryName': ?categoryName,
+          'type': ?type,
+        },
+      ).toString(),
     );
   }
 
@@ -549,60 +607,82 @@ class _RecordCard extends StatelessWidget {
     required this.title,
     required this.lines,
     this.note,
+    this.leading,
+    this.onTap,
     this.margin = const EdgeInsets.only(bottom: 8),
   });
   final IconData icon;
   final String title;
   final List<_Detail> lines;
   final String? note;
+  final Widget? leading;
+  final VoidCallback? onTap;
   final EdgeInsets margin;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      margin: margin,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: margin,
+      child: Material(
         color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 20, color: theme.colorScheme.primary),
-              const SizedBox(width: 8),
-              Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          for (final line in lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(line.label, style: theme.textTheme.bodySmall),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      line.value,
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.bodyMedium,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    leading ??
+                        Icon(icon, size: 20, color: theme.colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(title, style: theme.textTheme.titleSmall),
+                    ),
+                    if (onTap != null)
+                      Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                for (final line in lines)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            line.label,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            line.value,
+                            textAlign: TextAlign.end,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                if (note != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(note!, style: theme.textTheme.bodySmall),
+                  ),
+              ],
             ),
-          if (note != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 5),
-              child: Text(note!, style: theme.textTheme.bodySmall),
-            ),
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -613,33 +693,41 @@ class _AmountRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.onTap,
   });
+  final VoidCallback? onTap;
   final String label, value;
   final IconData icon;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: theme.colorScheme.primary),
-          const SizedBox(width: 10),
-          Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.titleSmall,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 10),
+                Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

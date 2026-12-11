@@ -122,7 +122,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/transactions',
-            builder: (context, state) => const TransactionsScreen(),
+            builder: (context, state) => TransactionsScreen(
+              key: ValueKey(state.uri.toString()),
+              initialFilters: state.uri.queryParameters,
+            ),
           ),
           GoRoute(
             path: '/imports',

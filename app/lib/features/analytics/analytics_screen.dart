@@ -4,6 +4,7 @@ import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/auth_navigation.dart';
 import '../../widgets/currency_selector.dart';
@@ -424,83 +425,103 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final exceeded = limit != null && row.spent > limit;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: theme.brightness == Brightness.dark
-              ? const Color(0xff292929)
-              : const Color(0xfff5f5f2),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
           borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: .16),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(_categoryIcon(row), color: color),
+          onTap: () => context.push(
+            Uri(
+              path: '/transactions',
+              queryParameters: {
+                'category': row.categoryId,
+                'categoryName': row.name,
+                'type': row.type,
+                'from': _monthKey(_month),
+                'to': dateKey(DateTime(_month.year, _month.month + 1, 0)),
+              },
+            ).toString(),
+          ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: theme.brightness == Brightness.dark
+                  ? const Color(0xff292929)
+                  : const Color(0xfff5f5f2),
+              borderRadius: BorderRadius.circular(16),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: .16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(_categoryIcon(row), color: color),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          row.name,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '${analyticsAmount(row.spent)} $currency',
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: exceeded ? theme.colorScheme.error : null,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              row.name,
+                              style: theme.textTheme.titleMedium,
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              '${analyticsAmount(row.spent)} $currency',
+                              textAlign: TextAlign.end,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: exceeded
+                                    ? theme.colorScheme.error
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${row.count} оп. ${limit == null ? '' : '· лимит ${analyticsAmount(limit)} $currency'}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      if (limit != null) ...[
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(
+                          value: ratio,
+                          color: exceeded ? theme.colorScheme.error : color,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          exceeded
+                              ? 'Превышение ${analyticsAmount(row.spent - limit)} $currency'
+                              : 'Осталось ${analyticsAmount(limit - row.spent)} $currency',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${row.count} оп. ${limit == null ? '' : '· лимит ${analyticsAmount(limit)} $currency'}',
-                    style: theme.textTheme.bodySmall,
+                ),
+                if (_expense)
+                  IconButton(
+                    tooltip: limit == null
+                        ? 'Установить бюджет'
+                        : 'Изменить бюджет',
+                    onPressed: () => _budget(currency, row),
+                    icon: const Icon(Icons.edit_outlined),
                   ),
-                  if (limit != null) ...[
-                    const SizedBox(height: 8),
-                    LinearProgressIndicator(
-                      value: ratio,
-                      color: exceeded ? theme.colorScheme.error : color,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      exceeded
-                          ? 'Превышение ${analyticsAmount(row.spent - limit)} $currency'
-                          : 'Осталось ${analyticsAmount(limit - row.spent)} $currency',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ],
-              ),
+              ],
             ),
-            if (_expense)
-              IconButton(
-                tooltip: limit == null
-                    ? 'Установить бюджет'
-                    : 'Изменить бюджет',
-                onPressed: () => _budget(currency, row),
-                icon: const Icon(Icons.edit_outlined),
-              ),
-          ],
+          ),
         ),
       ),
     );

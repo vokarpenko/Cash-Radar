@@ -1,4 +1,6 @@
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/features/accounts/accounts_repository.dart';
+import 'package:cash_radar/features/transactions/transactions_screen.dart';
 import 'package:cash_radar/features/analytics/analytics_repository.dart';
 import 'package:cash_radar/features/analytics/analytics_format.dart';
 import 'package:cash_radar/features/analytics/period_report.dart';
@@ -11,7 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'support/fake_auth.dart';
-import 'transaction_management_test.dart' show MemoryTransactions;
+import 'transaction_management_test.dart'
+    show MemoryTransactions, TransactionTestAccounts;
 
 class MemoryCurrency implements CurrencyRepository {
   String currency = 'AMD';
@@ -201,6 +204,64 @@ void main() {
       expect(find.text('Карта'), findsOneWidget);
       expect(find.text('Остаток'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'analytics opens filtered operations and returns to the selected month',
+    (tester) async {
+      final auth = FakeAuth()..active = true;
+      addTearDown(auth.controller.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            analyticsRepositoryProvider.overrideWithValue(MemoryAnalytics()),
+            periodReportRepositoryProvider.overrideWithValue(
+              MemoryPeriodReport(),
+            ),
+            currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+            transactionsRepositoryProvider.overrideWithValue(
+              MemoryTransactions(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              TransactionTestAccounts(),
+            ),
+          ],
+          child: CashRadarApp(auth: auth),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(tester.element(find.byType(AppShell)));
+      router.go('/analytics');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Предыдущий месяц'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Еда'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Еда'));
+      await tester.pumpAndSettle();
+      final filters = tester
+          .widget<TransactionsScreen>(find.byType(TransactionsScreen))
+          .initialFilters;
+      final now = DateTime.now();
+      final month = DateTime(now.year, now.month - 1);
+      expect(filters['from'], dateKey(month));
+      expect(filters['to'], dateKey(DateTime(month.year, month.month + 1, 0)));
+      expect(filters['category'], 'food');
+      expect(filters['type'], 'expense');
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Карта'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Карта'));
+      await tester.pumpAndSettle();
+      final accountFilters = tester
+          .widget<TransactionsScreen>(find.byType(TransactionsScreen))
+          .initialFilters;
+      expect(accountFilters['account'], 'a');
+      expect(accountFilters['from'], dateKey(month));
+      router.pop();
+      await tester.pumpAndSettle();
     },
   );
 
