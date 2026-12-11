@@ -118,6 +118,68 @@ void main() {
       },
     );
   }
+  for (final (path, screen) in [
+    ('dashboard', DashboardScreen),
+    ('accounts', AccountsScreen),
+    ('analytics', AnalyticsScreen),
+    ('imports', ImportsScreen),
+    ('settings', SettingsScreen),
+  ]) {
+    testWidgets('$path reaches the navigation bar and retains bottom spacing', (
+      tester,
+    ) async {
+      final auth = FakeAuth()..active = true;
+      addTearDown(auth.controller.close);
+      tester.view.physicalSize = const Size(390, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            accountsRepositoryProvider.overrideWithValue(_ManyAccounts()),
+            analyticsRepositoryProvider.overrideWithValue(MemoryAnalytics()),
+            periodReportRepositoryProvider.overrideWithValue(
+              MemoryPeriodReport(),
+            ),
+            currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+            importsRepositoryProvider.overrideWithValue(
+              MemoryImports()..prepared = true,
+            ),
+            transactionsRepositoryProvider.overrideWithValue(
+              MemoryTransactions(),
+            ),
+          ],
+          child: CashRadarApp(auth: auth),
+        ),
+      );
+      await tester.pumpAndSettle();
+      GoRouter.of(tester.element(find.byType(AppShell))).go('/$path');
+      await tester.pumpAndSettle();
+      final list = find
+          .descendant(
+            of: find.byType(screen),
+            matching: find.byWidgetPredicate((widget) => widget is ScrollView),
+          )
+          .first;
+      final bar = find.byType(NavigationBar);
+      expect(tester.getBottomLeft(list).dy, tester.getTopLeft(bar).dy);
+      final scrollable = find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scrollable).position;
+      expect(position.maxScrollExtent, greaterThan(0));
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      if (tester.widget<ScrollView>(list) case final ListView view) {
+        expect(view.padding, const EdgeInsets.only(bottom: 16));
+      } else {
+        final view = tester.widget<CustomScrollView>(list);
+        final spacer = view.slivers.last as SliverToBoxAdapter;
+        expect((spacer.child! as SizedBox).height, 16);
+      }
+    });
+  }
   testWidgets('accounts scroll when the mouse is beside the centered list', (
     tester,
   ) async {

@@ -123,7 +123,7 @@ class AppShell extends ConsumerWidget {
               fullWidthAccounts ? 0 : (wide ? 40 : 20),
               wide ? 36 : 24,
               fullWidthAccounts ? 0 : (wide ? 40 : 20),
-              path == '/transactions' ? 0 : 16,
+              0,
             ),
             child: Column(
               children: [

@@ -42,6 +42,7 @@ class DashboardScreen extends ConsumerWidget {
         ]);
       },
       child: ListView(
+        padding: const EdgeInsets.only(bottom: 16),
         controller: MainScrollArea.controllerOf(context),
         children: [
           Text('Обзор', style: theme.textTheme.headlineMedium),

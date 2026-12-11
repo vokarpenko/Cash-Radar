@@ -812,6 +812,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                   },
                 ),
         ),
+        const SliverToBoxAdapter(child: SizedBox(height: 16)),
       ],
     );
     return SelectionArea(

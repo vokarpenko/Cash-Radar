@@ -246,6 +246,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 ],
               ),
             ),
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
           ],
         ),
       ),

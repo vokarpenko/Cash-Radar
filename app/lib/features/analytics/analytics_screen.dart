@@ -154,6 +154,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         ]);
       },
       child: ListView(
+        padding: const EdgeInsets.only(bottom: 16),
         controller: MainScrollArea.controllerOf(context),
         children: [
           Wrap(

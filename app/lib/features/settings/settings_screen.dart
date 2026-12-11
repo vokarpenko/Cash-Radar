@@ -337,6 +337,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         _loadNotificationStatus(),
       ]),
       child: ListView(
+        padding: const EdgeInsets.only(bottom: 16),
         controller: MainScrollArea.controllerOf(context),
         children: [
           Text('Настройки', style: Theme.of(context).textTheme.headlineMedium),
