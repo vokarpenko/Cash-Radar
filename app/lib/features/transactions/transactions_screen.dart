@@ -15,10 +15,10 @@ import '../accounts/bank_icon.dart';
 import 'transaction_form.dart';
 import 'pending_notifications_dialog.dart';
 import 'notification_matches_repository.dart';
-import '../transfers/transfers_dialog.dart';
+import '../transfers/transfers_repository.dart';
 import 'transactions_repository.dart';
 
-enum _TransactionAction { edit, delete }
+enum _TransactionAction { edit, delete, unlink }
 
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
@@ -34,6 +34,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   late final AuthNavigation _navigation;
   String? _userId;
   ModalRoute<_TransactionAction>? _detailsRoute;
+  ModalRoute<bool>? _confirmationRoute;
 
   @override
   void initState() {
@@ -47,10 +48,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     if (_userId == _navigation.userId) return;
     _userId = _navigation.userId;
     final details = _detailsRoute;
+    final unlink = _confirmationRoute;
+    _confirmationRoute = null;
     if (details != null) {
       _detailsRoute = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (details.isActive) details.navigator?.removeRoute(details);
+      });
+    }
+    if (unlink != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (unlink.isActive) unlink.navigator?.removeRoute(unlink);
       });
     }
     _search.clear();
@@ -79,25 +87,30 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   Future<void> _delete(TransactionEntry item) async {
     final owner = ref.read(authNavigationProvider).userId;
+    ModalRoute<bool>? route;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Удалить операцию?'),
-        content: const Text(
-          'Операция будет удалена, а остаток счёта пересчитан. Отменить удаление нельзя.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Отмена'),
+      builder: (dialogContext) {
+        route = _confirmationRoute = ModalRoute.of<bool>(dialogContext);
+        return AlertDialog(
+          title: const Text('Удалить операцию?'),
+          content: const Text(
+            'Операция будет удалена, а остаток счёта пересчитан. Отменить удаление нельзя.',
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Удалить'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Удалить'),
+            ),
+          ],
+        );
+      },
     );
+    if (_confirmationRoute == route) _confirmationRoute = null;
     if (!mounted ||
         confirmed != true ||
         owner == null ||
@@ -117,6 +130,56 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Не удалось удалить операцию. Повторите попытку.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(item.id));
+    }
+  }
+
+  Future<void> _unlink(TransactionEntry item, String groupId) async {
+    final owner = _userId;
+    if (owner == null || _busy.contains(item.id)) return;
+    ModalRoute<bool>? route;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        route = _confirmationRoute = ModalRoute.of<bool>(dialogContext);
+        return AlertDialog(
+          title: const Text('Разъединить перевод?'),
+          content: const Text(
+            'Операции и остатки сохранятся. Прежние категории будут восстановлены и могут изменить аналитику.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Разъединить'),
+            ),
+          ],
+        );
+      },
+    );
+    if (_confirmationRoute == route) _confirmationRoute = null;
+    if (!mounted ||
+        confirmed != true ||
+        _userId != owner ||
+        !_navigation.hasSession) {
+      return;
+    }
+    setState(() => _busy.add(item.id));
+    try {
+      await ref.read(transfersRepositoryProvider).unlink(groupId);
+      if (mounted && _userId == owner) invalidateLedger(ref);
+    } catch (_) {
+      if (mounted && _userId == owner) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Не удалось разъединить перевод. Повторите попытку.'),
           ),
         );
       }
@@ -389,23 +452,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     onPressed: _openNotifications,
                     icon: const Icon(Icons.notifications_none_outlined),
                     label: Text('Уведомления$notificationLabel'),
-                  ),
-                if (MediaQuery.sizeOf(context).width < 500)
-                  IconButton(
-                    tooltip: 'Переводы',
-                    onPressed: () => showAdaptiveAction<void>(
-                      context: context,
-                      builder: (_) => const TransfersDialog(),
-                    ),
-                    icon: const Icon(Icons.swap_horiz),
-                  )
-                else
-                  TextButton(
-                    onPressed: () => showAdaptiveAction<void>(
-                      context: context,
-                      builder: (_) => const TransfersDialog(),
-                    ),
-                    child: const Text('Переводы'),
                   ),
                 if (MediaQuery.sizeOf(context).width < 500)
                   IconButton.filled(
@@ -1012,6 +1058,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         !_busy.contains(item.id) &&
         item.transferGroupId == null &&
         item.transferFeeGroupId == null;
+    final groupId = item.transferGroupId ?? item.transferFeeGroupId;
+    final related = groupId == null
+        ? <TransactionEntry>[]
+        : (ref.read(transactionsProvider).asData?.value ?? <TransactionEntry>[])
+              .where(
+                (other) =>
+                    other.id != item.id && other.transferGroupId == groupId,
+              )
+              .toList();
 
     ModalRoute<_TransactionAction>? route;
     final action = await showAdaptiveAction<_TransactionAction>(
@@ -1056,6 +1111,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 const Text('Внутренний перевод · не доход и не расход'),
               if (item.transferFeeGroupId != null)
                 const Text('Комиссия перевода · расход'),
+              for (final other in related) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '${other.type == 'income' ? 'Зачисление' : 'Списание'}: ${other.accountName} · ${Money.formatStored(other.accountAmount)} ${other.accountCurrency} · ${other.date}',
+                ),
+              ],
             ],
           ),
           actions: [
@@ -1073,6 +1134,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 label: const Text('Удалить'),
               ),
             ],
+            if (groupId != null && !_busy.contains(item.id))
+              TextButton.icon(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, _TransactionAction.unlink),
+                icon: const Icon(Icons.link_off, size: 18),
+                label: const Text('Разъединить'),
+              ),
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Закрыть'),
@@ -1088,6 +1156,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         await _edit(item);
       case _TransactionAction.delete:
         await _delete(item);
+      case _TransactionAction.unlink:
+        if (groupId != null) await _unlink(item, groupId);
       case null:
         break;
     }

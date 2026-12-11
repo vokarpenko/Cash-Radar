@@ -15,7 +15,6 @@ import '../features/notifications/notification_bridge.dart';
 import '../features/settings/currency_repository.dart';
 import '../features/transactions/notification_matches_repository.dart';
 import '../features/transactions/transactions_repository.dart';
-import '../features/transfers/transfers_repository.dart';
 
 final authServiceProvider = Provider<AuthService>(
   (ref) => throw StateError('AuthService is not configured'),
@@ -109,8 +108,6 @@ final authNavigationProvider = Provider<AuthNavigation>(
         ref.invalidate(importDetailProvider);
         ref.invalidate(gmailActivityProvider);
         ref.invalidate(rulesProvider);
-        ref.invalidate(transferCandidatesProvider);
-        ref.invalidate(transferGroupsProvider);
       },
     );
     ref.onDispose(controller.dispose);
@@ -133,7 +130,5 @@ final authNavigationProvider = Provider<AuthNavigation>(
     importDetailProvider,
     gmailActivityProvider,
     rulesProvider,
-    transferCandidatesProvider,
-    transferGroupsProvider,
   ],
 );

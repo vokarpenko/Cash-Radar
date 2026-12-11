@@ -8,114 +8,76 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'support/fake_auth.dart';
 import 'transaction_management_test.dart'
     show MemoryTransactions, TransactionTestAccounts;
 
-class _Accounts implements AccountsRepository {
-  @override
-  Future<List<AccountSummary>> loadAccounts() async => [
-    const AccountSummary(id: 'a', name: 'Bank', type: 'bank', currency: 'AMD'),
-    const AccountSummary(id: 'b', name: 'Cash', type: 'cash', currency: 'AMD'),
-  ];
-  @override
-  Future<List<Bank>> loadBanks() async => [];
-  @override
-  Future<void> createAccount(AccountInput input) async {}
-  @override
-  Future<void> updateAccount(String id, AccountInput input) async {}
-  @override
-  Future<void> setActive(String id, bool active) async {}
-}
-
 class _Transfers implements TransfersRepository {
   @override
-  Future<int> autoLink() async => 0;
-  @override
   SupabaseClient get client => throw UnimplementedError();
-  bool confirmed = false;
-  bool failFirst = false;
-  final List<String> requestIds = [];
-  String? feeValue;
-  @override
-  Future<List<Map<String, dynamic>>> candidates() async => confirmed
-      ? []
-      : [
-          {
-            'debit_id': 'd',
-            'credit_id': 'c',
-            'debit_account': 'Bank',
-            'credit_account': 'Cash',
-            'debit_amount': '100',
-            'credit_amount': '100',
-            'debit_currency': 'AMD',
-            'credit_currency': 'AMD',
-            'debit_date': '2026-11-01',
-            'credit_date': '2026-11-01',
-            'exact_amount': true,
-          },
-        ];
-  @override
-  Future<List<Map<String, dynamic>>> groups() async => [];
-  @override
-  Future<void> confirm(
-    String debit,
-    String credit, {
-    String? fee,
-    String? debitVersion,
-    String? creditVersion,
-    String? feeVersion,
-  }) async {
-    confirmed = true;
-  }
+  final calls = <String>[];
+  bool fail = false;
 
   @override
-  Future<void> reject(String debit, String credit) async {}
-  @override
-  Future<void> unlink(String id) async {}
-  @override
-  Future<void> cash(
-    String debit,
-    String wallet, {
-    String? debitVersion,
-  }) async {}
-  @override
-  Future<void> create({
-    required String from,
-    required String to,
-    required String date,
-    required String fromAmount,
-    required String toAmount,
-    required String fee,
-    required String requestId,
-    String? description,
-  }) async {
-    requestIds.add(requestId);
-    feeValue = fee;
-    if (failFirst && requestIds.length == 1) throw Exception('network');
+  Future<void> unlink(String id) async {
+    calls.add(id);
+    if (fail) throw Exception('network');
   }
 }
 
+const _debit = TransactionEntry(
+  id: 'debit',
+  accountId: 'from',
+  accountName: 'Счёт отправителя',
+  accountActive: true,
+  categoryId: 'category',
+  categoryName: 'Перевод собственных средств',
+  type: 'expense',
+  date: '2026-11-01',
+  amount: '100',
+  currency: 'AMD',
+  accountAmount: '100',
+  accountCurrency: 'AMD',
+  description: 'Синтетическое списание',
+  transferGroupId: 'group-1',
+);
+const _credit = TransactionEntry(
+  id: 'credit',
+  accountId: 'to',
+  accountName: 'Счёт получателя',
+  accountActive: true,
+  categoryId: 'category',
+  categoryName: 'Перевод собственных средств',
+  type: 'income',
+  date: '2026-11-02',
+  amount: '100',
+  currency: 'AMD',
+  accountAmount: '100',
+  accountCurrency: 'AMD',
+  description: 'Синтетическое зачисление',
+  transferGroupId: 'group-1',
+);
+
 void main() {
-  testWidgets('suggested transfer requires explicit confirmation', (
-    tester,
+  Future<void> open(
+    WidgetTester tester,
+    FakeAuth auth,
+    MemoryTransactions transactions,
+    _Transfers transfers,
+    Size size,
   ) async {
-    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final auth = FakeAuth()..active = true;
-    addTearDown(auth.controller.close);
-    final transfers = _Transfers();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           accountsRepositoryProvider.overrideWithValue(
             TransactionTestAccounts(),
           ),
-          transactionsRepositoryProvider.overrideWithValue(
-            MemoryTransactions(),
-          ),
+          transactionsRepositoryProvider.overrideWithValue(transactions),
           transfersRepositoryProvider.overrideWithValue(transfers),
         ],
         child: CashRadarApp(auth: auth),
@@ -124,103 +86,76 @@ void main() {
     await tester.pumpAndSettle();
     GoRouter.of(tester.element(find.byType(AppShell))).go('/transactions');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Переводы'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('одинаковая сумма'), findsOneWidget);
-    await tester.tap(find.text('Это перевод'));
-    await tester.pumpAndSettle();
-    expect(transfers.confirmed, isFalse);
-    await tester.tap(find.text('Подтвердить'));
-    await tester.pumpAndSettle();
-    expect(transfers.confirmed, isTrue);
-  });
-  testWidgets('manual retry keeps the same request id and fee', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  for (final size in [const Size(360, 800), const Size(1400, 1000)]) {
+    testWidgets('no transfer screen, existing links can be undone at $size', (
+      tester,
+    ) async {
+      final auth = FakeAuth()..active = true;
+      addTearDown(auth.controller.close);
+      final transactions = MemoryTransactions()
+        ..entries.addAll([_debit, _credit]);
+      final transfers = _Transfers();
+      await open(tester, auth, transactions, transfers, size);
+      expect(find.byTooltip('Переводы'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Переводы'), findsNothing);
+      await tester.tap(find.text('Синтетическое списание'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Зачисление: Счёт получателя'),
+        findsOneWidget,
+      );
+      expect(find.text('Изменить'), findsNothing);
+      await tester.tap(find.text('Разъединить'));
+      await tester.pumpAndSettle();
+      expect(transfers.calls, isEmpty);
+      expect(find.textContaining('могут изменить аналитику'), findsOneWidget);
+      await tester.tap(find.text('Разъединить'));
+      await tester.pumpAndSettle();
+      expect(transfers.calls, ['group-1']);
+      expect(transactions.entries, hasLength(2));
+    });
+  }
+
+  testWidgets(
+    'user change closes unlink confirmation without changing the transfer',
+    (tester) async {
+      final auth = FakeAuth()..active = true;
+      addTearDown(auth.controller.close);
+      final transfers = _Transfers();
+      final transactions = MemoryTransactions()
+        ..entries.addAll([_debit, _credit]);
+      await open(tester, auth, transactions, transfers, const Size(1400, 1000));
+      await tester.tap(find.text('Синтетическое списание'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Разъединить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Разъединить перевод?'), findsOneWidget);
+      auth.changeUser('other-user');
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Разъединить перевод?'), findsNothing);
+      expect(transfers.calls, isEmpty);
+    },
+  );
+
+  testWidgets('unlink failure is shown and does not remove operations', (
+    tester,
+  ) async {
     final auth = FakeAuth()..active = true;
     addTearDown(auth.controller.close);
-    final transfers = _Transfers()..failFirst = true;
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          accountsRepositoryProvider.overrideWithValue(_Accounts()),
-          transactionsRepositoryProvider.overrideWithValue(
-            MemoryTransactions(),
-          ),
-          transfersRepositoryProvider.overrideWithValue(transfers),
-        ],
-        child: CashRadarApp(auth: auth),
-      ),
-    );
+    final transfers = _Transfers()..fail = true;
+    final transactions = MemoryTransactions()
+      ..entries.addAll([_debit, _credit]);
+    await open(tester, auth, transactions, transfers, const Size(1400, 1000));
+    await tester.tap(find.text('Синтетическое списание'));
     await tester.pumpAndSettle();
-    GoRouter.of(tester.element(find.byType(AppShell))).go('/transactions');
+    await tester.tap(find.text('Разъединить'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Переводы'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Новый перевод'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(DropdownButtonFormField<String>, 'Со счёта'),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Bank · AMD').last);
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(DropdownButtonFormField<String>, 'На счёт'),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cash · AMD').last);
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Списано AMD'),
-      '100',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Комиссия AMD'),
-      '2',
-    );
-    await tester.ensureVisible(find.text('Создать перевод'));
-    await tester.tap(find.text('Создать перевод'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Не удалось создать перевод'), findsOneWidget);
-    await tester.tap(find.text('Создать перевод'));
-    await tester.pumpAndSettle();
-    expect(transfers.requestIds.length, 2);
-    expect(transfers.requestIds[0], transfers.requestIds[1]);
-    expect(transfers.feeValue, '2');
-  });
-  testWidgets('user change closes nested transfer dialogs', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final auth = FakeAuth()..active = true;
-    addTearDown(auth.controller.close);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          accountsRepositoryProvider.overrideWithValue(_Accounts()),
-          transactionsRepositoryProvider.overrideWithValue(
-            MemoryTransactions(),
-          ),
-          transfersRepositoryProvider.overrideWithValue(_Transfers()),
-        ],
-        child: CashRadarApp(auth: auth),
-      ),
-    );
-    await tester.pumpAndSettle();
-    GoRouter.of(tester.element(find.byType(AppShell))).go('/transactions');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Переводы'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Новый перевод'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNWidgets(2));
-    auth.changeUser('other-user');
+    await tester.tap(find.text('Разъединить'));
     await tester.pump();
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.textContaining('Не удалось разъединить'), findsOneWidget);
+    expect(transactions.entries, hasLength(2));
   });
 }
