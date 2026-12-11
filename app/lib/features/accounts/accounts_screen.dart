@@ -81,145 +81,171 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     final accounts = ref.watch(accountsProvider);
     return MobileRefresh(
       onRefresh: () => waitForRefresh([ref.refresh(accountsProvider.future)]),
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 12,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Счета',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Банковские счета и наличные кошельки',
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
-                  ],
-                ),
-                FilledButton.icon(
-                  onPressed: () => _edit(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Добавить счёт'),
-                ),
-              ],
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Показать архивные'),
-              value: _showArchived,
-              onChanged: (v) => setState(() => _showArchived = v),
-            ),
-          ),
-          accounts.when(
-            skipLoadingOnRefresh: false,
-            skipLoadingOnReload: false,
-            loading: () => const SliverToBoxAdapter(child: SkeletonList()),
-            error: (error, stack) => SliverToBoxAdapter(
-              child: SectionState(
-                icon: Icons.cloud_off_outlined,
-                title: 'Не удалось загрузить счета',
-                message:
-                    'Проверьте подключение к интернету и попробуйте ещё раз.',
-                action: OutlinedButton(
-                  onPressed: () => ref.invalidate(accountsProvider),
-                  child: const Text('Повторить'),
-                ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: MediaQuery.sizeOf(context).width >= 760
+                    ? ((constraints.maxWidth - 1120) / 2).clamp(
+                        40.0,
+                        double.infinity,
+                      )
+                    : 0,
               ),
-            ),
-            data: (all) {
-              final items = all
-                  .where((a) => _showArchived || a.isActive)
-                  .toList();
-              if (items.isEmpty) {
-                return const SliverToBoxAdapter(
-                  child: SectionState(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: 'Счетов пока нет',
-                    message: 'Добавьте банковский счёт или наличный кошелёк.',
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 12,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Счета',
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Банковские счета и наличные кошельки',
+                              style: Theme.of(context).textTheme.bodyLarge,
+                            ),
+                          ],
+                        ),
+                        FilledButton.icon(
+                          onPressed: () => _edit(),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Добавить счёт'),
+                        ),
+                      ],
+                    ),
                   ),
-                );
-              }
-              return SliverList.separated(
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final account = items[index];
-                  final type = switch (account.type) {
-                    'bank' =>
-                      'Банковский счёт${account.bankName == null ? '' : ' · ${account.bankName}'}',
-                    'card' =>
-                      'Карта${account.bankName == null ? '' : ' · ${account.bankName}'}',
-                    'cash' => 'Наличные',
-                    _ => 'Кошелёк',
-                  };
-                  final balance = Money.formatStored(account.currentBalance);
-                  return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: BankIcon(
-                              bankName: account.bankName,
-                              isBank: isBankAccountType(account.type),
-                            ),
-                            title: Text(account.name),
-                            subtitle: Text(
-                              '$type${account.isActive ? '' : ' · В архиве'}',
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              '$balance ${account.currency}',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              TextButton.icon(
-                                onPressed: _busy.contains(account.id)
-                                    ? null
-                                    : () => _edit(account),
-                                icon: const Icon(Icons.edit_outlined),
-                                label: const Text('Изменить'),
-                              ),
-                              TextButton.icon(
-                                onPressed: _busy.contains(account.id)
-                                    ? null
-                                    : () => _toggleActive(account),
-                                icon: Icon(
-                                  account.isActive
-                                      ? Icons.archive_outlined
-                                      : Icons.unarchive_outlined,
-                                ),
-                                label: Text(
-                                  account.isActive ? 'В архив' : 'Восстановить',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                  SliverToBoxAdapter(
+                    child: SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Показать архивные'),
+                      value: _showArchived,
+                      onChanged: (v) => setState(() => _showArchived = v),
+                    ),
+                  ),
+                  accounts.when(
+                    skipLoadingOnRefresh: false,
+                    skipLoadingOnReload: false,
+                    loading: () =>
+                        const SliverToBoxAdapter(child: SkeletonList()),
+                    error: (error, stack) => SliverToBoxAdapter(
+                      child: SectionState(
+                        icon: Icons.cloud_off_outlined,
+                        title: 'Не удалось загрузить счета',
+                        message:
+                            'Проверьте подключение к интернету и попробуйте ещё раз.',
+                        action: OutlinedButton(
+                          onPressed: () => ref.invalidate(accountsProvider),
+                          child: const Text('Повторить'),
+                        ),
                       ),
                     ),
-                  );
-                },
-              );
-            },
-          ),
-        ],
+                    data: (all) {
+                      final items = all
+                          .where((a) => _showArchived || a.isActive)
+                          .toList();
+                      if (items.isEmpty) {
+                        return const SliverToBoxAdapter(
+                          child: SectionState(
+                            icon: Icons.account_balance_wallet_outlined,
+                            title: 'Счетов пока нет',
+                            message:
+                                'Добавьте банковский счёт или наличный кошелёк.',
+                          ),
+                        );
+                      }
+                      return SliverList.separated(
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final account = items[index];
+                          final type = switch (account.type) {
+                            'bank' =>
+                              'Банковский счёт${account.bankName == null ? '' : ' · ${account.bankName}'}',
+                            'card' =>
+                              'Карта${account.bankName == null ? '' : ' · ${account.bankName}'}',
+                            'cash' => 'Наличные',
+                            _ => 'Кошелёк',
+                          };
+                          final balance = Money.formatStored(
+                            account.currentBalance,
+                          );
+                          return Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: BankIcon(
+                                      bankName: account.bankName,
+                                      isBank: isBankAccountType(account.type),
+                                    ),
+                                    title: Text(account.name),
+                                    subtitle: Text(
+                                      '$type${account.isActive ? '' : ' · В архиве'}',
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                    child: Text(
+                                      '$balance ${account.currency}',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium,
+                                    ),
+                                  ),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      TextButton.icon(
+                                        onPressed: _busy.contains(account.id)
+                                            ? null
+                                            : () => _edit(account),
+                                        icon: const Icon(Icons.edit_outlined),
+                                        label: const Text('Изменить'),
+                                      ),
+                                      TextButton.icon(
+                                        onPressed: _busy.contains(account.id)
+                                            ? null
+                                            : () => _toggleActive(account),
+                                        icon: Icon(
+                                          account.isActive
+                                              ? Icons.archive_outlined
+                                              : Icons.unarchive_outlined,
+                                        ),
+                                        label: Text(
+                                          account.isActive
+                                              ? 'В архив'
+                                              : 'Восстановить',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

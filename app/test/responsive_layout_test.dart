@@ -7,6 +7,7 @@ import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -29,7 +30,61 @@ class _LongAccounts extends ImportAccounts {
   ];
 }
 
+class _ManyAccounts extends ImportAccounts {
+  @override
+  Future<List<AccountSummary>> loadAccounts() async => List.generate(
+    20,
+    (index) => AccountSummary(
+      id: '$index',
+      name: 'Счёт $index',
+      type: 'cash',
+      currency: 'AMD',
+    ),
+  );
+}
+
 void main() {
+  testWidgets('accounts scroll when the mouse is beside the centered list', (
+    tester,
+  ) async {
+    final auth = FakeAuth()..active = true;
+    addTearDown(auth.controller.close);
+    tester.view.physicalSize = const Size(2000, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountsRepositoryProvider.overrideWithValue(_ManyAccounts()),
+        ],
+        child: CashRadarApp(auth: auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+    GoRouter.of(tester.element(find.byType(AppShell))).go('/accounts');
+    await tester.pumpAndSettle();
+    final scrollable = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    for (final x in [300.0, 1900.0]) {
+      final before = scrollable.position.pixels;
+      tester.binding.handlePointerEvent(
+        PointerScrollEvent(
+          position: Offset(x, 350),
+          scrollDelta: const Offset(0, 200),
+          kind: PointerDeviceKind.mouse,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(scrollable.position.pixels, greaterThan(before));
+    }
+  });
   for (final (size, factor) in [
     (const Size(880, 340), 1.0),
     (const Size(740, 370), 2.0),

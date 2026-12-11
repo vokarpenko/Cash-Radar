@@ -54,6 +54,7 @@ class AppShell extends ConsumerWidget {
     final index = _destinations.indexWhere((item) => item.path == path);
     final selected = index < 0 ? 0 : index;
     final wide = MediaQuery.sizeOf(context).width >= 760;
+    final fullWidthAccounts = wide && path == '/accounts';
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final darkMode = ref.watch(appDarkModeProvider);
     final themeToggle = IconButton(
@@ -113,12 +114,14 @@ class AppShell extends ConsumerWidget {
     final content = SafeArea(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1200),
+          constraints: BoxConstraints(
+            maxWidth: fullWidthAccounts ? double.infinity : 1200,
+          ),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
-              wide ? 40 : 20,
+              fullWidthAccounts ? 0 : (wide ? 40 : 20),
               wide ? 36 : 24,
-              wide ? 40 : 20,
+              fullWidthAccounts ? 0 : (wide ? 40 : 20),
               path == '/transactions' ? 0 : 16,
             ),
             child: Column(
