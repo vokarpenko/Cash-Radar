@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'auth_navigation.dart';
+import 'main_scroll_area.dart';
 import 'theme_preference.dart';
 
 const _destinations = [
@@ -182,7 +183,9 @@ class AppShell extends ConsumerWidget {
                   ),
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(child: content),
+                Expanded(
+                  child: MainScrollArea(key: ValueKey(path), child: content),
+                ),
               ],
             )
           : content,

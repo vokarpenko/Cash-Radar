@@ -1,3 +1,4 @@
+import '../../app/main_scroll_area.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/category_badge.dart';
@@ -522,6 +523,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         accounts.asData?.value.where((a) => a.isActive).toList() ?? [];
     final chosen = active.where((a) => a.id == _accountId).firstOrNull;
     final content = CustomScrollView(
+      controller: MainScrollArea.controllerOf(context),
       slivers: [
         SliverToBoxAdapter(
           child: Column(

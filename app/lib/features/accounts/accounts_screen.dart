@@ -1,3 +1,4 @@
+import '../../app/main_scroll_area.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
@@ -83,6 +84,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       onRefresh: () => waitForRefresh([ref.refresh(accountsProvider.future)]),
       child: LayoutBuilder(
         builder: (context, constraints) => CustomScrollView(
+          controller: MainScrollArea.controllerOf(context),
           slivers: [
             SliverPadding(
               padding: EdgeInsets.symmetric(

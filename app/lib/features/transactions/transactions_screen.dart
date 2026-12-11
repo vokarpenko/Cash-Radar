@@ -1,3 +1,4 @@
+import '../../app/main_scroll_area.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
@@ -351,6 +352,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ref.refresh(pendingNotificationsProvider(_userId!).future),
       ]),
       child: CustomScrollView(
+        controller: MainScrollArea.controllerOf(context),
         slivers: [
           SliverToBoxAdapter(
             child: Wrap(

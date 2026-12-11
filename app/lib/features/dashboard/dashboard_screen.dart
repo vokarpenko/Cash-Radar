@@ -1,3 +1,4 @@
+import '../../app/main_scroll_area.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ class DashboardScreen extends ConsumerWidget {
         ]);
       },
       child: ListView(
+        controller: MainScrollArea.controllerOf(context),
         children: [
           Text('Обзор', style: theme.textTheme.headlineMedium),
           const SizedBox(height: 24),

@@ -1,3 +1,4 @@
+import '../../app/main_scroll_area.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
@@ -336,6 +337,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         _loadNotificationStatus(),
       ]),
       child: ListView(
+        controller: MainScrollArea.controllerOf(context),
         children: [
           Text('Настройки', style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 6),

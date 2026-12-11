@@ -1,3 +1,4 @@
+import '../../app/main_scroll_area.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
@@ -152,6 +153,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         ]);
       },
       child: ListView(
+        controller: MainScrollArea.controllerOf(context),
         children: [
           Wrap(
             spacing: 12,

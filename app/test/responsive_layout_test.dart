@@ -1,5 +1,11 @@
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
+import 'package:cash_radar/features/accounts/accounts_screen.dart';
+import 'package:cash_radar/features/analytics/analytics_screen.dart';
+import 'package:cash_radar/features/dashboard/dashboard_screen.dart';
+import 'package:cash_radar/features/imports/imports_screen.dart';
+import 'package:cash_radar/features/settings/settings_screen.dart';
+import 'package:cash_radar/features/transactions/transactions_screen.dart';
 import 'package:cash_radar/features/analytics/analytics_repository.dart';
 import 'package:cash_radar/features/analytics/period_report.dart';
 import 'package:cash_radar/features/imports/import_repository.dart';
@@ -44,6 +50,74 @@ class _ManyAccounts extends ImportAccounts {
 }
 
 void main() {
+  for (final (path, screen) in [
+    ('dashboard', DashboardScreen),
+    ('accounts', AccountsScreen),
+    ('analytics', AnalyticsScreen),
+    ('transactions', TransactionsScreen),
+    ('imports', ImportsScreen),
+    ('settings', SettingsScreen),
+  ]) {
+    testWidgets(
+      '$path scrolls from either margin and only once in the center',
+      (tester) async {
+        final auth = FakeAuth()..active = true;
+        addTearDown(auth.controller.close);
+        tester.view.physicalSize = const Size(2000, 300);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              accountsRepositoryProvider.overrideWithValue(_ManyAccounts()),
+              analyticsRepositoryProvider.overrideWithValue(MemoryAnalytics()),
+              periodReportRepositoryProvider.overrideWithValue(
+                MemoryPeriodReport(),
+              ),
+              currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+              importsRepositoryProvider.overrideWithValue(
+                MemoryImports()..prepared = true,
+              ),
+              transactionsRepositoryProvider.overrideWithValue(
+                MemoryTransactions(),
+              ),
+            ],
+            child: CashRadarApp(auth: auth),
+          ),
+        );
+        await tester.pumpAndSettle();
+        GoRouter.of(tester.element(find.byType(AppShell))).go('/$path');
+        await tester.pumpAndSettle();
+        final scrollable = tester.state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(screen),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(scrollable.position.maxScrollExtent, greaterThan(0));
+        for (final x in [300.0, 1900.0, 1000.0]) {
+          scrollable.position.jumpTo(0);
+          await tester.pump();
+          tester.binding.handlePointerEvent(
+            PointerScrollEvent(
+              position: Offset(x, 150),
+              scrollDelta: const Offset(0, 80),
+              kind: PointerDeviceKind.mouse,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            scrollable.position.pixels,
+            closeTo(80, 0.01),
+            reason: '$path at $x',
+          );
+        }
+      },
+    );
+  }
   testWidgets('accounts scroll when the mouse is beside the centered list', (
     tester,
   ) async {
@@ -84,6 +158,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(scrollable.position.pixels, greaterThan(before));
     }
+  });
+
+  testWidgets('an open dialog blocks scrolling the underlying page', (
+    tester,
+  ) async {
+    final auth = FakeAuth()..active = true;
+    addTearDown(auth.controller.close);
+    tester.view.physicalSize = const Size(2000, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountsRepositoryProvider.overrideWithValue(_ManyAccounts()),
+        ],
+        child: CashRadarApp(auth: auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+    GoRouter.of(tester.element(find.byType(AppShell))).go('/accounts');
+    await tester.pumpAndSettle();
+    final scrollable = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(AccountsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.text('Добавить счёт'));
+    await tester.pumpAndSettle();
+    expect(find.text('Новый счёт'), findsOneWidget);
+    tester.binding.handlePointerEvent(
+      const PointerScrollEvent(
+        position: Offset(1900, 350),
+        scrollDelta: Offset(0, 200),
+        kind: PointerDeviceKind.mouse,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, 0);
   });
   for (final (size, factor) in [
     (const Size(880, 340), 1.0),
