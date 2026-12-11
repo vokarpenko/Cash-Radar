@@ -73,6 +73,7 @@ class AdaptiveFormDialog extends StatelessWidget {
               child: SingleChildScrollView(
                 controller: controller,
                 physics: physics,
+                padding: const EdgeInsets.only(top: 8),
                 child: body,
               ),
             ),
