@@ -8,6 +8,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/auth_navigation.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/adaptive_dialog.dart';
+import '../accounts/accounts_repository.dart';
+import '../accounts/bank_icon.dart';
 import '../accounts/money.dart';
 import 'notification_matches_repository.dart';
 import 'notification_transaction_form.dart';
@@ -222,6 +224,7 @@ class _PendingNotificationsDialogState
               : SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<bool>(
+                    showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(value: false, label: Text('Новые')),
                       ButtonSegment(value: true, label: Text('Связанные')),
@@ -326,11 +329,13 @@ class _PendingNotificationsDialogState
           : _list(
               items.length,
               (context, index) => _notificationTile(items[index]),
+              separators: false,
             ),
     );
   }
 
   Widget _notificationTile(PendingNotification item) {
+    final theme = Theme.of(context);
     final kind = switch (item.kind) {
       'pre_purchase' => 'Холд',
       'pre_purchase_completion' => 'Завершение холда',
@@ -338,7 +343,8 @@ class _PendingNotificationsDialogState
       'card_transfer' => 'Перевод с карты',
       'own_transfer' => 'Перевод собственных средств',
       'own_accounts' => 'Перевод между своими счетами',
-      'account_debit' => item.source == 'raiffeisen' ? 'Списание со счёта' : 'Списание с карты',
+      'account_debit' =>
+        item.source == 'raiffeisen' ? 'Списание со счёта' : 'Списание с карты',
       'account_credit' => 'Зачисление на карту',
       _ => 'Покупка',
     };
@@ -357,42 +363,158 @@ class _PendingNotificationsDialogState
         : '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year} · '
               '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
     final amount = '${Money.formatStored(item.amount)} ${item.currency}';
-    return ListTile(
-      title: Text(item.merchant),
-      subtitle: Text(
-        '$kind · $source${item.cardLast4?.isNotEmpty != true ? '' : ' · ••${item.cardLast4}'}\n'
-        '$when${item.timeSource == 'notification' ? ' · время уведомления' : ''}\n'
-        '$amount'
-        '${item.matchedDate == null ? '' : '\nОперация: ${item.matchedDate} · ${item.matchedDescription ?? 'Операция'}'}',
+    final bankName = switch (item.source) {
+      'acba' => 'ACBA Bank',
+      'ameria' => 'Ameria Bank',
+      'alfa' => 'Альфа-Банк',
+      'sber' => 'Сбербанк',
+      'raiffeisen' => 'Райффайзенбанк',
+      'wallet' => _walletBank(item),
+      _ => null,
+    };
+    Widget action(
+      String tooltip,
+      String label,
+      IconData icon,
+      VoidCallback? onPressed,
+    ) => Tooltip(
+      message: tooltip,
+      child: TextButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        label: Text(label),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          visualDensity: VisualDensity.compact,
+        ),
       ),
-      onTap: _busy || _showMatched ? null : () => _select(item),
-      trailing: _showMatched
-          ? IconButton(
-              tooltip: 'Разорвать связь',
-              onPressed: _busy ? null : () => _setMatch(item, null),
-              icon: const Icon(Icons.link_off),
-            )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Material(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _busy || _showMatched ? null : () => _select(item),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IconButton(
-                  tooltip: 'Создать операцию',
-                  onPressed: _busy ? null : () => _create(item),
-                  icon: const Icon(Icons.add_circle_outline),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (bankName != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, right: 8),
+                        child: BankIcon(bankName: bankName, size: 20),
+                      ),
+                    ],
+                    Expanded(
+                      child: Text(
+                        item.merchant,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  tooltip: 'Подобрать операцию',
-                  onPressed: _busy ? null : () => _select(item),
-                  icon: const Icon(Icons.link),
+                const SizedBox(height: 6),
+                Text(
+                  '$kind · $source${item.cardLast4?.isNotEmpty != true ? '' : ' · ••${item.cardLast4}'}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
-                IconButton(
-                  tooltip: 'Скрыть уведомление',
-                  onPressed: _busy ? null : () => _dismiss(item),
-                  icon: const Icon(Icons.close),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(amount, style: theme.textTheme.titleSmall),
+                    Text(
+                      when,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                if (item.matchedDate != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Операция: ${item.matchedDate} · ${item.matchedDescription ?? 'Операция'}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 2,
+                  children: _showMatched
+                      ? [
+                          action(
+                            'Разорвать связь',
+                            'Отвязать',
+                            Icons.link_off_rounded,
+                            _busy ? null : () => _setMatch(item, null),
+                          ),
+                        ]
+                      : [
+                          action(
+                            'Создать операцию',
+                            'Создать',
+                            Icons.add_rounded,
+                            _busy ? null : () => _create(item),
+                          ),
+                          action(
+                            'Подобрать операцию',
+                            'Связать',
+                            Icons.link_rounded,
+                            _busy ? null : () => _select(item),
+                          ),
+                          action(
+                            'Скрыть уведомление',
+                            'Скрыть',
+                            Icons.visibility_off_outlined,
+                            _busy ? null : () => _dismiss(item),
+                          ),
+                        ],
                 ),
               ],
             ),
+          ),
+        ),
+      ),
     );
+  }
+
+  String? _walletBank(PendingNotification item) {
+    final last4 = item.cardLast4;
+    if (last4 == null || last4.isEmpty) return null;
+    final accounts = ref.watch(accountsProvider).asData?.value;
+    if (accounts == null) return null;
+    final matching = accounts
+        .where(
+          (account) =>
+              account.type == 'card' && account.statementLast4 == last4,
+        )
+        .toList();
+    if (matching.isEmpty ||
+        matching.any((account) => account.bankName == null)) {
+      return null;
+    }
+    final banks = matching.map((account) => account.bankName!).toSet();
+    const supported = {
+      'ACBA Bank',
+      'Ameria Bank',
+      'Альфа-Банк',
+      'Сбербанк',
+      'Райффайзенбанк',
+    };
+    return banks.length == 1 && supported.contains(banks.single)
+        ? banks.single
+        : null;
   }
 
   Widget _candidates(PendingNotification item) {
@@ -440,10 +562,15 @@ class _PendingNotificationsDialogState
     ),
   );
 
-  Widget _list(int count, IndexedWidgetBuilder builder) => SliverList.separated(
+  Widget _list(
+    int count,
+    IndexedWidgetBuilder builder, {
+    bool separators = true,
+  }) => SliverList.separated(
     itemCount: count,
-    separatorBuilder: (_, _) =>
-        const Divider(height: 1, indent: 16, endIndent: 16),
+    separatorBuilder: (_, _) => separators
+        ? const Divider(height: 1, indent: 16, endIndent: 16)
+        : const SizedBox.shrink(),
     itemBuilder: builder,
   );
 }

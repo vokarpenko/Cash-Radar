@@ -5,6 +5,8 @@ import 'package:cash_radar/features/transactions/transactions_screen.dart';
 import 'package:cash_radar/features/transactions/pending_notifications_dialog.dart';
 import 'package:cash_radar/features/transactions/notification_matches_repository.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
+import 'package:cash_radar/features/accounts/bank_icon.dart';
+import 'package:cash_radar/features/transactions/notification_transaction_form.dart';
 import 'package:cash_radar/features/categorization/rules_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
@@ -72,6 +74,36 @@ class NotificationTestAccounts extends TransactionTestAccounts {
       type: 'cash',
       currency: 'AMD',
       isActive: false,
+    ),
+  ];
+}
+
+class WalletBankAccounts extends TransactionTestAccounts {
+  @override
+  Future<List<AccountSummary>> loadAccounts() async => [
+    const AccountSummary(
+      id: 'one',
+      name: 'ACBA',
+      type: 'card',
+      currency: 'AMD',
+      statementLast4: '1111',
+      bankName: 'ACBA Bank',
+    ),
+    const AccountSummary(
+      id: 'two',
+      name: 'ACBA',
+      type: 'card',
+      currency: 'AMD',
+      statementLast4: '2222',
+      bankName: 'ACBA Bank',
+    ),
+    const AccountSummary(
+      id: 'three',
+      name: 'Ameria',
+      type: 'card',
+      currency: 'AMD',
+      statementLast4: '2222',
+      bankName: 'Ameria Bank',
     ),
   ];
 }
@@ -638,6 +670,45 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('shows a bank only for an unambiguous wallet card', (
+    tester,
+  ) async {
+    for (final (id, last4) in [('one', '1111'), ('two', '2222')]) {
+      repository.pending.add(
+        PendingNotification(
+          id: id,
+          source: 'wallet',
+          kind: 'purchase',
+          amount: '42.00',
+          currency: 'AMD',
+          merchant: 'Shop $id',
+          cardLast4: last4,
+          occurredAt: '2026-11-17T12:00:00Z',
+          timeSource: 'notification',
+        ),
+      );
+    }
+    await open(tester, accounts: WalletBankAccounts());
+    await tester.tap(find.text('Уведомления (2)'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is BankIcon &&
+            widget.bankName == 'ACBA Bank' &&
+            widget.size == 20,
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('время уведомления'), findsNothing);
+    expect(
+      tester
+          .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
+          .showSelectedIcon,
+      isFalse,
+    );
+  });
+
   testWidgets(
     'scrolls the full screen notification list and shows empty matches',
     (tester) async {
@@ -775,7 +846,12 @@ void main() {
       expect(find.text('Зарплата'), findsNothing);
       await tester.tap(find.text('Еда').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Создать'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NotificationTransactionForm),
+          matching: find.text('Создать'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(matches.createdEvent, 'event-create');
       expect(matches.createdAccount, 'a1');
@@ -815,7 +891,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Еда').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Создать'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NotificationTransactionForm),
+        matching: find.text('Создать'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(matches.createdAccount, 'a1');
     expect(matches.createdCategory, 'food');
@@ -856,7 +937,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Еда').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Создать'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NotificationTransactionForm),
+          matching: find.text('Создать'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Возможное совпадение'), findsOneWidget);
       await tester.tap(find.text('Посмотреть совпадения'));
