@@ -171,10 +171,12 @@ class MemoryTransactions implements TransactionsRepository {
 
   @override
   Future<void> dismissNotification(String id) async {
+    if (failDismiss) throw Exception('dismiss failed');
     pending.removeWhere((item) => item.id == id);
   }
 
   final List<PendingNotification> pending = [];
+  bool failDismiss = false;
   int pendingLoads = 0;
   Completer<List<PendingNotification>>? pendingRequest;
 
@@ -635,13 +637,70 @@ void main() {
       expect(find.text('Synthetic Store'), findsOneWidget);
       expect(find.textContaining('Завершение холда'), findsOneWidget);
       expect(repository.entries, isEmpty);
-      await tester.tap(find.byTooltip('Скрыть уведомление'));
+      final bounds = tester.getRect(find.byType(Dismissible));
+      await tester.timedDragFrom(
+        bounds.centerRight - const Offset(10, 0),
+        Offset(-bounds.width * .75, 0),
+        const Duration(milliseconds: 800),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Новых уведомлений нет'), findsOneWidget);
       await tester.tap(find.byTooltip('Назад'));
       await tester.pumpAndSettle();
       expect(find.text('Уведомления (1)'), findsNothing);
       expect(repository.entries, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'short swipe returns the notification and failed hiding keeps it',
+    (tester) async {
+      repository.pending.add(
+        const PendingNotification(
+          id: 'swipe',
+          source: 'acba',
+          kind: 'purchase',
+          amount: '42.00',
+          currency: 'AMD',
+          merchant: 'Swipe Shop',
+          cardLast4: '1111',
+          occurredAt: '2026-11-17T12:00:00Z',
+          timeSource: 'notification',
+        ),
+      );
+      await open(tester, size: const Size(360, 800));
+      await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+      await tester.pumpAndSettle();
+      final dismissible = find.byType(Dismissible);
+      expect(find.byTooltip('Создать операцию'), findsOneWidget);
+      expect(find.byTooltip('Подобрать операцию'), findsOneWidget);
+      expect(find.byTooltip('Скрыть уведомление'), findsNothing);
+      final create = tester.getRect(find.byTooltip('Создать операцию'));
+      final link = tester.getRect(find.byTooltip('Подобрать операцию'));
+      expect(create.center.dy, link.center.dy);
+      final bounds = tester.getRect(dismissible);
+      final gesture = await tester.startGesture(
+        bounds.centerRight - const Offset(10, 0),
+      );
+      await gesture.moveBy(const Offset(-30, 0));
+      await gesture.moveBy(const Offset(-70, 0));
+      await tester.pump();
+      expect(find.text('Скрыть'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Swipe Shop'), findsOneWidget);
+      expect(repository.pending, hasLength(1));
+      repository.failDismiss = true;
+      await tester.timedDragFrom(
+        bounds.centerRight - const Offset(10, 0),
+        Offset(-bounds.width * .8, 0),
+        const Duration(milliseconds: 800),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Swipe Shop'), findsOneWidget);
+      expect(find.text('Не удалось скрыть уведомление.'), findsOneWidget);
+      expect(repository.pending, hasLength(1));
     },
   );
 

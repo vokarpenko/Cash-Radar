@@ -2,6 +2,7 @@ import '../../shared/loading_skeleton.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -389,103 +390,148 @@ class _PendingNotificationsDialogState
         ),
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: Material(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: _busy || _showMatched ? null : () => _select(item),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (bankName != null) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2, right: 8),
-                        child: BankIcon(bankName: bankName, size: 20),
-                      ),
-                    ],
-                    Expanded(
-                      child: Text(
-                        item.merchant,
-                        style: theme.textTheme.titleSmall,
-                      ),
+    final card = Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _busy || _showMatched ? null : () => _select(item),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (bankName != null) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, right: 8),
+                      child: BankIcon(bankName: bankName, size: 20),
                     ),
                   ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '$kind · $source${item.cardLast4?.isNotEmpty != true ? '' : ' · ••${item.cardLast4}'}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(amount, style: theme.textTheme.titleSmall),
-                    Text(
-                      when,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                  Expanded(
+                    child: Text(
+                      item.merchant,
+                      style: theme.textTheme.titleSmall,
                     ),
-                  ],
-                ),
-                if (item.matchedDate != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    'Операция: ${item.matchedDate} · ${item.matchedDescription ?? 'Операция'}',
-                    style: theme.textTheme.bodySmall,
                   ),
                 ],
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 2,
-                  children: _showMatched
-                      ? [
-                          action(
-                            'Разорвать связь',
-                            'Отвязать',
-                            Icons.link_off_rounded,
-                            _busy ? null : () => _setMatch(item, null),
-                          ),
-                        ]
-                      : [
-                          action(
-                            'Создать операцию',
-                            'Создать',
-                            Icons.add_rounded,
-                            _busy ? null : () => _create(item),
-                          ),
-                          action(
-                            'Подобрать операцию',
-                            'Связать',
-                            Icons.link_rounded,
-                            _busy ? null : () => _select(item),
-                          ),
-                          action(
-                            'Скрыть уведомление',
-                            'Скрыть',
-                            Icons.visibility_off_outlined,
-                            _busy ? null : () => _dismiss(item),
-                          ),
-                        ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$kind · $source${item.cardLast4?.isNotEmpty != true ? '' : ' · ••${item.cardLast4}'}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(amount, style: theme.textTheme.titleSmall),
+                  Text(
+                    when,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              if (item.matchedDate != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Операция: ${item.matchedDate} · ${item.matchedDescription ?? 'Операция'}',
+                  style: theme.textTheme.bodySmall,
                 ),
               ],
-            ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 2,
+                children: _showMatched
+                    ? [
+                        action(
+                          'Разорвать связь',
+                          'Отвязать',
+                          Icons.link_off_rounded,
+                          _busy ? null : () => _setMatch(item, null),
+                        ),
+                      ]
+                    : [
+                        action(
+                          'Создать операцию',
+                          'Создать',
+                          Icons.add_rounded,
+                          _busy ? null : () => _create(item),
+                        ),
+                        action(
+                          'Подобрать операцию',
+                          'Связать',
+                          Icons.link_rounded,
+                          _busy ? null : () => _select(item),
+                        ),
+                      ],
+              ),
+            ],
           ),
         ),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: _showMatched
+          ? card
+          : Semantics(
+              customSemanticsActions: _busy
+                  ? null
+                  : {
+                      const CustomSemanticsAction(
+                        label: 'Скрыть уведомление',
+                      ): () =>
+                          _dismiss(item),
+                    },
+              child: Dismissible(
+                key: ValueKey('notification-${item.id}'),
+                direction: _busy
+                    ? DismissDirection.none
+                    : DismissDirection.endToStart,
+                dismissThresholds: const {DismissDirection.endToStart: 0.6},
+                confirmDismiss: (_) async {
+                  await _dismiss(item);
+                  return false;
+                },
+                background: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.visibility_off_outlined,
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Скрыть',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                child: card,
+              ),
+            ),
     );
   }
 
