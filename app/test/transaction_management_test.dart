@@ -471,6 +471,29 @@ void main() {
     expect(find.text('Январская операция'), findsOneWidget);
   });
 
+  testWidgets('active filter badge fits inside the mobile list', (
+    tester,
+  ) async {
+    await open(tester, size: const Size(360, 800));
+    final router = GoRouter.of(tester.element(find.byType(AppShell)));
+    router.go(
+      '/transactions?type=expense&category=food&categoryName=Food&from=2026-11-01&to=2026-11-30',
+    );
+    await tester.pumpAndSettle();
+    final button = find.byTooltip('Показать фильтры');
+    final label = find.descendant(
+      of: find.byType(Badge),
+      matching: find.text('3'),
+    );
+    expect(label, findsOneWidget);
+    final list = find.byType(CustomScrollView);
+    expect(tester.getRect(list).contains(tester.getTopLeft(label)), isTrue);
+    expect(tester.getRect(list).contains(tester.getBottomRight(label)), isTrue);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Фильтры'), findsOneWidget);
+  });
+
   testWidgets('mobile filters and operation details are available on demand', (
     tester,
   ) async {

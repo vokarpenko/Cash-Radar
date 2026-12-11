@@ -593,14 +593,20 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       ),
                       if (mobile) ...[
                         const SizedBox(width: 10),
-                        Badge(
-                          isLabelVisible: activeCount > 0,
-                          label: Text('$activeCount'),
-                          child: IconButton.outlined(
-                            tooltip: 'Показать фильтры',
-                            onPressed: () =>
-                                _openFilters(accounts, categories, currencies),
-                            icon: const Icon(Icons.tune_rounded),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6, right: 8),
+                          child: Badge(
+                            isLabelVisible: activeCount > 0,
+                            label: Text('$activeCount'),
+                            child: IconButton.outlined(
+                              tooltip: 'Показать фильтры',
+                              onPressed: () => _openFilters(
+                                accounts,
+                                categories,
+                                currencies,
+                              ),
+                              icon: const Icon(Icons.tune_rounded),
+                            ),
                           ),
                         ),
                       ],
