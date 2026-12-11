@@ -53,7 +53,10 @@ class EmptyTransactions implements TransactionsRepository {
     String userId,
   ) async => [];
   @override
-  Future<void> dismissNotification(String id) async {}
+  Future<String> dismissNotification(String id) async => 'test-token';
+
+  @override
+  Future<void> restoreNotification(String id, String token) async {}
 
   @override
   Future<List<TransactionEntry>> loadTransactions() async => [];

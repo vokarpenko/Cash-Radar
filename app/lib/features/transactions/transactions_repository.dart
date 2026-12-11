@@ -166,7 +166,8 @@ class PendingNotification {
 abstract interface class TransactionsRepository {
   Future<List<TransactionEntry>> loadTransactions();
   Future<List<PendingNotification>> loadPendingNotifications(String userId);
-  Future<void> dismissNotification(String id);
+  Future<String> dismissNotification(String id);
+  Future<void> restoreNotification(String id, String token);
   Future<List<TransactionCategory>> loadCategories();
   Future<void> createTransaction(TransactionInput input);
   Future<void> updateTransaction(String id, TransactionInput input);
@@ -210,12 +211,22 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
   }
 
   @override
-  Future<void> dismissNotification(String id) async {
-    final dismissed = await client.rpc<bool>(
-      'dismiss_notification_event',
+  Future<String> dismissNotification(String id) async {
+    final token = await client.rpc<String?>(
+      'dismiss_notification_with_undo',
       params: {'p_id': id},
     );
-    if (!dismissed) throw StateError('Notification changed');
+    if (token == null) throw StateError('Notification changed');
+    return token;
+  }
+
+  @override
+  Future<void> restoreNotification(String id, String token) async {
+    final restored = await client.rpc<bool>(
+      'restore_dismissed_notification',
+      params: {'p_id': id, 'p_token': token},
+    );
+    if (!restored) throw StateError('Notification changed');
   }
 
   @override

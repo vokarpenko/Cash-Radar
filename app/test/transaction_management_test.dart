@@ -170,13 +170,28 @@ class MemoryTransactions implements TransactionsRepository {
   }
 
   @override
-  Future<void> dismissNotification(String id) async {
+  Future<String> dismissNotification(String id) async {
     if (failDismiss) throw Exception('dismiss failed');
+    final item = pending.firstWhere((item) => item.id == id);
+    final token = 'token-${_dismissGeneration++}';
+    dismissed[id] = (item, token);
     pending.removeWhere((item) => item.id == id);
+    return token;
+  }
+
+  @override
+  Future<void> restoreNotification(String id, String token) async {
+    if (failRestore || dismissed[id]?.$2 != token) {
+      throw Exception('restore failed');
+    }
+    pending.add(dismissed.remove(id)!.$1);
   }
 
   final List<PendingNotification> pending = [];
   bool failDismiss = false;
+  bool failRestore = false;
+  int _dismissGeneration = 0;
+  final Map<String, (PendingNotification, String)> dismissed = {};
   int pendingLoads = 0;
   Completer<List<PendingNotification>>? pendingRequest;
 
@@ -703,6 +718,81 @@ void main() {
       expect(repository.pending, hasLength(1));
     },
   );
+
+  for (final size in [const Size(360, 800), const Size(1200, 1000)]) {
+    testWidgets('undo restores a dismissed notification at $size', (
+      tester,
+    ) async {
+      repository.pending.add(
+        const PendingNotification(
+          id: 'undo',
+          source: 'acba',
+          kind: 'purchase',
+          amount: '42.00',
+          currency: 'AMD',
+          merchant: 'Undo Shop',
+          cardLast4: '1111',
+          occurredAt: '2026-11-17T12:00:00Z',
+          timeSource: 'notification',
+        ),
+      );
+      await open(tester, size: size);
+      if (size.width < 500) {
+        await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+      } else {
+        await tester.tap(find.text('Уведомления (1)'));
+      }
+      await tester.pumpAndSettle();
+      final bounds = tester.getRect(find.byType(Dismissible));
+      await tester.timedDragFrom(
+        bounds.centerRight - const Offset(10, 0),
+        Offset(-bounds.width * .8, 0),
+        const Duration(milliseconds: 800),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Уведомление скрыто'), findsOneWidget);
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+        const Duration(seconds: 5),
+      );
+      expect(repository.pending, isEmpty);
+      await tester.tap(find.text('Отменить'));
+      await tester.pumpAndSettle();
+      expect(repository.pending, hasLength(1));
+      expect(find.text('Undo Shop'), findsOneWidget);
+    });
+  }
+
+  testWidgets('shows an error if undo cannot be saved', (tester) async {
+    repository.pending.add(
+      const PendingNotification(
+        id: 'undo-error',
+        source: 'wallet',
+        kind: 'purchase',
+        amount: '42.00',
+        currency: 'AMD',
+        merchant: 'Undo Error',
+        cardLast4: '1111',
+        occurredAt: '2026-11-17T12:00:00Z',
+        timeSource: 'notification',
+      ),
+    );
+    await open(tester, size: const Size(360, 800));
+    await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+    await tester.pumpAndSettle();
+    final bounds = tester.getRect(find.byType(Dismissible));
+    await tester.timedDragFrom(
+      bounds.centerRight - const Offset(10, 0),
+      Offset(-bounds.width * .8, 0),
+      const Duration(milliseconds: 800),
+    );
+    await tester.pumpAndSettle();
+    repository.failRestore = true;
+    await tester.tap(find.text('Отменить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Не удалось восстановить уведомление.'), findsOneWidget);
+    expect(repository.pending, isEmpty);
+  });
 
   testWidgets('opens pending notifications on a narrow screen', (tester) async {
     repository.pending.add(

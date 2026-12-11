@@ -39,6 +39,7 @@ class _PendingNotificationsDialogState
   PendingNotification? _selected;
   String? _error;
   final _scroll = ScrollController();
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   bool get _sameUser =>
       _navigation.hasSession && _navigation.userId == widget.owner;
@@ -101,22 +102,23 @@ class _PendingNotificationsDialogState
     }
   }
 
-  Future<void> _change(
+  Future<bool> _change(
     Future<void> Function() save,
     String errorMessage,
   ) async {
-    if (!_sameUser || _busy) return;
+    if (!_sameUser || _busy) return false;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await save();
-      if (!mounted || !_sameUser) return;
+      if (!mounted || !_sameUser) return false;
       _select(null);
       _refresh();
+      return true;
     } on PostgrestException catch (error) {
-      if (!mounted || !_sameUser) return;
+      if (!mounted || !_sameUser) return false;
       if (error.code == '22023' || error.code == '42501') {
         _refresh();
         setState(() => _error = 'Данные изменились. Проверьте список ещё раз.');
@@ -128,20 +130,56 @@ class _PendingNotificationsDialogState
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return false;
   }
 
-  Future<void> _dismiss(PendingNotification item) => _change(
-    () => ref.read(transactionsRepositoryProvider).dismissNotification(item.id),
-    'Не удалось скрыть уведомление.',
-  );
-
-  Future<void> _setMatch(PendingNotification item, NotificationMatch? match) =>
-      _change(
-        () => ref
-            .read(notificationMatchesRepositoryProvider)
-            .setMatch(item.id, match),
-        'Не удалось сохранить связь. Попробуйте ещё раз.',
+  Future<void> _dismiss(PendingNotification item) async {
+    String? token;
+    final success = await _change(() async {
+      token = await ref
+          .read(transactionsRepositoryProvider)
+          .dismissNotification(item.id);
+    }, 'Не удалось скрыть уведомление.');
+    if (!success || !mounted || token == null) return;
+    _messenger.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Уведомление скрыто'),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'Отменить',
+            onPressed: () => _undoDismiss(item, token!),
+          ),
+        ),
       );
+  }
+
+  Future<void> _undoDismiss(PendingNotification item, String token) async {
+    if (!_sameUser) return;
+    try {
+      await ref
+          .read(transactionsRepositoryProvider)
+          .restoreNotification(item.id, token);
+      if (mounted && _sameUser) _refresh();
+    } catch (_) {
+      if (mounted && _sameUser) {
+        setState(() => _error = 'Не удалось восстановить уведомление.');
+      }
+    }
+  }
+
+  Future<void> _setMatch(
+    PendingNotification item,
+    NotificationMatch? match,
+  ) async {
+    await _change(
+      () => ref
+          .read(notificationMatchesRepositoryProvider)
+          .setMatch(item.id, match),
+      'Не удалось сохранить связь. Попробуйте ещё раз.',
+    );
+  }
 
   Future<void> _create(PendingNotification item) async {
     if (_busy || !_sameUser) return;
@@ -275,38 +313,49 @@ class _PendingNotificationsDialogState
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop && !_busy && selected != null) _select(null);
         },
-        child: Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              tooltip: selected == null ? 'Назад' : 'К уведомлениям',
-              onPressed: _busy
-                  ? null
-                  : () {
-                      if (selected != null) {
-                        _select(null);
-                      } else {
-                        Navigator.of(context).pop();
-                      }
-                    },
-              icon: const Icon(Icons.arrow_back),
+        child: ScaffoldMessenger(
+          key: _messenger,
+          child: Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                tooltip: selected == null ? 'Назад' : 'К уведомлениям',
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (selected != null) {
+                          _select(null);
+                        } else {
+                          Navigator.of(context).pop();
+                        }
+                      },
+                icon: const Icon(Icons.arrow_back),
+              ),
+              title: Text(
+                selected == null ? 'Уведомления' : 'Связать с операцией',
+              ),
             ),
-            title: Text(
-              selected == null ? 'Уведомления' : 'Связать с операцией',
-            ),
+            body: SafeArea(top: false, child: content),
           ),
-          body: SafeArea(top: false, child: content),
         ),
       );
     }
     if (mobile) {
-      return Dialog.fullscreen(child: SafeArea(child: content));
+      return Dialog.fullscreen(
+        child: ScaffoldMessenger(
+          key: _messenger,
+          child: Scaffold(body: SafeArea(child: content)),
+        ),
+      );
     }
     return Dialog(
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         width: 620,
         height: math.min(640, MediaQuery.sizeOf(context).height * .8),
-        child: content,
+        child: ScaffoldMessenger(
+          key: _messenger,
+          child: Scaffold(body: content),
+        ),
       ),
     );
   }
