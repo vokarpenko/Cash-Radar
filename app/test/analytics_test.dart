@@ -265,6 +265,88 @@ void main() {
     },
   );
 
+  testWidgets(
+    'tabs keep the selected report and isolate filtered transactions',
+    (tester) async {
+      final auth = FakeAuth()..active = true;
+      addTearDown(auth.controller.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            analyticsRepositoryProvider.overrideWithValue(MemoryAnalytics()),
+            periodReportRepositoryProvider.overrideWithValue(
+              MemoryPeriodReport(),
+            ),
+            currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+            transactionsRepositoryProvider.overrideWithValue(
+              MemoryTransactions(),
+            ),
+            accountsRepositoryProvider.overrideWithValue(
+              TransactionTestAccounts(),
+            ),
+          ],
+          child: CashRadarApp(auth: auth),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(tester.element(find.byType(AppShell)));
+      router.go('/transactions');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'кофе');
+      await tester.pumpAndSettle();
+      router.go('/analytics');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Предыдущий месяц'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SegmentedButton<bool>),
+          matching: find.text('Доходы'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop(
+        DateTimeRange(start: DateTime(2022, 3, 2), end: DateTime(2022, 3, 7)),
+      );
+      await tester.pumpAndSettle();
+      router.go('/accounts');
+      await tester.pumpAndSettle();
+      router.go('/analytics');
+      await tester.pumpAndSettle();
+      expect(find.text('02.03.2022 — 07.03.2022'), findsOneWidget);
+      expect(
+        tester
+            .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
+            .selected,
+        {false},
+      );
+      await tester.ensureVisible(find.text('Зарплата'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Зарплата'));
+      await tester.pumpAndSettle();
+      final filters = tester
+          .widget<TransactionsScreen>(find.byType(TransactionsScreen))
+          .initialFilters;
+      final now = DateTime.now();
+      expect(filters['from'], dateKey(DateTime(now.year, now.month - 1)));
+      expect(filters['type'], 'income');
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      router.pop();
+      await tester.pumpAndSettle();
+      router.go('/transactions');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'кофе',
+      );
+    },
+  );
+
   testWidgets('analytics cards fit narrow and wide layouts', (tester) async {
     final auth = FakeAuth()..active = true;
     addTearDown(auth.controller.close);

@@ -15,6 +15,7 @@ import '../features/notifications/notification_bridge.dart';
 import '../features/settings/currency_repository.dart';
 import '../features/transactions/notification_matches_repository.dart';
 import '../features/transactions/transactions_repository.dart';
+import 'tab_storage.dart';
 
 final authServiceProvider = Provider<AuthService>(
   (ref) => throw StateError('AuthService is not configured'),
@@ -95,6 +96,7 @@ final authNavigationProvider = Provider<AuthNavigation>(
       initialRecovery: ref.watch(initialRecoveryProvider),
       fastLogin: ref.watch(fastLoginProvider),
       onIdentityChanged: () {
+        ref.invalidate(tabStorageProvider);
         ref.invalidate(accountsProvider, asReload: true);
         ref.invalidate(monthlyAnalyticsProvider, asReload: true);
         ref.invalidate(periodReportProvider, asReload: true);
@@ -117,6 +119,7 @@ final authNavigationProvider = Provider<AuthNavigation>(
     authServiceProvider,
     initialRecoveryProvider,
     fastLoginProvider,
+    tabStorageProvider,
     accountsProvider,
     monthlyAnalyticsProvider,
     periodReportProvider,

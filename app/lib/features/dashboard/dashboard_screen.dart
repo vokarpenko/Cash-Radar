@@ -23,6 +23,25 @@ class DashboardScreen extends ConsumerWidget {
     final owner = ref.watch(authNavigationProvider).userId;
     final accounts = ref.watch(accountsProvider);
     final currency = ref.watch(baseCurrencyProvider);
+    var ready = false;
+    final totals = currency.when(
+      skipLoadingOnRefresh: false,
+      loading: () => const SkeletonLine(width: 160, height: 18),
+      error: (_, _) =>
+          _Retry(onPressed: () => ref.invalidate(baseCurrencyProvider)),
+      data: (code) {
+        if (owner == null) return const SizedBox.shrink();
+        final period = monthlyAnalyticsProvider((owner, dateKey(month), code));
+        final analytics = ref.watch(period);
+        ready = accounts.hasValue && analytics.hasValue;
+        return analytics.when(
+          skipLoadingOnRefresh: false,
+          loading: () => const SkeletonLine(width: 160, height: 18),
+          error: (_, _) => _Retry(onPressed: () => ref.invalidate(period)),
+          data: (report) => _MonthlyTotals(report: report),
+        );
+      },
+    );
     return MobileRefresh(
       onRefresh: () async {
         final owner = ref.read(authNavigationProvider).userId;
@@ -42,6 +61,7 @@ class DashboardScreen extends ConsumerWidget {
         ]);
       },
       child: ListView(
+        key: ready ? const PageStorageKey('dashboard') : null,
         padding: const EdgeInsets.only(bottom: 16),
         controller: MainScrollArea.controllerOf(context),
         children: [
@@ -91,29 +111,7 @@ class DashboardScreen extends ConsumerWidget {
             title: 'Доходы и расходы за месяц',
             action: 'Открыть аналитику',
             onOpen: () => context.go('/analytics'),
-            child: currency.when(
-              skipLoadingOnRefresh: false,
-              loading: () => const SkeletonLine(width: 160, height: 18),
-              error: (_, _) =>
-                  _Retry(onPressed: () => ref.invalidate(baseCurrencyProvider)),
-              data: (code) {
-                if (owner == null) return const SizedBox.shrink();
-                final period = monthlyAnalyticsProvider((
-                  owner,
-                  dateKey(month),
-                  code,
-                ));
-                return ref
-                    .watch(period)
-                    .when(
-                      skipLoadingOnRefresh: false,
-                      loading: () => const SkeletonLine(width: 160, height: 18),
-                      error: (_, _) =>
-                          _Retry(onPressed: () => ref.invalidate(period)),
-                      data: (report) => _MonthlyTotals(report: report),
-                    );
-              },
-            ),
+            child: totals,
           ),
           const SizedBox(height: 12),
           Card(

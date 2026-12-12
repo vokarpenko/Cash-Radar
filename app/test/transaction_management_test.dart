@@ -410,6 +410,97 @@ void main() {
     },
   );
 
+  testWidgets('mobile tabs restore search, filters and scroll for this user', (
+    tester,
+  ) async {
+    for (var i = 0; i < 25; i++) {
+      repository.entries.add(
+        repository.entry(
+          '$i',
+          TransactionInput(
+            accountId: 'a1',
+            categoryId: 'food',
+            type: 'expense',
+            date: '2026-11-10',
+            amount: '12',
+            currency: 'AMD',
+            accountAmount: '12',
+            accountCurrency: 'AMD',
+            description: 'Покупка $i',
+          ),
+        ),
+      );
+    }
+    await open(tester, size: const Size(390, 800));
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'покупка');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Показать фильтры'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('transaction-filter-Тип')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Расход').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Показать операции'));
+    await tester.pumpAndSettle();
+
+    ScrollPosition position() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(TransactionsScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    Future<void> switchTab(String label) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    position().jumpTo(820);
+    await tester.pumpAndSettle();
+    await switchTab('Счета');
+    await switchTab('Операции');
+    expect(position().pixels, closeTo(820, 0.1));
+    expect(repository.transactionLoads, 1);
+    final router = GoRouter.of(tester.element(find.byType(AppShell)));
+    router.go('/transactions?type=expense');
+    await tester.pumpAndSettle();
+    expect(position().pixels, 0);
+    position().jumpTo(360);
+    await tester.pumpAndSettle();
+    router.go('/transactions');
+    await tester.pumpAndSettle();
+    expect(position().pixels, closeTo(820, 0.1));
+    position().jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(search).controller!.text, 'покупка');
+    expect(
+      find.descendant(of: find.byType(Badge), matching: find.text('1')),
+      findsOneWidget,
+    );
+
+    position().jumpTo(540);
+    await tester.pumpAndSettle();
+    await switchTab('Счета');
+    auth.changeUser('new-user');
+    await tester.pumpAndSettle();
+    await switchTab('Операции');
+    expect(position().pixels, 0);
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    expect(
+      find.descendant(of: find.byType(Badge), matching: find.text('1')),
+      findsNothing,
+    );
+  });
+
   testWidgets('pull to refresh reloads the empty transaction screen', (
     tester,
   ) async {

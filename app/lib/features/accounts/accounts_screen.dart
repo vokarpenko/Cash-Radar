@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
+import '../../app/tab_storage.dart';
 import '../../shared/section_state.dart';
 import 'account_form.dart';
 import 'accounts_repository.dart';
@@ -19,8 +20,12 @@ class AccountsScreen extends ConsumerStatefulWidget {
   ConsumerState<AccountsScreen> createState() => _AccountsScreenState();
 }
 
+class _AccountFilters {
+  bool showArchived = false;
+}
+
 class _AccountsScreenState extends ConsumerState<AccountsScreen> {
-  bool _showArchived = false;
+  late final _filters = tabControls(context, _AccountFilters.new);
   final Set<String> _busy = {};
 
   Future<void> _edit([AccountSummary? account]) async {
@@ -84,6 +89,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       onRefresh: () => waitForRefresh([ref.refresh(accountsProvider.future)]),
       child: LayoutBuilder(
         builder: (context, constraints) => CustomScrollView(
+          key: accounts.asData == null
+              ? null
+              : const PageStorageKey('accounts'),
           controller: MainScrollArea.controllerOf(context),
           slivers: [
             SliverPadding(
@@ -129,8 +137,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                     child: SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Показать архивные'),
-                      value: _showArchived,
-                      onChanged: (v) => setState(() => _showArchived = v),
+                      value: _filters.showArchived,
+                      onChanged: (v) =>
+                          setState(() => _filters.showArchived = v),
                     ),
                   ),
                   accounts.when(
@@ -152,7 +161,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                     ),
                     data: (all) {
                       final items = all
-                          .where((a) => _showArchived || a.isActive)
+                          .where((a) => _filters.showArchived || a.isActive)
                           .toList();
                       if (items.isEmpty) {
                         return const SliverToBoxAdapter(

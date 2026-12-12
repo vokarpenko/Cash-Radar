@@ -14,6 +14,7 @@ import '../features/settings/settings_screen.dart';
 import '../features/transactions/transactions_screen.dart';
 import 'app_shell.dart';
 import 'auth_navigation.dart';
+import 'tab_storage.dart';
 
 bool _protectedPath(String path) =>
     _protectedPaths.contains(path) || path.startsWith('/settings/');
@@ -111,22 +112,31 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: '/dashboard',
-            builder: (context, state) => const DashboardScreen(),
+            builder: (context, state) =>
+                const TabStorage(child: DashboardScreen()),
           ),
           GoRoute(
             path: '/analytics',
-            builder: (context, state) => const AnalyticsScreen(),
+            builder: (context, state) =>
+                const TabStorage(child: AnalyticsScreen()),
           ),
           GoRoute(
             path: '/accounts',
-            builder: (context, state) => const AccountsScreen(),
+            builder: (context, state) =>
+                const TabStorage(child: AccountsScreen()),
           ),
           GoRoute(
             path: '/transactions',
-            builder: (context, state) => TransactionsScreen(
-              key: ValueKey(state.uri.toString()),
-              initialFilters: state.uri.queryParameters,
-            ),
+            builder: (context, state) {
+              if (state.uri.queryParameters.isEmpty) {
+                return const TabStorage(child: TransactionsScreen());
+              }
+              // Drill-downs from analytics have their own filters and offset.
+              return TransactionsScreen(
+                key: ValueKey(state.uri.toString()),
+                initialFilters: state.uri.queryParameters,
+              );
+            },
           ),
           GoRoute(
             path: '/imports',

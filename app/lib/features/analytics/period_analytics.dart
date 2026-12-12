@@ -31,61 +31,37 @@ String _change(BigInt value, String currency) =>
 
 class PeriodAnalytics extends ConsumerStatefulWidget {
   const PeriodAnalytics({
-    required this.owner,
-    required this.currency,
-    required this.month,
+    required this.report,
+    required this.onRetry,
+    required this.range,
+    required this.monthRange,
+    required this.onRangeChanged,
     required this.monthlyOverview,
     super.key,
   });
-  final String owner, currency;
-  final DateTime month;
+  final AsyncValue<PeriodReport> report;
+  final VoidCallback onRetry;
+  final DateTimeRange range, monthRange;
+  final ValueChanged<DateTimeRange?> onRangeChanged;
   final Widget monthlyOverview;
   @override
   ConsumerState<PeriodAnalytics> createState() => _PeriodAnalyticsState();
 }
 
 class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
-  late DateTimeRange _range;
-  @override
-  void initState() {
-    super.initState();
-    _range = _monthRange(widget.month);
-  }
-
-  @override
-  void didUpdateWidget(covariant PeriodAnalytics old) {
-    super.didUpdateWidget(old);
-    if (old.owner != widget.owner ||
-        old.month.year != widget.month.year ||
-        old.month.month != widget.month.month) {
-      _range = _monthRange(widget.month);
-    }
-  }
-
-  DateTimeRange _monthRange(DateTime d) => DateTimeRange(
-    start: DateTime(d.year, d.month),
-    end: DateTime(d.year, d.month + 1, 0),
-  );
   Future<void> _selectRange() async {
     final selected = await showDateRangePicker(
       context: context,
       firstDate: DateTime(1900),
       lastDate: DateTime(2100, 12, 31),
-      initialDateRange: _range,
+      initialDateRange: widget.range,
     );
-    if (mounted && selected != null) setState(() => _range = selected);
+    if (mounted && selected != null) widget.onRangeChanged(selected);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final key = (
-      widget.owner,
-      dateKey(_range.start),
-      dateKey(_range.end),
-      widget.currency,
-    );
-    final report = ref.watch(periodReportProvider(key));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -99,20 +75,19 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
             OutlinedButton.icon(
               onPressed: _selectRange,
               icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              label: Text('${_day(_range.start)} — ${_day(_range.end)}'),
+              label: Text(
+                '${_day(widget.range.start)} — ${_day(widget.range.end)}',
+              ),
             ),
-            if (dateKey(_range.start) !=
-                    dateKey(_monthRange(widget.month).start) ||
-                dateKey(_range.end) != dateKey(_monthRange(widget.month).end))
+            if (widget.range != widget.monthRange)
               TextButton(
-                onPressed: () =>
-                    setState(() => _range = _monthRange(widget.month)),
+                onPressed: () => widget.onRangeChanged(null),
                 child: const Text('Выбранный месяц'),
               ),
           ],
         ),
         const SizedBox(height: 16),
-        report.when(
+        widget.report.when(
           loading: () => Column(
             children: [const SkeletonList(count: 2), widget.monthlyOverview],
           ),
@@ -126,8 +101,7 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
                       'Не удалось загрузить аналитику или курсы валют.',
                     ),
                     TextButton(
-                      onPressed: () =>
-                          ref.invalidate(periodReportProvider(key)),
+                      onPressed: widget.onRetry,
                       child: const Text('Повторить'),
                     ),
                   ],

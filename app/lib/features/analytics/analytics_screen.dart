@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/auth_navigation.dart';
+import '../../app/tab_storage.dart';
 import '../../widgets/currency_selector.dart';
 import '../accounts/money.dart';
 import '../accounts/money_input_formatter.dart';
@@ -71,32 +72,26 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
   ConsumerState<AnalyticsScreen> createState() => _AnalyticsScreenState();
 }
 
+class _AnalyticsSelection {
+  DateTime? month;
+  DateTimeRange? customRange;
+  bool expense = true;
+}
+
 class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
-  late final AuthNavigation _auth;
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  bool _expense = true;
-  String? _owner;
-  @override
-  void initState() {
-    super.initState();
-    _auth = ref.read(authNavigationProvider);
-    _owner = _auth.userId;
-    _auth.addListener(_identityChanged);
-  }
+  late final _selection = tabControls(context, _AnalyticsSelection.new);
+  late final _auth = ref.read(authNavigationProvider);
+  String? get _owner => _auth.userId;
+  late final _today = DateTime.now();
+  DateTime get _month =>
+      _selection.month ?? DateTime(_today.year, _today.month);
+  bool get _expense => _selection.expense;
 
-  void _identityChanged() {
-    if (_owner == _auth.userId) return;
+  void _moveMonth(int delta) {
     setState(() {
-      _owner = _auth.userId;
-      _month = DateTime(DateTime.now().year, DateTime.now().month);
-      _expense = true;
+      _selection.month = DateTime(_month.year, _month.month + delta);
+      _selection.customRange = null;
     });
-  }
-
-  @override
-  void dispose() {
-    _auth.removeListener(_identityChanged);
-    super.dispose();
   }
 
   Future<void> _budget(String currency, [AnalyticsRow? row]) async {
@@ -137,6 +132,56 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final theme = Theme.of(context),
         currencyValue = ref.watch(baseCurrencyProvider);
     final owner = _owner;
+    var ready = false;
+    final overview = currencyValue.when(
+      loading: () => const SkeletonList(count: 2),
+      error: (_, _) =>
+          const Center(child: Text('Не удалось загрузить валюту.')),
+      data: (currency) {
+        if (owner == null) return const SizedBox.shrink();
+        final key = (owner, _monthKey(_month), currency);
+        final monthly = ref.watch(monthlyAnalyticsProvider(key));
+        final monthRange = DateTimeRange(
+          start: _month,
+          end: DateTime(_month.year, _month.month + 1, 0),
+        );
+        final range = _selection.customRange ?? monthRange;
+        final period = periodReportProvider((
+          owner,
+          dateKey(range.start),
+          dateKey(range.end),
+          currency,
+        ));
+        final report = ref.watch(period);
+        ready = monthly.hasValue && report.hasValue;
+        final monthlyOverview = monthly.when(
+          loading: () => const SkeletonList(count: 2),
+          error: (_, _) => Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Не удалось загрузить аналитику или курсы валют.'),
+                TextButton(
+                  onPressed: () =>
+                      ref.invalidate(monthlyAnalyticsProvider(key)),
+                  child: const Text('Повторить'),
+                ),
+              ],
+            ),
+          ),
+          data: (data) => _content(data, currency),
+        );
+        return PeriodAnalytics(
+          report: report,
+          onRetry: () => ref.invalidate(period),
+          range: range,
+          monthRange: monthRange,
+          onRangeChanged: (range) =>
+              setState(() => _selection.customRange = range),
+          monthlyOverview: monthlyOverview,
+        );
+      },
+    );
     return MobileRefresh(
       onRefresh: () async {
         final currency = ref.read(baseCurrencyProvider).asData?.value;
@@ -154,6 +199,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         ]);
       },
       child: ListView(
+        // Restore the offset against the complete report, not the loading layout.
+        key: ready ? const PageStorageKey('analytics') : null,
         padding: const EdgeInsets.only(bottom: 16),
         controller: MainScrollArea.controllerOf(context),
         children: [
@@ -206,9 +253,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               IconButton(
                 tooltip: 'Предыдущий месяц',
                 onPressed: _month.year > 1900 || _month.month > 1
-                    ? () => setState(
-                        () => _month = DateTime(_month.year, _month.month - 1),
-                      )
+                    ? () => _moveMonth(-1)
                     : null,
                 icon: const Icon(Icons.chevron_left),
               ),
@@ -219,9 +264,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               IconButton(
                 tooltip: 'Следующий месяц',
                 onPressed: _month.year < 2100 || _month.month < 12
-                    ? () => setState(
-                        () => _month = DateTime(_month.year, _month.month + 1),
-                      )
+                    ? () => _moveMonth(1)
                     : null,
                 icon: const Icon(Icons.chevron_right),
               ),
@@ -233,47 +276,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 ],
                 selected: {_expense},
                 onSelectionChanged: (value) =>
-                    setState(() => _expense = value.first),
+                    setState(() => _selection.expense = value.first),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          currencyValue.when(
-            loading: () => const SkeletonList(count: 2),
-            error: (_, _) =>
-                const Center(child: Text('Не удалось загрузить валюту.')),
-            data: (currency) {
-              if (owner == null) return const SizedBox.shrink();
-              final key = (owner, _monthKey(_month), currency);
-              final monthlyOverview = ref
-                  .watch(monthlyAnalyticsProvider(key))
-                  .when(
-                    loading: () => const SkeletonList(count: 2),
-                    error: (_, _) => Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'Не удалось загрузить аналитику или курсы валют.',
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                ref.invalidate(monthlyAnalyticsProvider(key)),
-                            child: const Text('Повторить'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    data: (data) => _content(data, currency),
-                  );
-              return PeriodAnalytics(
-                owner: owner,
-                currency: currency,
-                month: _month,
-                monthlyOverview: monthlyOverview,
-              );
-            },
-          ),
+          overview,
         ],
       ),
     );

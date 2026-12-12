@@ -120,6 +120,29 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('accounts remember the archive toggle until the user changes', (
+    tester,
+  ) async {
+    await openAccounts(tester);
+    final router = GoRouter.of(tester.element(find.byType(AppShell)));
+    await tester.tap(find.text('Показать архивные'));
+    await tester.pumpAndSettle();
+    router.go('/dashboard');
+    await tester.pumpAndSettle();
+    router.go('/accounts');
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isTrue,
+    );
+    auth.changeUser('new-user');
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+  });
+
   testWidgets('bank selection keeps its size while loading', (tester) async {
     final banks = Completer<List<Bank>>();
     await openAccounts(tester, banks: banks.future);

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
+import '../../app/tab_storage.dart';
 import '../../shared/category_badge.dart';
 import '../../shared/section_state.dart';
 import '../../shared/mobile_refresh.dart';
@@ -27,10 +28,43 @@ class TransactionsScreen extends ConsumerStatefulWidget {
   ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
 }
 
+class _TransactionFilters {
+  String search = '', type = '', account = '', category = '', currency = '';
+  DateTimeRange? dates;
+
+  _TransactionFilters();
+
+  _TransactionFilters.fromRoute(Map<String, String> filters) {
+    type = filters['type'] ?? '';
+    account = filters['account'] ?? '';
+    category = filters['category'] ?? '';
+    final start = DateTime.tryParse(filters['from'] ?? '');
+    final end = DateTime.tryParse(filters['to'] ?? '');
+    if (start != null && end != null && !start.isAfter(end)) {
+      dates = DateTimeRange(start: start, end: end);
+    }
+  }
+
+  int get activeCount => [
+    type.isNotEmpty,
+    account.isNotEmpty,
+    category.isNotEmpty,
+    currency.isNotEmpty,
+    dates != null,
+  ].where((active) => active).length;
+
+  bool get hasFilters => activeCount > 0 || search.trim().isNotEmpty;
+
+  void clear() {
+    search = type = account = category = currency = '';
+    dates = null;
+  }
+}
+
 class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
-  final _search = TextEditingController();
-  String _type = '', _account = '', _category = '', _currency = '';
-  DateTimeRange? _dates;
+  late final _TransactionFilters _filters;
+  late final TextEditingController _search;
+  final _searchScroll = ScrollController(keepScrollOffset: false);
   final Set<String> _busy = {};
   late final AuthNavigation _navigation;
   String? _userId;
@@ -40,15 +74,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   @override
   void initState() {
     super.initState();
-    final filters = widget.initialFilters;
-    _type = filters['type'] ?? '';
-    _account = filters['account'] ?? '';
-    _category = filters['category'] ?? '';
-    final start = DateTime.tryParse(filters['from'] ?? '');
-    final end = DateTime.tryParse(filters['to'] ?? '');
-    if (start != null && end != null && !start.isAfter(end)) {
-      _dates = DateTimeRange(start: start, end: end);
-    }
+    _filters = widget.initialFilters.isEmpty
+        ? tabControls(context, _TransactionFilters.new)
+        : _TransactionFilters.fromRoute(widget.initialFilters);
+    _search = TextEditingController(text: _filters.search);
     _navigation = ref.read(authNavigationProvider);
     _userId = _navigation.userId;
     _navigation.addListener(_onSessionChanged);
@@ -71,20 +100,19 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         if (unlink.isActive) unlink.navigator?.removeRoute(unlink);
       });
     }
+    _resetFilters();
+  }
+
+  void _resetFilters() {
     _search.clear();
-    setState(() {
-      _type = '';
-      _account = '';
-      _category = '';
-      _currency = '';
-      _dates = null;
-    });
+    setState(_filters.clear);
   }
 
   @override
   void dispose() {
     _navigation.removeListener(_onSessionChanged);
     _search.dispose();
+    _searchScroll.dispose();
     super.dispose();
   }
 
@@ -252,8 +280,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             ).formatMonthYear(month),
                           ),
                           selected:
-                              _dates?.start == month &&
-                              _dates?.end ==
+                              _filters.dates?.start == month &&
+                              _filters.dates?.end ==
                                   DateTime(month.year, month.month + 1, 0),
                           onSelected: (_) => Navigator.of(dialogContext).pop(
                             DateTimeRange(
@@ -277,7 +305,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 context: dialogContext,
                 firstDate: DateTime(1900),
                 lastDate: DateTime(2100, 12, 31),
-                initialDateRange: _dates,
+                initialDateRange: _filters.dates,
               );
               if (dialogContext.mounted && custom != null) {
                 Navigator.of(dialogContext).pop(custom);
@@ -290,7 +318,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
     );
     if (mounted && _navigation.userId == owner && result != null) {
-      setState(() => _dates = result);
+      setState(() => _filters.dates = result);
     }
   }
 
@@ -425,6 +453,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ref.refresh(pendingNotificationsProvider(_userId!).future),
       ]),
       child: CustomScrollView(
+        key: transactions.asData != null && widget.initialFilters.isEmpty
+            ? const PageStorageKey('transactions')
+            : null,
         controller: MainScrollArea.controllerOf(context),
         slivers: [
           SliverToBoxAdapter(
@@ -507,48 +538,46 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ],
             data: (items) {
               final accounts = <String, String>{
-                if (_account.isNotEmpty &&
-                    _account == widget.initialFilters['account'] &&
+                if (_filters.account.isNotEmpty &&
+                    _filters.account == widget.initialFilters['account'] &&
                     widget.initialFilters['accountName'] != null)
-                  _account: widget.initialFilters['accountName']!,
+                  _filters.account: widget.initialFilters['accountName']!,
                 for (final t in items) t.accountId: t.accountName,
               };
               final categories = <String, String>{
-                if (_category.isNotEmpty &&
-                    _category == widget.initialFilters['category'] &&
+                if (_filters.category.isNotEmpty &&
+                    _filters.category == widget.initialFilters['category'] &&
                     widget.initialFilters['categoryName'] != null)
-                  _category: widget.initialFilters['categoryName']!,
+                  _filters.category: widget.initialFilters['categoryName']!,
                 for (final t in items) t.categoryId: t.categoryName,
               };
               final currencies = <String, String>{
                 for (final t in items) t.currency: t.currency,
               };
-              final selectedAccount = accounts.containsKey(_account)
-                  ? _account
+              final selectedAccount = accounts.containsKey(_filters.account)
+                  ? _filters.account
                   : '';
-              final selectedCategory = categories.containsKey(_category)
-                  ? _category
+              final selectedCategory = categories.containsKey(_filters.category)
+                  ? _filters.category
                   : '';
-              final selectedCurrency = currencies.containsKey(_currency)
-                  ? _currency
+              final selectedCurrency = currencies.containsKey(_filters.currency)
+                  ? _filters.currency
                   : '';
               final query = _search.text.trim().toLowerCase();
-              final from = _dates == null ? null : _day(_dates!.start);
-              final to = _dates == null ? null : _day(_dates!.end);
-              final hasFilters =
-                  _type.isNotEmpty ||
-                  _account.isNotEmpty ||
-                  _category.isNotEmpty ||
-                  _currency.isNotEmpty ||
-                  _dates != null ||
-                  query.isNotEmpty;
+              final from = _filters.dates == null
+                  ? null
+                  : _day(_filters.dates!.start);
+              final to = _filters.dates == null
+                  ? null
+                  : _day(_filters.dates!.end);
+              final hasFilters = _filters.hasFilters;
               final filtered = items
                   .where(
                     (t) =>
-                        (_type.isEmpty ||
-                            (_type == 'transfer'
+                        (_filters.type.isEmpty ||
+                            (_filters.type == 'transfer'
                                 ? t.isTransfer
-                                : !t.isTransfer && t.type == _type)) &&
+                                : !t.isTransfer && t.type == _filters.type)) &&
                         (selectedAccount.isEmpty ||
                             t.accountId == selectedAccount) &&
                         (selectedCategory.isEmpty ||
@@ -565,13 +594,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   )
                   .toList();
               final mobile = MediaQuery.sizeOf(context).width < 560;
-              final activeCount = [
-                _type.isNotEmpty,
-                _account.isNotEmpty,
-                _category.isNotEmpty,
-                _currency.isNotEmpty,
-                _dates != null,
-              ].where((active) => active).length;
+              final activeCount = _filters.activeCount;
               final header = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -580,7 +603,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       Expanded(
                         child: TextField(
                           controller: _search,
-                          onChanged: (_) => setState(() {}),
+                          scrollController: _searchScroll,
+                          onChanged: (value) =>
+                              setState(() => _filters.search = value),
                           decoration: InputDecoration(
                             hintText: mobile
                                 ? 'Поиск операций'
@@ -618,31 +643,31 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       spacing: 12,
                       runSpacing: 16,
                       children: [
-                        _filter('Тип', _type, {
+                        _filter('Тип', _filters.type, {
                           'income': 'Доход',
                           'expense': 'Расход',
                           'transfer': 'Перевод',
-                        }, (v) => _type = v),
+                        }, (v) => _filters.type = v),
                         _filter(
                           'Счёт',
-                          _account,
+                          _filters.account,
                           accounts,
-                          (v) => _account = v,
+                          (v) => _filters.account = v,
                         ),
                         _filter(
                           'Категория',
-                          _category,
+                          _filters.category,
                           categories,
-                          (v) => _category = v,
+                          (v) => _filters.category = v,
                         ),
                         _filter(
                           'Валюта',
-                          _currency,
+                          _filters.currency,
                           currencies,
-                          (v) => _currency = v,
+                          (v) => _filters.currency = v,
                         ),
                         TextButton.icon(
-                          style: _dates == null
+                          style: _filters.dates == null
                               ? null
                               : TextButton.styleFrom(
                                   backgroundColor: Theme.of(
@@ -655,14 +680,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           onPressed: _selectDates,
                           icon: const Icon(Icons.date_range),
                           label: Text(
-                            _dates == null
+                            _filters.dates == null
                                 ? 'Период'
-                                : '${_day(_dates!.start)} — ${_day(_dates!.end)}',
+                                : '${_day(_filters.dates!.start)} — ${_day(_filters.dates!.end)}',
                           ),
                         ),
-                        if (_dates != null)
+                        if (_filters.dates != null)
                           TextButton(
-                            onPressed: () => setState(() => _dates = null),
+                            onPressed: () =>
+                                setState(() => _filters.dates = null),
                             child: const Text('Сбросить период'),
                           ),
                         TextButton(
@@ -676,14 +702,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                     context,
                                   ).colorScheme.onPrimaryContainer,
                                 ),
-                          onPressed: () => setState(() {
-                            _type = '';
-                            _account = '';
-                            _category = '';
-                            _currency = '';
-                            _dates = null;
-                            _search.clear();
-                          }),
+                          onPressed: _resetFilters,
                           child: const Text('Сбросить фильтры'),
                         ),
                       ],
@@ -747,13 +766,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           }
 
           final scheme = Theme.of(sheetContext).colorScheme;
-          final hasFilters =
-              _type.isNotEmpty ||
-              _account.isNotEmpty ||
-              _category.isNotEmpty ||
-              _currency.isNotEmpty ||
-              _dates != null ||
-              _search.text.trim().isNotEmpty;
+          final hasFilters = _filters.hasFilters;
           return SafeArea(
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -792,37 +805,37 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           children: [
                             _filter(
                               'Тип',
-                              _type,
+                              _filters.type,
                               {
                                 'income': 'Доход',
                                 'expense': 'Расход',
                                 'transfer': 'Перевод',
                               },
-                              (v) => _type = v,
+                              (v) => _filters.type = v,
                               width: width,
                               refreshSheet: refresh,
                             ),
                             _filter(
                               'Счёт',
-                              _account,
+                              _filters.account,
                               accounts,
-                              (v) => _account = v,
+                              (v) => _filters.account = v,
                               width: width,
                               refreshSheet: refresh,
                             ),
                             _filter(
                               'Категория',
-                              _category,
+                              _filters.category,
                               categories,
-                              (v) => _category = v,
+                              (v) => _filters.category = v,
                               width: width,
                               refreshSheet: refresh,
                             ),
                             _filter(
                               'Валюта',
-                              _currency,
+                              _filters.currency,
                               currencies,
-                              (v) => _currency = v,
+                              (v) => _filters.currency = v,
                               width: width,
                               refreshSheet: refresh,
                             ),
@@ -835,7 +848,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         ),
                         const SizedBox(height: 8),
                         OutlinedButton.icon(
-                          style: _dates == null
+                          style: _filters.dates == null
                               ? null
                               : OutlinedButton.styleFrom(
                                   backgroundColor: scheme.primaryContainer,
@@ -850,17 +863,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           },
                           icon: const Icon(Icons.date_range),
                           label: Text(
-                            _dates == null
+                            _filters.dates == null
                                 ? 'Выбрать период'
-                                : '${_day(_dates!.start)} — ${_day(_dates!.end)}',
+                                : '${_day(_filters.dates!.start)} — ${_day(_filters.dates!.end)}',
                           ),
                         ),
-                        if (_dates != null)
+                        if (_filters.dates != null)
                           Align(
                             alignment: Alignment.centerRight,
                             child: TextButton(
                               onPressed: () {
-                                setState(() => _dates = null);
+                                setState(() => _filters.dates = null);
                                 refresh();
                               },
                               child: const Text('Сбросить период'),
@@ -881,14 +894,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                               : null,
                           onPressed: hasFilters
                               ? () {
-                                  setState(() {
-                                    _type = '';
-                                    _account = '';
-                                    _category = '';
-                                    _currency = '';
-                                    _dates = null;
-                                    _search.clear();
-                                  });
+                                  _resetFilters();
                                   refresh();
                                 }
                               : null,

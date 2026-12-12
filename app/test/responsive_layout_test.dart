@@ -49,6 +49,73 @@ class _ManyAccounts extends ImportAccounts {
 }
 
 void main() {
+  testWidgets(
+    'wide tabs restore independent offsets after cached data expires',
+    (tester) async {
+      final auth = FakeAuth()..active = true;
+      addTearDown(auth.controller.close);
+      tester.view.physicalSize = const Size(1600, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            accountsRepositoryProvider.overrideWithValue(_ManyAccounts()),
+            analyticsRepositoryProvider.overrideWithValue(MemoryAnalytics()),
+            periodReportRepositoryProvider.overrideWithValue(
+              MemoryPeriodReport(),
+            ),
+            currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+            transactionsRepositoryProvider.overrideWithValue(
+              MemoryTransactions(),
+            ),
+          ],
+          child: CashRadarApp(auth: auth),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<ScrollPosition> open(String label, Type screen) async {
+        final destination = find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text(label),
+        );
+        await tester.ensureVisible(destination);
+        await tester.tap(destination);
+        await tester.pumpAndSettle();
+        return tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(screen),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+      }
+
+      final tabs = [
+        ('Обзор', DashboardScreen, 100.0),
+        ('Аналитика', AnalyticsScreen, 720.0),
+        ('Счета', AccountsScreen, 480.0),
+        ('Операции', TransactionsScreen, 90.0),
+      ];
+      for (final (label, screen, offset) in tabs) {
+        final position = await open(label, screen);
+        position.jumpTo(offset);
+        await tester.pumpAndSettle();
+        expect(position.pixels, closeTo(offset, 0.1), reason: label);
+      }
+      await tester.pump(const Duration(minutes: 11));
+      await tester.pumpAndSettle();
+      for (final (label, screen, offset) in tabs) {
+        final position = await open(label, screen);
+        expect(position.pixels, closeTo(offset, 0.1), reason: label);
+      }
+    },
+  );
+
   for (final (path, screen) in [
     ('dashboard', DashboardScreen),
     ('accounts', AccountsScreen),
