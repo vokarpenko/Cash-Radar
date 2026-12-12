@@ -148,10 +148,21 @@ export async function queryGemini(
 ): Promise<{ model: string; suggestions: Suggestion[] }> {
   if (!apiKey) throw new CategorizationError("Ключ Gemini не настроен.");
   const { prompt } = preparePrompt(groups);
-  const deadline = Date.now() + 70000;
-  const request = async (model: string): Promise<Response | undefined> => {
+  const deadline = Date.now() + 115000;
+  const timeouts: Record<typeof MODELS[number], number> = {
+    [PRIMARY_MODEL]: 45000,
+    [FALLBACK_MODEL]: 30000,
+    "gemini-3.6-flash": 20000,
+    "gemini-3.5-flash-lite": 12000,
+  };
+  const request = async (
+    model: typeof MODELS[number],
+    timeout: number,
+  ): Promise<Response | undefined> => {
+    const signal = AbortSignal.timeout(timeout);
+    const start = Date.now();
     try {
-      return await fetcher(
+      const response = await fetcher(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: "POST",
@@ -159,9 +170,7 @@ export async function queryGemini(
             "Content-Type": "application/json",
             "x-goog-api-key": apiKey,
           },
-          signal: AbortSignal.timeout(
-            Math.max(1, Math.min(10000, deadline - Date.now())),
-          ),
+          signal,
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: {
@@ -175,17 +184,27 @@ export async function queryGemini(
           }),
         },
       );
+      console.info("gemini_attempt", {
+        model,
+        status: response.status,
+        ms: Date.now() - start,
+      });
+      return response;
     } catch {
+      console.info("gemini_attempt", {
+        model,
+        status: signal.aborted ? "timeout" : "network",
+        ms: Date.now() - start,
+      });
       return undefined;
     }
   };
   let model: string = PRIMARY_MODEL;
   let response: Response | undefined;
   let unavailable = false;
-  for (const candidate of MODELS) {
+  for (const [index, candidate] of MODELS.entries()) {
     if (Date.now() >= deadline) break;
     let wait = await gate.claim(candidate);
-    if (wait < 0) continue;
     let attempts = 0;
     while (wait > 0 && attempts++ < 3) {
       if (wait > 15000 || wait >= deadline - Date.now()) {
@@ -196,12 +215,21 @@ export async function queryGemini(
       await new Promise((resolve) => setTimeout(resolve, wait));
       wait = await gate.claim(candidate);
     }
-    if (wait < 0) continue;
+    if (wait < 0) {
+      console.info("gemini_attempt", { model: candidate, status: "cooldown" });
+      continue;
+    }
     if (wait > 0) {
       throw new CategorizationError("Слишком много запросов. Повторите позже.");
     }
     model = candidate;
-    response = await request(model);
+    // Leave time for the remaining models even after a quota wait.
+    const remaining = deadline - Date.now();
+    const reserve = (MODELS.length - index - 1) * 10000;
+    response = await request(
+      candidate,
+      Math.max(1, Math.min(timeouts[candidate], remaining - reserve)),
+    );
     if (!response || response.status >= 500) {
       unavailable = true;
       response = undefined;

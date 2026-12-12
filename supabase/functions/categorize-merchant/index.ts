@@ -150,7 +150,7 @@ Deno.serve(async (req) => {
       if (!result.ok) {
         throw new Problem(503, "Не удалось проверить лимиты Gemini.");
       }
-      return await result.json();
+      return name === "ai_claim_model" ? await result.json() : undefined;
     };
     const gate = {
       claim: async (model: string) => {
