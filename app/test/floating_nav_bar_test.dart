@@ -49,7 +49,26 @@ void main() {
         for (final icon in icons) tester.getCenter(find.byIcon(icon.icon!)),
       ];
 
+      const yellow = Color(0xffffd600);
+      final activeColor = brightness == Brightness.dark
+          ? yellow
+          : const Color(0xff1c1c1e);
+      final pill = find.descendant(
+        of: find.byType(AnimatedAlign),
+        matching: find.byType(DecoratedBox),
+      );
+      expect(pill, findsOneWidget);
+      final decoration =
+          tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
+      expect(decoration.color, yellow.withValues(alpha: .28));
+      expect(
+        (decoration.shape as StadiumBorder).side.color,
+        yellow.withValues(alpha: .45),
+      );
+      expect(tester.getCenter(pill).dx, closeTo(initialCenters.first.dx, .001));
+
       void checkSlots() {
+        expect(tester.getSize(pill).width, closeTo(slotWidth, .001));
         expect(find.byType(Text), findsNWidgets(5));
         for (final (index, label) in labels.indexed) {
           final slot = tester.getRect(find.byTooltip(label));
@@ -69,15 +88,14 @@ void main() {
           final active = index == selected.index;
           final style = tester.widget<Text>(caption).style!;
           expect(style.fontWeight, active ? FontWeight.w700 : FontWeight.w500);
-          expect(
-            style.color,
-            active ? const Color(0xff1c1c1e) : const Color(0xff8e8e93),
-          );
+          final color = active ? activeColor : const Color(0xff8e8e93);
+          expect(style.color, color);
+          expect(tester.widget<Icon>(icon).color, color);
         }
       }
 
       checkSlots();
-      // Interrupt the fill animation to catch any movement between frames.
+      // Redirect the moving pill before it settles. The slots must stay fixed.
       for (final label in [
         'Операции',
         'Импорт',
@@ -85,13 +103,23 @@ void main() {
         'Обзор',
         'Аналитика',
       ]) {
+        final from = tester.getCenter(pill).dx;
+        final target = tester.getCenter(find.byTooltip(label)).dx;
         await tester.tap(find.byTooltip(label));
         await tester.pump();
+        expect(tester.getCenter(pill).dx, closeTo(from, .001));
         expect(selected.label, label);
         checkSlots();
         await tester.pump(const Duration(milliseconds: 90));
+        final progress = (tester.getCenter(pill).dx - from) / (target - from);
+        expect(progress, inExclusiveRange(0, 1));
         checkSlots();
       }
+      await tester.pump(const Duration(milliseconds: 210));
+      expect(
+        tester.getCenter(pill).dx,
+        closeTo(initialCenters[selected.index].dx, .001),
+      );
       await tester.pumpAndSettle();
       checkSlots();
       expect(tester.takeException(), isNull);

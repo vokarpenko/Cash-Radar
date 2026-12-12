@@ -27,18 +27,55 @@ class FloatingNavBar extends StatelessWidget {
         child: SizedBox(
           height: 66,
           child: _GlassSurface(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                for (final tab in AppTab.values)
-                  Expanded(
-                    child: _NavItem(
-                      tab: tab,
-                      selected: selected == tab,
-                      onTap: () => onSelected(tab),
-                    ),
-                  ),
+                _SelectionPill(selected: selected),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final tab in AppTab.values)
+                      Expanded(
+                        child: _NavItem(
+                          tab: tab,
+                          selected: selected == tab,
+                          onTap: () => onSelected(tab),
+                        ),
+                      ),
+                  ],
+                ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectionPill extends StatelessWidget {
+  const _SelectionPill({required this.selected});
+
+  final AppTab selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = AppTab.values.length;
+    return AnimatedAlign(
+      alignment: AlignmentDirectional(2 * selected.index / (count - 1) - 1, 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 300),
+      // A small overshoot softens the stop without stretching the pill.
+      curve: const Cubic(.22, .80, .35, 1.05),
+      child: FractionallySizedBox(
+        widthFactor: 1 / count,
+        heightFactor: 1,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: _yellow.withValues(alpha: .28),
+            shape: StadiumBorder(
+              side: BorderSide(color: _yellow.withValues(alpha: .45)),
             ),
           ),
         ),
@@ -69,9 +106,9 @@ class _GlassSurface extends StatelessWidget {
       child: ClipRRect(
         borderRadius: radius,
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
           child: Material(
-            color: (dark ? _graphite : Colors.white).withValues(alpha: .82),
+            color: (dark ? _graphite : Colors.white).withValues(alpha: .55),
             shape: RoundedRectangleBorder(
               borderRadius: radius,
               side: BorderSide(
@@ -101,7 +138,8 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     const fontSize = 10.5;
     const lineHeight = 1.1;
-    final foreground = selected ? _graphite : _inactive;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = selected ? (dark ? _yellow : _graphite) : _inactive;
     // Keep the icon stationary even when a bold label needs to scale down.
     final labelHeight =
         (MediaQuery.textScalerOf(context).scale(fontSize) * lineHeight)
@@ -122,14 +160,8 @@ class _NavItem extends StatelessWidget {
           splashFactory: NoSplash.splashFactory,
           highlightColor: Colors.transparent,
           enableFeedback: false,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
+          child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-            decoration: ShapeDecoration(
-              shape: const StadiumBorder(),
-              color: _yellow.withValues(alpha: selected ? 1 : 0),
-            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

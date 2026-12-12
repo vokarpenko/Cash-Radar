@@ -11,6 +11,7 @@ import 'package:cash_radar/features/transactions/notification_transaction_form.d
 import 'package:cash_radar/features/categorization/rules_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
+import 'package:cash_radar/shared/category_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -676,18 +677,22 @@ void main() {
 
       Color? badgeColor(String category) {
         final badge = tester.widget<DecoratedBox>(
-          find.byWidgetPredicate(
-            (widget) => switch (widget) {
-              DecoratedBox(child: Padding(child: Text(data: final label))) =>
-                label == category,
-              _ => false,
-            },
+          find.descendant(
+            of: find.widgetWithText(CategoryBadge, category),
+            matching: find.byType(DecoratedBox),
           ),
         );
         return (badge.decoration as BoxDecoration).color;
       }
 
       expect(badgeColor('Зарплата'), isNot(badgeColor('Еда')));
+      expect(
+        find.descendant(
+          of: find.widgetWithText(CategoryBadge, 'Зарплата'),
+          matching: find.byIcon(Icons.payments_outlined),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('2026-11-13'), findsOneWidget);
       expect(find.text('+251\u00a0511.00 RUB'), findsOneWidget);
       expect(find.textContaining('TEST-123'), findsNothing);

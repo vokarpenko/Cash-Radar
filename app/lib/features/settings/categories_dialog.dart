@@ -1,10 +1,11 @@
-import '../../shared/mobile_refresh.dart';
-import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/auth_navigation.dart';
 import '../../shared/adaptive_dialog.dart';
+import '../../shared/category_badge.dart';
+import '../../shared/loading_skeleton.dart';
+import '../../shared/mobile_refresh.dart';
 import '../analytics/analytics_repository.dart';
 import '../analytics/period_report.dart';
 import '../imports/import_repository.dart';
@@ -22,6 +23,7 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
   late final AuthNavigation _nav;
   late final String? _owner;
   bool _busy = false;
+  String _kind = 'expense';
 
   @override
   void initState() {
@@ -51,8 +53,11 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
     if (_busy || _owner == null || _nav.userId != _owner) return;
     final input = await showAdaptiveAction<_CategoryInput>(
       context: context,
-      builder: (_) =>
-          _CategoryEditor(categories: categories, category: category),
+      builder: (_) => _CategoryEditor(
+        categories: categories,
+        category: category,
+        initialKind: _kind,
+      ),
     );
     if (!mounted || input == null || _nav.userId != _owner) return;
     setState(() => _busy = true);
@@ -64,6 +69,7 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
         await repo.rename(category.id, input.name);
       }
       if (!mounted || _nav.userId != _owner) return;
+      setState(() => _kind = input.kind);
       ref.invalidate(transactionCategoriesProvider);
       ref.invalidate(transactionsProvider);
       ref.invalidate(monthlyAnalyticsProvider);
@@ -87,73 +93,145 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
   @override
   Widget build(BuildContext context) {
     final categories = ref.watch(transactionCategoriesProvider);
-    return AlertDialog(
-      title: const Text('Категории'),
-      content: SizedBox(
-        width: 620,
-        child: categories.when(
-          loading: () => const SkeletonList(card: false),
-          error: (_, _) => TextButton(
-            onPressed: () => ref.invalidate(transactionCategoriesProvider),
-            child: const Text('Не удалось загрузить. Повторить'),
-          ),
-          data: (items) => MobileRefresh(
-            onRefresh: () => waitForRefresh([
-              ref.refresh(transactionCategoriesProvider.future),
-            ]),
-            child: SingleChildScrollView(
-              controller: ActionSheetScroll.maybeOf(context),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Создавайте категории для операций и бюджетов. При переименовании изменится название и у существующих операций.',
-                  ),
-                  const SizedBox(height: 16),
-                  for (final kind in ['expense', 'income']) ...[
-                    Text(
-                      kind == 'expense' ? 'Расходы' : 'Доходы',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    for (final category in items.where((c) => c.kind == kind))
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(category.name),
-                        subtitle: category.isInternalTransfer
-                            ? const Text(
-                                'Не учитывается в доходах, расходах и бюджетах',
-                              )
-                            : _isRequired(category)
-                            ? const Text('Системная категория для импорта')
-                            : null,
-                        trailing: IconButton(
-                          tooltip: 'Изменить ${category.name}',
-                          icon: const Icon(Icons.edit_outlined),
-                          onPressed: _busy || _isRequired(category)
-                              ? null
-                              : () => _edit(items, category),
+    final items = categories.asData?.value;
+    final sheet = ActionSheetScroll.maybeOf(context);
+    final theme = Theme.of(context);
+    final add = _busy || items == null ? null : () => _edit(items);
+    return Dialog(
+      child: SizedBox(
+        width: 540,
+        height: sheet == null ? 620 : double.infinity,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxHeight < 300;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(20, compact ? 0 : 8, 8, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Категории',
+                            style: theme.textTheme.titleLarge,
+                          ),
                         ),
                       ),
-                    const SizedBox(height: 16),
-                  ],
-                  FilledButton.icon(
-                    onPressed: _busy ? null : () => _edit(items),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Добавить категорию'),
+                      if (compact)
+                        IconButton.filled(
+                          tooltip: 'Добавить категорию',
+                          onPressed: add,
+                          icon: const Icon(Icons.add),
+                        ),
+                      const CloseButton(),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          ),
+                ),
+                if (!compact) _kindSelector(),
+                Expanded(
+                  child: categories.when(
+                    loading: () => const SingleChildScrollView(
+                      child: SkeletonList(card: false),
+                    ),
+                    error: (_, _) => Center(
+                      child: TextButton(
+                        onPressed: () =>
+                            ref.invalidate(transactionCategoriesProvider),
+                        child: const Text('Не удалось загрузить. Повторить'),
+                      ),
+                    ),
+                    data: (all) => _list(all, sheet, compact),
+                  ),
+                ),
+                if (!compact)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                    child: FilledButton.icon(
+                      onPressed: add,
+                      icon: const Icon(Icons.add),
+                      label: const Text(
+                        'Добавить категорию',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Закрыть'),
-        ),
+    );
+  }
+
+  Widget _kindSelector() => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
+    child: SegmentedButton<String>(
+      expandedInsets: EdgeInsets.zero,
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: 'expense', label: Text('Расходы')),
+        ButtonSegment(value: 'income', label: Text('Доходы')),
       ],
+      selected: {_kind},
+      onSelectionChanged: _busy
+          ? null
+          : (value) => setState(() => _kind = value.single),
+    ),
+  );
+
+  Widget _list(
+    List<TransactionCategory> items,
+    ScrollController? controller,
+    bool compact,
+  ) {
+    final visible = items.where((item) => item.kind == _kind).toList();
+    final headerCount = compact ? 1 : 0;
+    return MobileRefresh(
+      onRefresh: () =>
+          waitForRefresh([ref.refresh(transactionCategoriesProvider.future)]),
+      child: ListView.builder(
+        key: ValueKey(_kind),
+        controller: controller,
+        padding: EdgeInsets.zero,
+        itemCount: headerCount + (visible.isEmpty ? 1 : visible.length),
+        itemBuilder: (context, index) {
+          if (index < headerCount) return _kindSelector();
+          if (visible.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.all(20),
+              child: Text('Категорий пока нет', textAlign: TextAlign.center),
+            );
+          }
+          final category = visible[index - headerCount];
+          final locked = _isRequired(category);
+          final edit = _busy || locked ? null : () => _edit(items, category);
+          return ListTile(
+            contentPadding: const EdgeInsets.only(left: 20, right: 8),
+            leading: CategoryBadge.icon(category.name, kind: category.kind),
+            title: Text(category.name),
+            subtitle: category.isInternalTransfer
+                ? const Text('Не учитывается в доходах, расходах и бюджетах')
+                : locked
+                ? const Text('Системная категория для импорта')
+                : null,
+            onTap: edit,
+            trailing: IconButton(
+              tooltip: locked
+                  ? 'Системная категория'
+                  : 'Изменить ${category.name}',
+              icon: Icon(
+                locked ? Icons.lock_outline : Icons.edit_outlined,
+                size: 20,
+              ),
+              onPressed: edit,
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -168,7 +246,12 @@ class _CategoryInput {
 }
 
 class _CategoryEditor extends StatefulWidget {
-  const _CategoryEditor({required this.categories, this.category});
+  const _CategoryEditor({
+    required this.categories,
+    required this.initialKind,
+    this.category,
+  });
+  final String initialKind;
   final List<TransactionCategory> categories;
   final TransactionCategory? category;
 
@@ -185,7 +268,7 @@ class _CategoryEditorState extends State<_CategoryEditor> {
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.category?.name ?? '');
-    _kind = widget.category?.kind ?? 'expense';
+    _kind = widget.category?.kind ?? widget.initialKind;
   }
 
   @override
@@ -209,7 +292,17 @@ class _CategoryEditorState extends State<_CategoryEditor> {
             controller: _name,
             autofocus: true,
             maxLength: 120,
-            decoration: const InputDecoration(labelText: 'Название'),
+            decoration: InputDecoration(
+              labelText: 'Название',
+              prefixIcon: Padding(
+                padding: const EdgeInsets.all(8),
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _name,
+                  builder: (context, value, _) =>
+                      CategoryBadge.icon(value.text.trim(), kind: _kind),
+                ),
+              ),
+            ),
             validator: (value) {
               final name = (value ?? '').trim();
               if (name.isEmpty) return 'Введите название';
@@ -237,12 +330,13 @@ class _CategoryEditorState extends State<_CategoryEditor> {
                 ? (value) => setState(() => _kind = value ?? _kind)
                 : null,
           ),
-          if (widget.category != null) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'Название некоторых стандартных категорий используется при автоматической категоризации.',
-            ),
-          ],
+          const SizedBox(height: 12),
+          Text(
+            widget.category == null
+                ? 'Цвет и значок подбираются автоматически. Вы увидите их при вводе названия.'
+                : 'Название изменится и в существующих операциях. Переименование может повлиять на автоматическую категоризацию.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     ),

@@ -1,4 +1,5 @@
 import '../../app/main_scroll_area.dart';
+import '../../shared/category_badge.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
@@ -44,27 +45,6 @@ const _colors = [
 ];
 String _monthKey(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-01';
-
-IconData _categoryIcon(AnalyticsRow row) {
-  final name = row.name.toLowerCase();
-  if (name.contains('продукт')) return Icons.shopping_basket_outlined;
-  if (name.contains('ресторан') || name.contains('кафе')) {
-    return Icons.restaurant_outlined;
-  }
-  if (name.contains('доставк')) return Icons.delivery_dining_outlined;
-  if (name.contains('транспорт') || name.contains('такси')) {
-    return Icons.directions_car_outlined;
-  }
-  if (name.contains('здоров') || name.contains('аптек')) {
-    return Icons.medical_services_outlined;
-  }
-  if (name.contains('связ') || name.contains('интернет')) {
-    return Icons.wifi_outlined;
-  }
-  if (name.contains('развлечен')) return Icons.movie_outlined;
-  if (row.type == 'income') return Icons.account_balance_wallet_outlined;
-  return Icons.category_outlined;
-}
 
 class AnalyticsScreen extends ConsumerStatefulWidget {
   const AnalyticsScreen({super.key});
@@ -469,7 +449,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                     color: color.withValues(alpha: .16),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(_categoryIcon(row), color: color),
+                  child: Icon(categoryIcon(row.name, row.type), color: color),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

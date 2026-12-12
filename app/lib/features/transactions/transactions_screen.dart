@@ -970,7 +970,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 runSpacing: 4,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  CategoryBadge(item.categoryName),
+                                  CategoryBadge(
+                                    item.categoryName,
+                                    kind: item.type,
+                                  ),
                                   Tooltip(
                                     message: item.accountName,
                                     child: ConstrainedBox(
@@ -1126,7 +1129,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   'По счёту: ${_amountLabel(item, item.accountAmount, item.accountCurrency)}',
                 ),
               const SizedBox(height: 12),
-              CategoryBadge(item.categoryName),
+              CategoryBadge(item.categoryName, kind: item.type),
               const SizedBox(height: 8),
               Text(
                 '${item.date} · ${item.accountName}${item.accountActive ? '' : ' · архив'}',

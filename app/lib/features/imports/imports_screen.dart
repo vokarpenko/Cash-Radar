@@ -679,6 +679,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                         child: CategoryBadge(
                                           _editedCategories[row.id] ??
                                               row.category,
+                                          kind: row.type,
                                         ),
                                       ),
                                       const SizedBox(width: 4),
@@ -694,7 +695,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                 ),
                               )
                             else
-                              CategoryBadge(row.category),
+                              CategoryBadge(row.category, kind: row.type),
                             Text(
                               row.date,
                               style: Theme.of(context).textTheme.bodySmall
