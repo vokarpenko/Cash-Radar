@@ -8,7 +8,10 @@ import '../features/auth/auth_screen.dart';
 import '../features/auth/fast_login.dart';
 import '../features/auth/fast_login_screen.dart';
 import '../features/auth/local_lock.dart';
+import '../features/categorization/rules_navigation.dart';
+import '../features/categorization/rules_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
+import '../features/settings/categories_dialog.dart';
 import '../features/imports/imports_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/transactions/transactions_screen.dart';
@@ -202,21 +205,44 @@ StatefulShellBranch _settingsBranch(GlobalKey<NavigatorState> navigator) {
                     : MaterialPage<void>(key: state.pageKey, child: content);
               },
               routes: [
-                if (section == SettingsSection.categories)
-                  for (final tool in CategoryTool.values)
-                    GoRoute(
-                      path: tool.name,
-                      parentNavigatorKey: navigator,
-                      pageBuilder: (context, state) => AdaptiveActionPage(
-                        key: state.pageKey,
-                        child: tool.dialog,
-                        singleStop: tool == CategoryTool.list,
-                      ),
+                if (section == SettingsSection.categories) ...[
+                  GoRoute(
+                    path: 'list',
+                    parentNavigatorKey: navigator,
+                    pageBuilder: (context, state) => AdaptiveActionPage(
+                      key: state.pageKey,
+                      child: const CategoriesDialog(),
+                      singleStop: true,
                     ),
+                  ),
+                  GoRoute(
+                    path: 'rules',
+                    pageBuilder: (context, state) => _rulesPage(context, state),
+                    routes: [
+                      for (final item in RulesSection.values)
+                        GoRoute(
+                          path: item.path,
+                          pageBuilder: (context, state) =>
+                              _rulesPage(context, state, item),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
         ],
       ),
     ],
   );
+}
+
+Page<void> _rulesPage(
+  BuildContext context,
+  GoRouterState state, [
+  RulesSection? section,
+]) {
+  final screen = MainScrollArea(child: RulesScreen(section: section));
+  return MediaQuery.sizeOf(context).width >= desktopBreakpoint
+      ? NoTransitionPage<void>(key: state.pageKey, child: screen)
+      : MaterialPage<void>(key: state.pageKey, child: screen);
 }

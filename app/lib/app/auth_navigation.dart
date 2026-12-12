@@ -9,6 +9,7 @@ import '../features/analytics/analytics_repository.dart';
 import '../features/analytics/period_report.dart';
 import '../features/auth/auth_service.dart';
 import '../features/auth/fast_login.dart';
+import '../features/categorization/ai_rules_repository.dart';
 import '../features/categorization/rules_repository.dart';
 import '../features/imports/import_repository.dart';
 import '../features/notifications/notification_bridge.dart';
@@ -109,7 +110,8 @@ final authNavigationProvider = Provider<AuthNavigation>(
         ref.invalidate(importBatchesProvider, asReload: true);
         ref.invalidate(importDetailProvider, asReload: true);
         ref.invalidate(gmailActivityProvider);
-        ref.invalidate(rulesProvider);
+        ref.invalidate(rulesProvider, asReload: true);
+        ref.invalidate(aiMerchantsProvider, asReload: true);
       },
     );
     ref.onDispose(controller.dispose);
@@ -133,5 +135,6 @@ final authNavigationProvider = Provider<AuthNavigation>(
     importDetailProvider,
     gmailActivityProvider,
     rulesProvider,
+    aiMerchantsProvider,
   ],
 );

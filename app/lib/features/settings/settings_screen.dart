@@ -17,7 +17,7 @@ import '../auth/auth_service.dart';
 import '../auth/fast_login.dart';
 import '../auth/fast_login_settings.dart';
 import '../../app/auth_navigation.dart';
-import '../categorization/rules_screen.dart';
+import '../categorization/rules_navigation.dart';
 import 'categories_dialog.dart';
 import 'currency_repository.dart';
 
@@ -40,15 +40,6 @@ enum SettingsSection {
   final String title, subtitle;
   final IconData icon;
   String get location => '/settings/$name';
-}
-
-enum CategoryTool {
-  list(CategoriesDialog()),
-  rules(RulesDialog());
-
-  const CategoryTool(this.dialog);
-  final Widget dialog;
-  String get location => '${SettingsSection.categories.location}/$name';
 }
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -469,16 +460,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       subtitle: const Text(
                         'Добавление и переименование категорий',
                       ),
-                      onTap: () => _openCategoryTool(CategoryTool.list),
+                      onTap: _openCategories,
                     ),
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.rule),
                       title: const Text('Правила категорий'),
                       subtitle: const Text(
-                        'Названия, алиасы, MCC и запомненные исправления',
+                        'Свои правила, исправления и категоризация с AI',
                       ),
-                      onTap: () => _openCategoryTool(CategoryTool.rules),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        if (wide) {
+                          context.go(rulesPath);
+                        } else {
+                          context.openDetail(rulesPath);
+                        }
+                      },
                     ),
                   ],
                   if (section == SettingsSection.notifications) ...[
@@ -620,14 +618,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     );
   }
 
-  void _openCategoryTool(CategoryTool tool) {
+  void _openCategories() {
     if (kIsWeb || MediaQuery.sizeOf(context).width >= desktopBreakpoint) {
-      context.go(tool.location);
+      context.go('/settings/categories/list');
     } else {
       showAdaptiveAction<void>(
         context: context,
-        singleStop: tool == CategoryTool.list,
-        builder: (_) => tool.dialog,
+        singleStop: true,
+        builder: (_) => const CategoriesDialog(),
       );
     }
   }

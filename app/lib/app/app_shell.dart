@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/categorization/rules_navigation.dart';
 import 'app_navigation.dart';
 import 'auth_navigation.dart';
 import 'desktop_sidebar.dart';
@@ -56,7 +57,10 @@ class _AppShellState extends ConsumerState<AppShell> {
         MediaQuery.viewInsetsOf(context).bottom == 0;
     final darkMode = ref.watch(appDarkModeProvider);
     void openSettings() {
-      if (settings) return;
+      if (settings) {
+        if (RulesSection.pageTitle(path) != null) context.go('/settings');
+        return;
+      }
       _settingsOrigin = GoRouterState.of(context).uri.toString();
       if (wide) {
         context.go('/settings');
@@ -85,7 +89,11 @@ class _AppShellState extends ConsumerState<AppShell> {
       appBar: wide
           ? null
           : AppBar(
-              title: Text(statement ? 'Сверка выписки' : 'CashRadar'),
+              title: Text(
+                statement
+                    ? 'Сверка выписки'
+                    : RulesSection.pageTitle(path) ?? 'CashRadar',
+              ),
               leading: settings || statement
                   ? IconButton(
                       tooltip: 'Назад',

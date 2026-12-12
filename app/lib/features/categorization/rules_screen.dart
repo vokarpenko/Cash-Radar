@@ -1,62 +1,82 @@
-import '../../shared/mobile_refresh.dart';
-import '../../shared/loading_skeleton.dart';
-import '../../shared/adaptive_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/app_navigation.dart';
 import '../../app/auth_navigation.dart';
-import '../transactions/transactions_repository.dart';
+import '../../app/main_scroll_area.dart';
+import '../../shared/adaptive_dialog.dart';
+import '../../shared/category_badge.dart';
+import '../../shared/loading_skeleton.dart';
+import '../../shared/mobile_refresh.dart';
 import '../analytics/analytics_repository.dart';
 import '../analytics/period_report.dart';
 import '../imports/import_repository.dart';
+import '../transactions/transactions_repository.dart';
+import 'ai_rules_repository.dart';
+import 'rule_editor.dart';
+import 'rules_list.dart';
+import 'rules_navigation.dart';
 import 'rules_repository.dart';
-import 'ai_panel.dart';
 
-class RulesDialog extends ConsumerStatefulWidget {
-  const RulesDialog({super.key});
+class RulesScreen extends ConsumerWidget {
+  const RulesScreen({super.key, this.section});
+  final RulesSection? section;
+
   @override
-  ConsumerState<RulesDialog> createState() => _RulesDialogState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final nav = ref.watch(authNavigationProvider);
+    return ListenableBuilder(
+      listenable: nav,
+      builder: (_, _) => LayoutBuilder(
+        builder: (_, constraints) => _Workspace(
+          key: ValueKey(nav.userId),
+          section: section,
+          split: constraints.maxWidth >= 780,
+        ),
+      ),
+    );
+  }
 }
 
-class _RulesDialogState extends ConsumerState<RulesDialog> {
-  late final AuthNavigation _nav;
-  late final String? _owner;
+class _Workspace extends ConsumerStatefulWidget {
+  const _Workspace({
+    required super.key,
+    required this.section,
+    required this.split,
+  });
+  final bool split;
+  final RulesSection? section;
+  @override
+  ConsumerState<_Workspace> createState() => _WorkspaceState();
+}
+
+class _WorkspaceState extends ConsumerState<_Workspace> {
+  late final _nav = ref.read(authNavigationProvider);
+  late final _owner = _nav.userId;
   bool _busy = false;
-  @override
-  void initState() {
-    super.initState();
-    _nav = ref.read(authNavigationProvider);
-    _owner = _nav.userId;
-    _nav.addListener(_session);
-  }
+  bool get _active =>
+      mounted && _owner != null && _owner == _nav.userId && _nav.hasSession;
 
-  void _session() {
-    if (_nav.userId == _owner && _nav.hasSession) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).pop();
-    });
-  }
-
-  @override
-  void dispose() {
-    _nav.removeListener(_session);
-    super.dispose();
-  }
-
-  Future<void> _run(Future<void> Function(RulesRepository) action) async {
-    if (_busy || _owner == null || _nav.userId != _owner) return;
+  Future<void> _run(Future<void> Function() action, {bool ai = false}) async {
+    if (_busy || !_active) return;
     setState(() => _busy = true);
     try {
-      await action(ref.read(rulesRepositoryProvider));
-      if (mounted && _nav.userId == _owner) {
-        ref.invalidate(rulesProvider);
+      await action();
+      if (_active) {
+        if (ai) {
+          ref.invalidate(aiMerchantsProvider);
+        } else {
+          ref.invalidate(rulesProvider);
+        }
         ref.invalidate(importDetailProvider);
       }
     } catch (_) {
-      if (mounted && _nav.userId == _owner) {
+      if (mounted && _active) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Не удалось сохранить правило. Проверьте данные и подключение.',
+              'Не удалось сохранить изменения. Проверьте данные и подключение.',
             ),
           ),
         );
@@ -66,40 +86,93 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
     }
   }
 
-  Future<void> _add(bool alias, List<TransactionCategory> categories) async {
-    final input = await showAdaptiveAction<_RuleInput>(
+  RulesRepository get _repo => ref.read(rulesRepositoryProvider);
+  AiRulesRepository get _ai => ref.read(aiRulesRepositoryProvider);
+
+  Future<void> _edit(
+    List<TransactionCategory> categories, {
+    CategoryRule? rule,
+    MerchantAlias? alias,
+    AiMerchant? merchant,
+  }) async {
+    final isAlias = widget.section == RulesSection.aliases;
+    final input = await showAdaptiveAction<RuleInput>(
       context: context,
-      builder: (_) => _RuleEditor(alias: alias, categories: categories),
+      builder: (_) => RuleEditor(
+        alias: isAlias,
+        categories: categories,
+        rule: rule,
+        existingAlias: alias,
+        merchant: merchant,
+      ),
     );
-    if (!mounted || input == null || _nav.userId != _owner) return;
-    if (alias) {
+    if (!_active || input == null) return;
+    if (isAlias) {
       await _run(
-        (r) => r.addAlias(
+        () => _repo.saveAlias(
+          id: alias?.id,
           kind: input.kind,
           alias: input.pattern,
           canonicalName: input.canonical,
           categoryId: input.categoryId,
         ),
       );
-    } else {
-      String? createdId;
-      await _run((r) async {
-        createdId = await r.addRule(
-          kind: input.kind,
-          matchType: input.matchType,
-          pattern: input.pattern,
-          categoryId: input.categoryId!,
-          priority: input.priority,
-        );
-      });
-      if (input.applyExisting && createdId != null && mounted) {
-        await _apply(createdId!);
-      }
+      return;
     }
+    String? savedId;
+    await _run(() async {
+      savedId = await _repo.saveRule(
+        id: rule?.id,
+        kind: input.kind,
+        matchType: input.matchType,
+        pattern: input.pattern,
+        categoryId: input.categoryId!,
+        priority: input.priority,
+      );
+    });
+    if (!mounted || savedId == null || !_active) return;
+    if (merchant != null && rule == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Правило сохранено в разделе «Мои правила». Повторная проверка AI остаётся отключённой.',
+          ),
+        ),
+      );
+    }
+    if (input.applyExisting) await _apply(savedId!);
+  }
+
+  Future<void> _confirm(
+    String title,
+    String detail,
+    String action,
+    Future<void> Function() change, {
+    bool ai = false,
+  }) async {
+    if (_busy || !_active) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Text(detail)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && _active) await _run(change, ai: ai);
   }
 
   Future<void> _apply(String id, {String? bank}) async {
-    if (_busy || _owner == null || _nav.userId != _owner) return;
+    if (_busy || !_active) return;
     setState(() => _busy = true);
     try {
       final repo = ref.read(rulesRepositoryProvider);
@@ -142,7 +215,7 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
         context,
       ).showSnackBar(SnackBar(content: Text('Обновлено операций: $changed')));
     } catch (_) {
-      if (mounted && _nav.userId == _owner) {
+      if (mounted && _active) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Не удалось применить правило. Попробуйте ещё раз.'),
@@ -156,425 +229,457 @@ class _RulesDialogState extends ConsumerState<RulesDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final rules = ref.watch(rulesProvider),
-        categories = ref.watch(transactionCategoriesProvider);
-    return AlertDialog(
-      title: const Text('Правила категорий'),
-      content: SizedBox(
-        width: 680,
-        child: rules.when(
-          loading: () => const SkeletonList(card: false),
-          error: (e, s) => TextButton(
-            onPressed: () => ref.invalidate(rulesProvider),
-            child: const Text('Не удалось загрузить правила. Повторить'),
-          ),
-          data: (data) => categories.when(
-            loading: () => const SkeletonList(card: false),
-            error: (e, s) => TextButton(
-              onPressed: () => ref.invalidate(transactionCategoriesProvider),
-              child: const Text('Не удалось загрузить категории. Повторить'),
-            ),
-            data: (cats) {
-              String name(String? id) =>
-                  cats
-                      .where((c) => c.id == id)
-                      .map((c) => c.name)
-                      .firstOrNull ??
-                  'Без категории';
-              return MobileRefresh(
-                onRefresh: () => waitForRefresh([
-                  ref.refresh(rulesProvider.future),
-                  ref.refresh(transactionCategoriesProvider.future),
-                ]),
-                child: ListView(
-                  controller: ActionSheetScroll.maybeOf(context),
-                  physics: ActionSheetScroll.maybeOf(context) == null
-                      ? null
-                      : const AlwaysScrollableScrollPhysics(),
-                  shrinkWrap: true,
-                  children: [
-                    const Text(
-                      'Правила применяются к новым банковским выпискам. Чем выше приоритет, тем раньше правило проверяется.',
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        FilledButton.tonal(
-                          onPressed: _busy ? null : () => _add(false, cats),
-                          child: const Text('Добавить правило'),
-                        ),
-                        OutlinedButton(
-                          onPressed: _busy ? null : () => _add(true, cats),
-                          child: const Text('Добавить алиас'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Свои переводы ACBA через мобильный банк',
-                      ),
-                      subtitle: const Text(
-                        'Только для ACBA: «Փոխանցում հաշվին (մոբայլ բանկինգ …)» будет считаться переводом собственных средств.',
-                      ),
-                      value: data.acbaOwnTransfers,
-                      onChanged: _busy
-                          ? null
-                          : (v) => _run((r) => r.setAcbaOwnTransfers(v)),
-                    ),
-                    if (data.acbaOwnTransfers)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => _apply('', bank: 'acba'),
-                          icon: const Icon(Icons.playlist_add_check),
-                          label: const Text(
-                            'Применить к прошлым операциям ACBA',
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Свои переводы Альфа-Банка'),
-                      subtitle: const Text(
-                        'Только для Альфа-Банка: «Внутрибанковский перевод между счетами» будет считаться переводом собственных средств.',
-                      ),
-                      value: data.alfaOwnTransfers,
-                      onChanged: _busy
-                          ? null
-                          : (v) => _run((r) => r.setAlfaOwnTransfers(v)),
-                    ),
-                    if (data.alfaOwnTransfers)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => _apply('', bank: 'alfa'),
-                          icon: const Icon(Icons.playlist_add_check),
-                          label: const Text(
-                            'Применить к прошлым операциям Альфа-Банка',
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Правила',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (data.rules.isEmpty) const Text('Правил пока нет.'),
-                    for (final rule in data.rules)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          '${rule.pattern} → ${name(rule.categoryId)}',
-                        ),
-                        subtitle: Text(
-                          '${rule.kind == 'expense' ? 'Расход' : 'Доход'} · ${rule.matchType == 'mcc'
-                              ? 'MCC'
-                              : rule.matchType == 'merchant_exact'
-                              ? 'Точное название'
-                              : 'Содержит'} · приоритет ${rule.priority}',
-                        ),
-                        leading: Switch(
-                          value: rule.enabled,
-                          onChanged: _busy
-                              ? null
-                              : (v) =>
-                                    _run((r) => r.setRuleEnabled(rule.id, v)),
-                        ),
-                        trailing: Wrap(
-                          children: [
-                            IconButton(
-                              tooltip: 'Применить правило к операциям',
-                              onPressed: _busy || !rule.enabled
-                                  ? null
-                                  : () => _apply(rule.id),
-                              icon: const Icon(Icons.playlist_add_check),
-                            ),
-                            IconButton(
-                              tooltip: 'Удалить правило',
-                              onPressed: _busy
-                                  ? null
-                                  : () => _run((r) => r.deleteRule(rule.id)),
-                              icon: const Icon(Icons.delete_outline),
-                            ),
-                          ],
-                        ),
-                      ),
-                    AiRulesPanel(categories: cats),
-                    const Divider(),
-                    Text(
-                      'Алиасы',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (data.aliases.isEmpty) const Text('Алиасов пока нет.'),
-                    for (final a in data.aliases)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text('${a.alias} → ${a.canonicalName}'),
-                        subtitle: Text(
-                          '${a.kind == 'expense' ? 'Расход' : 'Доход'} · ${name(a.categoryId)}',
-                        ),
-                        trailing: IconButton(
-                          tooltip: 'Удалить алиас',
-                          onPressed: _busy
-                              ? null
-                              : () => _run((r) => r.deleteAlias(a.id)),
-                          icon: const Icon(Icons.delete_outline),
-                        ),
-                      ),
-                    const Divider(),
-                    Text(
-                      'Запомненные исправления',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const Text('Ранее сохранённые исправления категорий.'),
-                    if (data.memories.isEmpty)
-                      const Text('Исправлений пока нет.'),
-                    for (final m in data.memories)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(m.merchant),
-                        subtitle: Text(
-                          '${m.kind == 'expense' ? 'Расход' : 'Доход'} · ${name(m.categoryId)}',
-                        ),
-                        trailing: IconButton(
-                          tooltip: 'Забыть исправление',
-                          onPressed: _busy
-                              ? null
-                              : () => _run((r) => r.deleteMemory(m.id)),
-                          icon: const Icon(Icons.delete_outline),
-                        ),
-                      ),
-                  ],
+    if (!_active) return const SizedBox.shrink();
+    final wide = MediaQuery.sizeOf(context).width >= desktopBreakpoint;
+    final theme = Theme.of(context);
+    final split = widget.split;
+    final section = widget.section ?? (split ? RulesSection.manual : null);
+    final showMenu = split || section == null;
+    final menu = showMenu
+        ? RulesNavigation(
+            selected: section,
+            data: ref.watch(rulesProvider).asData?.value,
+            controller: split ? null : MainScrollArea.controllerOf(context),
+          )
+        : null;
+    final detail = section == null ? null : _detail(section);
+    final title = split || section == null
+        ? 'Правила категорий'
+        : section.title;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (wide) ...[
+          Row(
+            children: [
+              IconButton(
+                tooltip: split || section == null
+                    ? 'Категории и правила'
+                    : 'Все разделы',
+                onPressed: () => context.go(
+                  split || section == null ? '/settings/categories' : rulesPath,
                 ),
-              );
-            },
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(title, style: theme.textTheme.headlineMedium),
+              ),
+            ],
           ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Закрыть'),
+          const SizedBox(height: 16),
+        ],
+        Expanded(
+          child: split
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 264, child: menu),
+                    const SizedBox(width: 28),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            section!.title,
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 12),
+                          Expanded(child: detail!),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : detail ?? menu!,
         ),
       ],
     );
   }
-}
 
-class _RuleInput {
-  const _RuleInput({
-    required this.kind,
-    required this.matchType,
-    required this.pattern,
-    required this.canonical,
-    required this.categoryId,
-    required this.priority,
-    required this.applyExisting,
-  });
-  final String kind, matchType, pattern, canonical;
-  final String? categoryId;
-  final int priority;
-  final bool applyExisting;
-}
+  Widget _load<T>(
+    AsyncValue<T> value,
+    VoidCallback retry,
+    Widget Function(T) content,
+  ) => value.when(
+    skipLoadingOnRefresh: true,
+    loading: () => const SingleChildScrollView(child: SkeletonList()),
+    error: (_, _) => Center(
+      child: TextButton.icon(
+        onPressed: retry,
+        icon: const Icon(Icons.refresh),
+        label: const Text('Не удалось загрузить данные. Повторить'),
+      ),
+    ),
+    data: content,
+  );
 
-class _RuleEditor extends StatefulWidget {
-  const _RuleEditor({required this.alias, required this.categories});
-  final bool alias;
-  final List<TransactionCategory> categories;
-  @override
-  State<_RuleEditor> createState() => _RuleEditorState();
-}
-
-class _RuleEditorState extends State<_RuleEditor> {
-  final _form = GlobalKey<FormState>();
-  final _pattern = TextEditingController(),
-      _canonical = TextEditingController(),
-      _priority = TextEditingController(text: '100');
-  String _kind = 'expense', _type = 'merchant_contains';
-  String? _category;
-  bool _applyExisting = false;
-  @override
-  void dispose() {
-    _pattern.dispose();
-    _canonical.dispose();
-    _priority.dispose();
-    super.dispose();
+  Widget _detail(RulesSection section) {
+    if (section == RulesSection.transfers) {
+      return _load(
+        ref.watch(rulesProvider),
+        () => ref.invalidate(rulesProvider),
+        _transfers,
+      );
+    }
+    return _load(
+      ref.watch(transactionCategoriesProvider),
+      () => ref.invalidate(transactionCategoriesProvider),
+      (cats) {
+        final categories = {for (final cat in cats) cat.id: cat};
+        final aiList = section.aiList;
+        if (aiList != null) {
+          final provider = aiMerchantsProvider(aiList);
+          return _load(
+            ref.watch(provider),
+            () => ref.invalidate(provider),
+            (entries) => _aiList(aiList, entries, categories),
+          );
+        }
+        return _load(
+          ref.watch(rulesProvider),
+          () => ref.invalidate(rulesProvider),
+          (data) => _manual(section, data, categories),
+        );
+      },
+    );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final cats = widget.categories.where((c) => c.kind == _kind).toList();
-    return AdaptiveFormDialog(
-      title: Text(widget.alias ? 'Новый алиас' : 'Новое правило'),
-      width: 420,
-      body: Form(
-        key: _form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              borderRadius: BorderRadius.circular(16),
-              dropdownColor: Theme.of(context).colorScheme.surface,
-              menuMaxHeight: 320,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              initialValue: _kind,
-              decoration: const InputDecoration(labelText: 'Тип операции'),
-              items: const [
-                DropdownMenuItem(value: 'expense', child: Text('Расход')),
-                DropdownMenuItem(value: 'income', child: Text('Доход')),
-              ],
-              onChanged: (v) => setState(() {
-                _kind = v!;
-                _category = null;
-              }),
-            ),
-            const SizedBox(height: 16),
-            if (!widget.alias)
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                borderRadius: BorderRadius.circular(16),
-                dropdownColor: Theme.of(context).colorScheme.surface,
-                menuMaxHeight: 320,
-                icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                initialValue: _type,
-                decoration: const InputDecoration(labelText: 'Условие'),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'merchant_contains',
-                    child: Text('Название содержит'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'merchant_exact',
-                    child: Text('Точное название'),
-                  ),
-                  DropdownMenuItem(value: 'mcc', child: Text('Код MCC')),
-                ],
-                onChanged: (v) => setState(() => _type = v!),
-              ),
-            if (!widget.alias) const SizedBox(height: 16),
-            TextFormField(
-              controller: _pattern,
-              maxLength: 120,
-              decoration: InputDecoration(
-                labelText: widget.alias
-                    ? 'Исходное название'
-                    : _type == 'mcc'
-                    ? 'Код MCC'
-                    : 'Название или часть названия',
-              ),
-              validator: (v) {
-                final t = (v ?? '').trim();
-                if (!widget.alias && _type == 'mcc') {
-                  return RegExp(r'^\d{4}$').hasMatch(t)
-                      ? null
-                      : 'Введите 4 цифры';
-                }
-                return t.length >= 3 ? null : 'Минимум 3 символа';
-              },
-            ),
-            const SizedBox(height: 16),
-            if (widget.alias)
-              TextFormField(
-                controller: _canonical,
-                maxLength: 120,
-                decoration: const InputDecoration(labelText: 'Общее название'),
-                validator: (v) =>
-                    (v ?? '').trim().length >= 3 ? null : 'Минимум 3 символа',
-              ),
-            if (widget.alias) const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              borderRadius: BorderRadius.circular(16),
-              dropdownColor: Theme.of(context).colorScheme.surface,
-              menuMaxHeight: 320,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              key: ValueKey('rule-cat-$_kind'),
-              initialValue: _category,
-              decoration: InputDecoration(
-                labelText: widget.alias
-                    ? 'Категория (необязательно)'
-                    : 'Категория',
-              ),
-              items: [
-                for (final c in cats)
-                  DropdownMenuItem(value: c.id, child: Text(c.name)),
-              ],
-              onChanged: (v) => setState(() => _category = v),
-              validator: (v) =>
-                  !widget.alias && v == null ? 'Выберите категорию' : null,
-            ),
-            if (!widget.alias) const SizedBox(height: 16),
-            if (!widget.alias)
-              TextFormField(
-                controller: _priority,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Приоритет: от 0 до 10000',
-                ),
-                validator: (v) {
-                  final n = int.tryParse(v ?? '');
-                  return n == null || n < 0 || n > 10000
-                      ? 'Введите число от 0 до 10000'
-                      : null;
-                },
-              ),
-            if (!widget.alias) const SizedBox(height: 16),
-            if (!widget.alias)
-              Material(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(16),
-                clipBehavior: Clip.antiAlias,
-                child: CheckboxListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: _applyExisting,
-                  title: const Text('Применить к существующим операциям'),
-                  subtitle: const Text(
-                    'Перед изменением покажем количество совпадений.',
-                  ),
-                  onChanged: (value) =>
-                      setState(() => _applyExisting = value ?? false),
-                ),
-              ),
-          ],
+  Future<void> _refresh() => waitForRefresh([
+    ref.refresh(rulesProvider.future),
+    ref.refresh(transactionCategoriesProvider.future),
+  ]);
+
+  Widget _manual(
+    RulesSection section,
+    RuleData data,
+    Map<String, TransactionCategory> cats,
+  ) {
+    String name(String? id) => cats[id]?.name ?? '';
+    if (section == RulesSection.aliases) {
+      return RulesList<MerchantAlias>(
+        description:
+            'Объедините разные написания одного названия. Можно сразу назначить категорию или использовать правила для общего названия.',
+        empty: 'Алиасов пока нет.',
+        items: data.aliases,
+        refresh: _refresh,
+        addLabel: 'Добавить алиас',
+        onAdd: _busy ? null : () => _edit(cats.values.toList()),
+        search: (a) => (
+          kind: a.kind,
+          text: '${a.alias} ${a.canonicalName} ${name(a.categoryId)}',
+          enabled: null,
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Отмена'),
-        ),
-        FilledButton(
-          onPressed: () {
-            if (!_form.currentState!.validate()) return;
-            Navigator.pop(
-              context,
-              _RuleInput(
-                kind: _kind,
-                matchType: _type,
-                pattern: _pattern.text.trim(),
-                canonical: _canonical.text.trim(),
-                categoryId: _category,
-                priority: int.tryParse(_priority.text) ?? 100,
-                applyExisting: _applyExisting,
-              ),
-            );
+        tile: (a) => RuleCard(
+          title: '${a.alias} → ${a.canonicalName}',
+          kind: a.kind,
+          category: cats[a.categoryId],
+          busy: _busy,
+          actions: {
+            'Изменить алиас': () => _edit(cats.values.toList(), alias: a),
+            'Удалить алиас': () => _confirm(
+              'Удалить алиас?',
+              a.alias,
+              'Удалить',
+              () => _repo.deleteAlias(a.id),
+            ),
           },
-          child: const Text('Сохранить'),
         ),
-      ],
+      );
+    }
+    if (section == RulesSection.memories) {
+      return RulesList<CategoryMemory>(
+        description:
+            'CashRadar запомнил ваш выбор категории для этих названий. Можно забыть исправление, чтобы оно больше не влияло на новые выписки.',
+        empty: 'Исправлений пока нет.',
+        items: data.memories,
+        refresh: _refresh,
+        search: (m) => (
+          kind: m.kind,
+          text: '${m.merchant} ${name(m.categoryId)}',
+          enabled: null,
+        ),
+        tile: (m) => RuleCard(
+          title: m.merchant,
+          kind: m.kind,
+          category: cats[m.categoryId],
+          busy: _busy,
+          actions: {
+            'Забыть исправление': () => _confirm(
+              'Забыть исправление?',
+              m.merchant,
+              'Забыть',
+              () => _repo.deleteMemory(m.id),
+            ),
+          },
+        ),
+      );
+    }
+    String condition(CategoryRule rule) => switch (rule.matchType) {
+      'mcc' => 'Код MCC',
+      'merchant_exact' => 'Точное название',
+      _ => 'Название содержит',
+    };
+    return RulesList<CategoryRule>(
+      description:
+          'При импорте сначала проверяются названия, затем алиасы и коды MCC. Внутри группы выше приоритет у большего числа.',
+      empty: 'Правил пока нет.',
+      items: data.rules,
+      refresh: _refresh,
+      addLabel: 'Добавить правило',
+      onAdd: _busy ? null : () => _edit(cats.values.toList()),
+      search: (r) => (
+        kind: r.kind,
+        text: '${r.pattern} ${name(r.categoryId)} ${condition(r)}',
+        enabled: r.enabled,
+      ),
+      tile: (r) => RuleCard(
+        title: r.pattern,
+        kind: r.kind,
+        category: cats[r.categoryId],
+        busy: _busy,
+        detail: '${condition(r)} · Приоритет ${r.priority}',
+        enabled: r.enabled,
+        onChanged: (v) => _run(() => _repo.setRuleEnabled(r.id, v)),
+        actions: {
+          'Изменить правило': () => _edit(cats.values.toList(), rule: r),
+          if (r.enabled) 'Применить к операциям': () => _apply(r.id),
+          'Удалить правило': () => _confirm(
+            'Удалить правило?',
+            r.pattern,
+            'Удалить',
+            () => _repo.deleteRule(r.id),
+          ),
+        },
+      ),
+    );
+  }
+
+  Widget _transfers(RuleData data) {
+    Widget bank(
+      String title,
+      String pattern,
+      String label,
+      String bank,
+      bool enabled,
+      Future<void> Function(bool) change,
+    ) => Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        children: [
+          SwitchListTile(
+            title: Text(title),
+            subtitle: Text(pattern),
+            value: enabled,
+            onChanged: _busy ? null : (v) => _run(() => change(v)),
+          ),
+          if (enabled)
+            TextButton.icon(
+              onPressed: _busy ? null : () => _apply('', bank: bank),
+              icon: const Icon(Icons.playlist_add_check),
+              label: Text('Применить к прошлым операциям $label'),
+            ),
+        ],
+      ),
+    );
+    return MobileRefresh(
+      onRefresh: _refresh,
+      child: ListView(
+        controller: MainScrollArea.controllerOf(context),
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          const Text(
+            'Выберите, какие операции банк проводит между вашими счетами. Такие переводы исключаются из доходов и расходов.',
+          ),
+          const SizedBox(height: 16),
+          bank(
+            'Свои переводы ACBA через мобильный банк',
+            '«Փոխանցում հաշվին (մոբայլ բանկինգ …)»',
+            'ACBA',
+            'acba',
+            data.acbaOwnTransfers,
+            _repo.setAcbaOwnTransfers,
+          ),
+          bank(
+            'Свои переводы Альфа-Банка',
+            '«Внутрибанковский перевод между счетами»',
+            'Альфа-Банка',
+            'alfa',
+            data.alfaOwnTransfers,
+            _repo.setAlfaOwnTransfers,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _chooseCategory(
+    AiMerchant item,
+    Iterable<TransactionCategory> categories,
+  ) async {
+    final choices = categories.where((c) => c.kind == item.kind).toList();
+    final id = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Выберите категорию'),
+        children: [
+          for (final cat in choices)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, cat.id),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: CategoryBadge(
+                      cat.name,
+                      kind: cat.kind,
+                      categoryId: cat.id,
+                    ),
+                  ),
+                  if (cat.id == item.categoryId)
+                    const Icon(Icons.check_rounded),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (id == null || id == item.categoryId || !_active) return;
+    await _run(() => _ai.changeCategory(item.id, id), ai: true);
+  }
+
+  Widget _aiList(
+    AiList list,
+    List<AiMerchant> items,
+    Map<String, TransactionCategory> cats,
+  ) {
+    final exactRules = <(String, String), CategoryRule>{};
+    if (list == AiList.skipped) {
+      final rules =
+          ref.watch(rulesProvider).value?.rules ?? const <CategoryRule>[];
+      for (final rule in rules) {
+        if (rule.enabled && rule.matchType == 'merchant_exact') {
+          exactRules.putIfAbsent((
+            rule.kind,
+            rule.pattern.trim().toLowerCase(),
+          ), () => rule);
+        }
+      }
+    }
+    CategoryRule? existingRule(AiMerchant item) =>
+        exactRules[(item.kind, item.name.trim().toLowerCase())];
+    TransactionCategory? categoryFor(AiMerchant item) =>
+        cats[item.categoryId ?? existingRule(item)?.categoryId];
+    final (description, empty) = switch (list) {
+      AiList.matches => (
+        'AI подобрал категории по точному названию. Ваши правила и исправления имеют приоритет. Выключенное соответствие не применяется.',
+        'Сохранённых соответствий пока нет.',
+      ),
+      AiList.suggestions => (
+        'Проверьте выбор AI. Принятые предложения попадут в AI-соответствия для следующих импортов.',
+        'Все предложения проверены.',
+      ),
+      AiList.skipped => (
+        'AI не смог выбрать категорию и больше не проверяет эти названия. Можно ничего не делать, создать своё правило или разрешить повторную проверку при импорте.',
+        'Пропущенных названий нет.',
+      ),
+    };
+    return RulesList<AiMerchant>(
+      description: description,
+      empty: empty,
+      items: items,
+      refresh: () => waitForRefresh([
+        ref.refresh(aiMerchantsProvider(list).future),
+        ref.refresh(transactionCategoriesProvider.future),
+      ]),
+      search: (item) => (
+        kind: item.kind,
+        text: "${item.name} ${categoryFor(item)?.name ?? ''}",
+        enabled: list == AiList.matches ? item.enabled : null,
+      ),
+      tile: (item) {
+        final category = categoryFor(item);
+        final rule = existingRule(item);
+        final match = list == AiList.matches;
+        final suggestion = list == AiList.suggestions;
+        return RuleCard(
+          title: item.name,
+          kind: item.kind,
+          category: category,
+          busy: _busy,
+          detail: suggestion && item.confidence != null
+              ? 'Уверенность AI ${(item.confidence! * 100).round()}%'
+              : rule != null
+              ? 'Есть своё правило для точного названия'
+              : null,
+          enabled: match ? item.enabled : null,
+          onChanged: (v) => _run(() => _ai.setEnabled(item.id, v), ai: true),
+          actions: {
+            if (match) ...{
+              'Изменить категорию': () => _chooseCategory(item, cats.values),
+              'Удалить соответствие': () => _confirm(
+                'Удалить соответствие?',
+                item.name,
+                'Удалить',
+                () => _ai.deleteMatch(item.id),
+                ai: true,
+              ),
+            },
+          },
+          footer: match
+              ? null
+              : Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    if (suggestion) ...[
+                      FilledButton.tonal(
+                        onPressed: _busy || category == null
+                            ? null
+                            : () => _run(
+                                () => _ai.review(item.id, accept: true),
+                                ai: true,
+                              ),
+                        child: const Text('Принять'),
+                      ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _run(
+                                () => _ai.review(item.id, accept: false),
+                                ai: true,
+                              ),
+                        child: const Text('Отклонить'),
+                      ),
+                    ] else ...[
+                      OutlinedButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _edit(
+                                cats.values.toList(),
+                                merchant: item,
+                                rule: rule,
+                              ),
+                        child: Text(
+                          rule == null ? 'Создать правило' : 'Изменить правило',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _confirm(
+                                'Разрешить повторную проверку?',
+                                '«${item.name}» снова сможет попасть в список для проверки при импорте. Сейчас данные не отправляются.',
+                                'Разрешить',
+                                () => _ai.allowRetry(item.id),
+                                ai: true,
+                              ),
+                        child: const Text('Разрешить повтор'),
+                      ),
+                    ],
+                  ],
+                ),
+        );
+      },
     );
   }
 }

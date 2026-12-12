@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../shared/postgrest_pages.dart';
 import '../transactions/transactions_repository.dart';
 
 class CategoryRule {
@@ -78,7 +79,8 @@ class RuleData {
 
 abstract interface class RulesRepository {
   Future<RuleData> load();
-  Future<String> addRule({
+  Future<String> saveRule({
+    String? id,
     required String kind,
     required String matchType,
     required String pattern,
@@ -98,7 +100,8 @@ abstract interface class RulesRepository {
   );
   Future<void> setRuleEnabled(String id, bool enabled);
   Future<void> deleteRule(String id);
-  Future<void> addAlias({
+  Future<void> saveAlias({
+    String? id,
     required String kind,
     required String alias,
     required String canonicalName,
@@ -113,31 +116,40 @@ class SupabaseRulesRepository implements RulesRepository {
   final SupabaseClient client;
   @override
   Future<RuleData> load() async {
-    final rules = await client
-        .from('category_rules')
-        .select('id,kind,match_type,pattern,category_id,priority,enabled')
-        .order('priority', ascending: false)
-        .order('id');
-    final aliases = await client
-        .from('merchant_aliases')
-        .select('id,kind,alias,canonical_name,category_id')
-        .order('alias')
-        .order('id');
-    final memories = await client
-        .from('category_feedback')
-        .select('id,kind,merchant_key,category_id')
-        .order('merchant_key')
-        .order('id');
-    final acbaOwnTransfers =
-        await client.rpc('acba_own_transfer_enabled') as bool;
-    final alfaOwnTransfers =
-        await client.rpc('alfa_own_transfer_enabled') as bool;
+    final (rules, aliases, memories, acba, alfa) = await (
+      readPostgrestPages(
+        client
+            .from('category_rules')
+            .select('id,kind,match_type,pattern,category_id,priority,enabled')
+            .order('priority', ascending: false)
+            .order('id')
+            .range,
+      ),
+      readPostgrestPages(
+        client
+            .from('merchant_aliases')
+            .select('id,kind,alias,canonical_name,category_id')
+            .order('alias')
+            .order('id')
+            .range,
+      ),
+      readPostgrestPages(
+        client
+            .from('category_feedback')
+            .select('id,kind,merchant_key,category_id')
+            .order('merchant_key')
+            .order('id')
+            .range,
+      ),
+      client.rpc('acba_own_transfer_enabled'),
+      client.rpc('alfa_own_transfer_enabled'),
+    ).wait;
     return RuleData(
       rules.map(CategoryRule.fromJson).toList(),
       aliases.map(MerchantAlias.fromJson).toList(),
       memories.map(CategoryMemory.fromJson).toList(),
-      acbaOwnTransfers: acbaOwnTransfers,
-      alfaOwnTransfers: alfaOwnTransfers,
+      acbaOwnTransfers: acba as bool,
+      alfaOwnTransfers: alfa as bool,
     );
   }
 
@@ -174,24 +186,26 @@ class SupabaseRulesRepository implements RulesRepository {
           as int;
 
   @override
-  Future<String> addRule({
+  Future<String> saveRule({
+    String? id,
     required String kind,
     required String matchType,
     required String pattern,
     required String categoryId,
     required int priority,
   }) async {
-    final row = await client
-        .from('category_rules')
-        .insert({
-          'kind': kind,
-          'match_type': matchType,
-          'pattern': pattern.trim(),
-          'category_id': categoryId,
-          'priority': priority,
-        })
-        .select('id')
-        .single();
+    final fields = {
+      'kind': kind,
+      'match_type': matchType,
+      'pattern': pattern.trim(),
+      'category_id': categoryId,
+      'priority': priority,
+    };
+    final table = client.from('category_rules');
+    final mutation = id == null
+        ? table.insert(fields)
+        : table.update(fields).eq('id', id);
+    final row = await mutation.select('id').single();
     return row['id'] as String;
   }
 
@@ -242,18 +256,24 @@ class SupabaseRulesRepository implements RulesRepository {
   }
 
   @override
-  Future<void> addAlias({
+  Future<void> saveAlias({
+    String? id,
     required String kind,
     required String alias,
     required String canonicalName,
     String? categoryId,
   }) async {
-    await client.from('merchant_aliases').insert({
+    final fields = {
       'kind': kind,
       'alias': alias.trim(),
       'canonical_name': canonicalName.trim(),
       'category_id': categoryId,
-    });
+    };
+    final table = client.from('merchant_aliases');
+    final mutation = id == null
+        ? table.insert(fields)
+        : table.update(fields).eq('id', id);
+    await mutation.select('id').single();
   }
 
   @override
