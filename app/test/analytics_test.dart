@@ -99,7 +99,10 @@ class MemoryPeriodReport implements PeriodReportRepository {
       ),
     ],
     currencies: {'AMD': Turnover(expense: BigInt.from(1000))},
-    categories: {},
+    categories: {
+      'food': ReportCategory('Еда')
+        ..turnover.add('expense', BigInt.from(1000), 1),
+    },
   );
 }
 
@@ -238,6 +241,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Предыдущий месяц'));
       await tester.pumpAndSettle();
+      expect(find.text('Категории за период'), findsNothing);
+      expect(find.text('Еда'), findsOneWidget);
+      expect(find.text('Валюты операций'), findsOneWidget);
       await tester.ensureVisible(find.text('Еда'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Еда'));
@@ -318,6 +324,8 @@ void main() {
       router.go('/analytics');
       await tester.pumpAndSettle();
       expect(find.text('02.03.2022 — 07.03.2022'), findsOneWidget);
+      expect(find.text('Категории за период'), findsOneWidget);
+      expect(find.text('Расходы с 02.03.2022 по 07.03.2022'), findsOneWidget);
       expect(
         tester
             .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
@@ -503,6 +511,8 @@ void main() {
     GoRouter.of(tester.element(find.byType(AppShell))).go('/analytics');
     await tester.pumpAndSettle();
     expect(find.text('Текущий общий баланс'), findsOneWidget);
+    expect(find.text('Категории за период'), findsOneWidget);
+    expect(find.text('Еда'), findsOneWidget);
     expect(
       find.text('Не удалось загрузить аналитику или курсы валют.'),
       findsOneWidget,

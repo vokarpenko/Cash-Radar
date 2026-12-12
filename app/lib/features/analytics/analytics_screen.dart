@@ -173,6 +173,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         );
         return PeriodAnalytics(
           report: report,
+          showPeriodCategories: range != monthRange || monthly.hasError,
           onRetry: () => ref.invalidate(period),
           range: range,
           monthRange: monthRange,

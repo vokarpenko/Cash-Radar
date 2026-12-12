@@ -32,6 +32,7 @@ String _change(BigInt value, String currency) =>
 class PeriodAnalytics extends ConsumerStatefulWidget {
   const PeriodAnalytics({
     required this.report,
+    required this.showPeriodCategories,
     required this.onRetry,
     required this.range,
     required this.monthRange,
@@ -40,6 +41,7 @@ class PeriodAnalytics extends ConsumerStatefulWidget {
     super.key,
   });
   final AsyncValue<PeriodReport> report;
+  final bool showPeriodCategories;
   final VoidCallback onRetry;
   final DateTimeRange range, monthRange;
   final ValueChanged<DateTimeRange?> onRangeChanged;
@@ -120,13 +122,6 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
   Widget _content(PeriodReport report) {
     final theme = Theme.of(context), currency = report.currency;
     final previous = report.previous;
-    final sortedCategories = report.categories.entries.toList()
-      ..sort(
-        (a, b) => b.value.turnover.expense.compareTo(a.value.turnover.expense),
-      );
-    final categoryList = sortedCategories
-        .where((c) => c.value.turnover.expense > BigInt.zero)
-        .toList();
     final previousPeriod = previous == null
         ? null
         : '${_day(report.previousStart!)} — ${_day(report.previousEnd!)}';
@@ -223,7 +218,8 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
         const SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 760;
+            final wide =
+                widget.showPeriodCategories && constraints.maxWidth >= 760;
             final width = wide
                 ? (constraints.maxWidth - 16) / 2
                 : constraints.maxWidth;
@@ -231,43 +227,8 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
               spacing: 16,
               runSpacing: 16,
               children: [
-                SizedBox(
-                  width: width,
-                  child: _Panel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Категории за период',
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Расходы по выбранным датам',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 12),
-                        if (categoryList.isEmpty)
-                          const _EmptyNote('Расходов за этот период нет'),
-                        for (final category in categoryList)
-                          _AmountRow(
-                            label: category.value.name,
-                            value: _money(
-                              category.value.turnover.expense,
-                              currency,
-                            ),
-                            icon: Icons.category_outlined,
-                            onTap: () => _openTransactions(
-                              report,
-                              category: category.key,
-                              categoryName: category.value.name,
-                              type: 'expense',
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+                if (widget.showPeriodCategories)
+                  SizedBox(width: width, child: _periodCategories(report)),
                 SizedBox(
                   width: width,
                   child: _Panel(
@@ -396,6 +357,46 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _periodCategories(PeriodReport report) {
+    final theme = Theme.of(context);
+    final categories =
+        report.categories.entries
+            .where((entry) => entry.value.turnover.expense > BigInt.zero)
+            .toList()
+          ..sort(
+            (a, b) =>
+                b.value.turnover.expense.compareTo(a.value.turnover.expense),
+          );
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Категории за период', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            'Расходы с ${_day(report.start)} по ${_day(report.end)}',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          if (categories.isEmpty)
+            const _EmptyNote('Расходов за этот период нет'),
+          for (final category in categories)
+            _AmountRow(
+              label: category.value.name,
+              value: _money(category.value.turnover.expense, report.currency),
+              icon: Icons.category_outlined,
+              onTap: () => _openTransactions(
+                report,
+                category: category.key,
+                categoryName: category.value.name,
+                type: 'expense',
+              ),
+            ),
+        ],
+      ),
     );
   }
 
