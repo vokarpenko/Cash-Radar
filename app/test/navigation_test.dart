@@ -70,6 +70,17 @@ class EmptyTransactions implements TransactionsRepository {
   Future<void> deleteTransaction(String id) async {}
 }
 
+class ControlledTransactions extends EmptyTransactions {
+  final requests = <Completer<List<TransactionEntry>>>[];
+
+  @override
+  Future<List<TransactionEntry>> loadTransactions() {
+    final request = Completer<List<TransactionEntry>>();
+    requests.add(request);
+    return request.future;
+  }
+}
+
 void main() {
   final ordinaryPlatform = TargetPlatformVariant({TargetPlatform.linux});
   void testOrdinaryWidget(String description, WidgetTesterCallback body) {
@@ -84,11 +95,13 @@ void main() {
   });
   tearDown(() => auth.controller.close());
 
-  Widget app() => ProviderScope(
+  Widget app({TransactionsRepository? transactions}) => ProviderScope(
     overrides: [
       accountsRepositoryProvider.overrideWithValue(accounts),
       currencyRepositoryProvider.overrideWithValue(FakeCurrency()),
-      transactionsRepositoryProvider.overrideWithValue(EmptyTransactions()),
+      transactionsRepositoryProvider.overrideWithValue(
+        transactions ?? EmptyTransactions(),
+      ),
     ],
     child: CashRadarApp(auth: auth),
   );
@@ -174,6 +187,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DashboardScreen), findsOneWidget);
   });
+
+  testOrdinaryWidget(
+    'reuses fresh transactions and refreshes stale data in place',
+    (tester) async {
+      final transactions = ControlledTransactions();
+      await tester.pumpWidget(app(transactions: transactions));
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(tester.element(find.byType(AppShell)));
+      final history = find.text('История операций · 0');
+
+      router.go('/transactions');
+      await tester.pumpAndSettle();
+      transactions.requests.single.complete([]);
+      await tester.pumpAndSettle();
+      expect(history, findsOneWidget);
+
+      router.go('/accounts');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 1));
+      router.go('/transactions');
+      await tester.pumpAndSettle();
+      expect(history, findsOneWidget);
+      expect(transactions.requests, hasLength(1));
+
+      router.go('/accounts');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(minutes: 1));
+      expect(transactions.requests, hasLength(1));
+      router.go('/transactions');
+      await tester.pumpAndSettle();
+      expect(history, findsOneWidget);
+      expect(transactions.requests, hasLength(2));
+
+      transactions.requests.last.completeError(StateError('offline'));
+      await tester.pumpAndSettle();
+      expect(history, findsOneWidget);
+
+      router.go('/accounts');
+      await tester.pumpAndSettle();
+      router.go('/transactions');
+      await tester.pumpAndSettle();
+      expect(transactions.requests, hasLength(3));
+      transactions.requests.last.complete([
+        const TransactionEntry(
+          id: 'new-transaction',
+          accountId: 'wallet',
+          accountName: 'Кошелёк',
+          accountActive: true,
+          categoryId: 'food',
+          categoryName: 'Еда',
+          type: 'expense',
+          date: '2026-01-15',
+          amount: '12.00',
+          currency: 'AMD',
+          accountAmount: '12.00',
+          accountCurrency: 'AMD',
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('История операций · 1'), findsOneWidget);
+    },
+  );
 
   testOrdinaryWidget('protects a direct route and restores it after login', (
     tester,
@@ -318,4 +393,35 @@ void main() {
       expect(find.text('Счетов пока нет'), findsOneWidget);
     },
   );
+
+  testOrdinaryWidget('clears cached accounts while their tab is closed', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(AppShell)));
+    accounts.requests.single.complete([
+      const AccountSummary(
+        id: '1',
+        name: 'Личный счёт A',
+        type: 'cash',
+        currency: 'AMD',
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    router.go('/transactions');
+    await tester.pumpAndSettle();
+    auth.changeUser('different-user');
+    await tester.pumpAndSettle();
+    expect(accounts.requests, hasLength(1));
+
+    router.go('/accounts');
+    await tester.pumpAndSettle();
+    expect(find.text('Личный счёт A'), findsNothing);
+    expect(find.byType(SkeletonList), findsOneWidget);
+    expect(accounts.requests, hasLength(2));
+    accounts.requests.last.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('Счетов пока нет'), findsOneWidget);
+  });
 }

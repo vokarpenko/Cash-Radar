@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/cached_ledger_query.dart';
+
 abstract interface class CurrencyRepository {
   Future<String> loadBaseCurrency();
   Future<void> saveBaseCurrency(String currency);
@@ -37,8 +39,11 @@ final currencyRepositoryProvider = Provider<CurrencyRepository>(
   (ref) => SupabaseCurrencyRepository(Supabase.instance.client),
   dependencies: const [],
 );
-final baseCurrencyProvider = FutureProvider.autoDispose<String>(
-  (ref) => ref.watch(currencyRepositoryProvider).loadBaseCurrency(),
-  dependencies: [currencyRepositoryProvider],
-  retry: (_, _) => null,
-);
+final baseCurrencyProvider =
+    AsyncNotifierProvider.autoDispose<CachedLedgerQuery<String>, String>(
+      () => CachedLedgerQuery(
+        (ref) => ref.watch(currencyRepositoryProvider).loadBaseCurrency,
+      ),
+      dependencies: [currencyRepositoryProvider],
+      retry: (_, _) => null,
+    );

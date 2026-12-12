@@ -106,7 +106,7 @@ void main() {
       ProviderScope(
         overrides: [
           rulesRepositoryProvider.overrideWithValue(repo),
-          baseCurrencyProvider.overrideWith((ref) async => 'AMD'),
+          baseCurrencyProvider.overrideWithBuild((_, _) async => 'AMD'),
           transactionCategoriesProvider.overrideWith(
             (ref) async => [
               const TransactionCategory(

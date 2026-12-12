@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/cached_ledger_query.dart';
 import '../../shared/postgrest_pages.dart';
 
 bool isBankAccountType(String? type) => type == 'bank' || type == 'card';
@@ -143,11 +144,17 @@ final accountsRepositoryProvider = Provider<AccountsRepository>(
   (ref) => SupabaseAccountsRepository(Supabase.instance.client),
   dependencies: const [],
 );
-final accountsProvider = FutureProvider.autoDispose<List<AccountSummary>>(
-  (ref) => ref.watch(accountsRepositoryProvider).loadAccounts(),
-  dependencies: [accountsRepositoryProvider],
-  retry: (_, _) => null,
-);
+final accountsProvider =
+    AsyncNotifierProvider.autoDispose<
+      CachedLedgerQuery<List<AccountSummary>>,
+      List<AccountSummary>
+    >(
+      () => CachedLedgerQuery(
+        (ref) => ref.watch(accountsRepositoryProvider).loadAccounts,
+      ),
+      dependencies: [accountsRepositoryProvider],
+      retry: (_, _) => null,
+    );
 final banksProvider = FutureProvider.autoDispose<List<Bank>>(
   (ref) => ref.watch(accountsRepositoryProvider).loadBanks(),
   dependencies: [accountsRepositoryProvider],

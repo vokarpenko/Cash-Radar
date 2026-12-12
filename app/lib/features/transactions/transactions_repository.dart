@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/cached_ledger_query.dart';
 import '../../shared/postgrest_pages.dart';
 
 class TransactionEntry {
@@ -292,11 +293,17 @@ final transactionsRepositoryProvider = Provider<TransactionsRepository>(
   (ref) => SupabaseTransactionsRepository(Supabase.instance.client),
   dependencies: const [],
 );
-final transactionsProvider = FutureProvider.autoDispose<List<TransactionEntry>>(
-  (ref) => ref.watch(transactionsRepositoryProvider).loadTransactions(),
-  dependencies: [transactionsRepositoryProvider],
-  retry: (_, _) => null,
-);
+final transactionsProvider =
+    AsyncNotifierProvider.autoDispose<
+      CachedLedgerQuery<List<TransactionEntry>>,
+      List<TransactionEntry>
+    >(
+      () => CachedLedgerQuery(
+        (ref) => ref.watch(transactionsRepositoryProvider).loadTransactions,
+      ),
+      dependencies: [transactionsRepositoryProvider],
+      retry: (_, _) => null,
+    );
 final transactionCategoriesProvider =
     FutureProvider.autoDispose<List<TransactionCategory>>(
       (ref) => ref.watch(transactionsRepositoryProvider).loadCategories(),

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../shared/cached_ledger_query.dart';
+
 /// Fixed-point arithmetic in hundredths; exchange rates are AMD per unit.
 class ExchangeRates {
   ExchangeRates({required this.values, required this.asOf});
@@ -256,9 +258,16 @@ final analyticsRepositoryProvider = Provider<AnalyticsRepository>(
   (ref) => SupabaseAnalyticsRepository(Supabase.instance.client),
   dependencies: const [],
 );
-final monthlyAnalyticsProvider = FutureProvider.autoDispose
-    .family<MonthlyAnalytics, (String, String, String)>(
-      (ref, key) => ref.watch(analyticsRepositoryProvider).load(key.$2, key.$3),
+final monthlyAnalyticsProvider = AsyncNotifierProvider.autoDispose
+    .family<
+      CachedLedgerQuery<MonthlyAnalytics>,
+      MonthlyAnalytics,
+      (String, String, String)
+    >(
+      (key) => CachedLedgerQuery((ref) {
+        final repository = ref.watch(analyticsRepositoryProvider);
+        return () => repository.load(key.$2, key.$3);
+      }),
       dependencies: [analyticsRepositoryProvider],
       retry: (_, _) => null,
     );

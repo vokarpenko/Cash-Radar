@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../shared/cached_ledger_query.dart';
 import 'analytics_repository.dart';
 
 String dateKey(DateTime date) =>
@@ -267,11 +269,18 @@ final periodReportRepositoryProvider = Provider<PeriodReportRepository>(
   (ref) => SupabasePeriodReportRepository(Supabase.instance.client),
   dependencies: const [],
 );
-final periodReportProvider = FutureProvider.autoDispose
-    .family<PeriodReport, (String, String, String, String)>(
-      (ref, key) => ref
-          .watch(periodReportRepositoryProvider)
-          .load(DateTime.parse(key.$2), DateTime.parse(key.$3), key.$4),
+final periodReportProvider = AsyncNotifierProvider.autoDispose
+    .family<
+      CachedLedgerQuery<PeriodReport>,
+      PeriodReport,
+      (String, String, String, String)
+    >(
+      (key) => CachedLedgerQuery((ref) {
+        final repository = ref.watch(periodReportRepositoryProvider);
+        final start = DateTime.parse(key.$2);
+        final end = DateTime.parse(key.$3);
+        return () => repository.load(start, end, key.$4);
+      }),
       dependencies: [periodReportRepositoryProvider],
       retry: (_, _) => null,
     );

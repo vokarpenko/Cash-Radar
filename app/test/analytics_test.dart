@@ -316,8 +316,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          monthlyAnalyticsProvider.overrideWith(
-            (ref, key) async => throw StateError('monthly summary unavailable'),
+          monthlyAnalyticsProvider.overrideWithBuild(
+            (_, _) async => throw StateError('monthly summary unavailable'),
           ),
           periodReportRepositoryProvider.overrideWithValue(
             MemoryPeriodReport(),

@@ -48,7 +48,7 @@ void main() {
       ProviderScope(
         overrides: [
           categoriesRepositoryProvider.overrideWithValue(store),
-          baseCurrencyProvider.overrideWith((ref) async => 'AMD'),
+          baseCurrencyProvider.overrideWithBuild((_, _) async => 'AMD'),
           transactionCategoriesProvider.overrideWith(
             (ref) async => List.of(store.categories),
           ),

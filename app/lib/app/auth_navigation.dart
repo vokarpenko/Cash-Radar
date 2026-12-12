@@ -95,10 +95,10 @@ final authNavigationProvider = Provider<AuthNavigation>(
       initialRecovery: ref.watch(initialRecoveryProvider),
       fastLogin: ref.watch(fastLoginProvider),
       onIdentityChanged: () {
-        ref.invalidate(accountsProvider);
-        ref.invalidate(monthlyAnalyticsProvider);
-        ref.invalidate(periodReportProvider);
-        ref.invalidate(baseCurrencyProvider);
+        ref.invalidate(accountsProvider, asReload: true);
+        ref.invalidate(monthlyAnalyticsProvider, asReload: true);
+        ref.invalidate(periodReportProvider, asReload: true);
+        ref.invalidate(baseCurrencyProvider, asReload: true);
         ref.invalidate(transactionsProvider, asReload: true);
         ref.invalidate(pendingNotificationsProvider);
         ref.invalidate(matchedNotificationsProvider);
