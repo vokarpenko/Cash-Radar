@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/app_navigation.dart';
 import '../../app/auth_navigation.dart';
 
 Future<T?> showImportPanel<T>(
@@ -14,7 +15,7 @@ Future<T?> showImportPanel<T>(
     listen: false,
   ).read(authNavigationProvider);
   final owner = auth.userId;
-  final mobile = MediaQuery.sizeOf(context).width < 760;
+  final mobile = MediaQuery.sizeOf(context).width < desktopBreakpoint;
   Widget content(BuildContext context) => ListenableBuilder(
     listenable: auth,
     builder: (context, _) => SingleChildScrollView(

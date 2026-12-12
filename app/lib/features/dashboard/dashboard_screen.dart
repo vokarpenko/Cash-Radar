@@ -62,7 +62,7 @@ class DashboardScreen extends ConsumerWidget {
       },
       child: ListView(
         key: ready ? const PageStorageKey('dashboard') : null,
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: EdgeInsets.only(bottom: MainScrollArea.bottomSpacing(context)),
         controller: MainScrollArea.controllerOf(context),
         children: [
           Text('Обзор', style: theme.textTheme.headlineMedium),

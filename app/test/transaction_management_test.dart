@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/app/floating_nav_bar.dart';
 import 'package:cash_radar/features/transactions/transactions_screen.dart';
 import 'package:cash_radar/features/transactions/pending_notifications_dialog.dart';
 import 'package:cash_radar/features/transactions/notification_matches_repository.dart';
@@ -366,7 +367,7 @@ void main() {
   });
 
   testWidgets(
-    'transaction list reaches the navigation bar and has space at the end',
+    'last transaction clears the floating bar and the gesture inset',
     (tester) async {
       for (var i = 0; i < 12; i++) {
         repository.entries.add(
@@ -391,8 +392,11 @@ void main() {
         of: find.byType(TransactionsScreen),
         matching: find.byType(CustomScrollView),
       );
-      final bottomBar = find.byType(NavigationBar);
-      expect(tester.getBottomLeft(list).dy, tester.getTopLeft(bottomBar).dy);
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      addTearDown(tester.view.resetPadding);
+      await tester.pumpAndSettle();
+      final bottomBar = find.byType(FloatingNavBar);
+      expect(tester.getBottomLeft(list).dy, tester.getBottomLeft(bottomBar).dy);
       final scrollable = find
           .descendant(of: list, matching: find.byType(Scrollable))
           .first;
@@ -405,7 +409,7 @@ void main() {
           .first;
       expect(
         tester.getTopLeft(bottomBar).dy - tester.getBottomLeft(lastCard).dy,
-        16,
+        20,
       );
     },
   );
@@ -457,8 +461,8 @@ void main() {
     Future<void> switchTab(String label) async {
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text(label),
+          of: find.byType(FloatingNavBar),
+          matching: find.byTooltip(label),
         ),
       );
       await tester.pumpAndSettle();
@@ -479,8 +483,12 @@ void main() {
     router.go('/transactions');
     await tester.pumpAndSettle();
     expect(position().pixels, closeTo(820, 0.1));
-    position().jumpTo(0);
+    await tester.tap(find.byTooltip('Операции'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(position().pixels, inExclusiveRange(0, 820));
     await tester.pumpAndSettle();
+    expect(position().pixels, 0);
     expect(tester.widget<TextField>(search).controller!.text, 'покупка');
     expect(
       find.descendant(of: find.byType(Badge), matching: find.text('1')),

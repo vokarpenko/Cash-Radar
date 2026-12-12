@@ -1,3 +1,4 @@
+import '../../app/app_navigation.dart';
 import '../../app/main_scroll_area.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
@@ -96,7 +97,8 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
           slivers: [
             SliverPadding(
               padding: EdgeInsets.symmetric(
-                horizontal: MediaQuery.sizeOf(context).width >= 760
+                horizontal:
+                    MediaQuery.sizeOf(context).width >= desktopBreakpoint
                     ? ((constraints.maxWidth - 1120) / 2).clamp(
                         40.0,
                         double.infinity,
@@ -255,7 +257,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 ],
               ),
             ),
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+            SliverToBoxAdapter(
+              child: SizedBox(height: MainScrollArea.bottomSpacing(context)),
+            ),
           ],
         ),
       ),

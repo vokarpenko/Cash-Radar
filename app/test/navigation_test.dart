@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:cash_radar/app/app_navigation.dart';
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/app/desktop_sidebar.dart';
+import 'package:cash_radar/app/floating_nav_bar.dart';
 import 'package:cash_radar/app/theme_preference.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/auth/auth_screen.dart';
@@ -10,6 +13,7 @@ import 'package:cash_radar/shared/loading_skeleton.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -174,18 +178,113 @@ void main() {
   ) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.byType(DashboardScreen), findsOneWidget);
-    final router = GoRouter.of(tester.element(find.byType(AppShell)));
-    router.go('/transactions');
+    final bar = find.byType(DesktopSidebar);
+    Finder item(String label) =>
+        find.descendant(of: bar, matching: find.text(label));
+    Finder row(String label) =>
+        find.ancestor(of: item(label), matching: find.byType(InkWell));
+    Material background(String label) => tester.widget<Material>(
+      find.ancestor(of: row(label), matching: find.byType(Material)).first,
+    );
+    expect(tester.getRect(bar), const Rect.fromLTWH(0, 0, 240, 600));
+    expect(tester.getTopLeft(row('Обзор')), const Offset(16, 88));
+    expect(tester.getSize(row('Обзор')).width, 208);
+    expect(tester.getBottomLeft(row('Тёмная тема')).dy, 580);
+    expect(background('Обзор').color, const Color(0xffffd600));
+    expect(background('Счета').color, Colors.transparent);
+    expect(
+      tester.widget<InkWell>(row('Счета')).hoverColor,
+      Colors.black.withValues(alpha: .04),
+    );
+    final buttons = find.descendant(of: bar, matching: find.byType(InkWell));
+    expect(buttons, findsNWidgets(7));
+    for (final button in tester.widgetList<InkWell>(buttons)) {
+      expect(button.mouseCursor, SystemMouseCursors.click);
+    }
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(FloatingNavBar), findsNothing);
+    expect(item('CashRadar'), findsOneWidget);
+    expect(item('CR'), findsOneWidget);
+    expect(item('Настройки'), findsOneWidget);
+    expect(item('Тёмная тема'), findsOneWidget);
+    for (final tab in AppTab.values) {
+      expect(item(tab.label), findsOneWidget);
+    }
+    await tester.tap(item('Тёмная тема'));
     await tester.pumpAndSettle();
+    expect(item('Светлая тема'), findsOneWidget);
+    expect(Theme.of(tester.element(bar)).brightness, Brightness.dark);
+    expect(
+      tester.widget<InkWell>(row('Счета')).hoverColor,
+      Colors.white.withValues(alpha: .06),
+    );
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    await tester.tap(item('Операции'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<DesktopSidebar>(bar).selected, AppTab.transactions);
+    expect(background('Операции').color, const Color(0xffffd600));
+    expect(background('Обзор').color, Colors.transparent);
     expect(find.text('История операций · 0'), findsOneWidget);
-    router.go('/settings');
+    await tester.tap(item('Настройки'));
     await tester.pumpAndSettle();
     expect(find.text('Управление приложением и доступом'), findsOneWidget);
-    router.go('/dashboard');
+    expect(tester.widget<DesktopSidebar>(bar).selected, isNull);
+    await tester.tap(item('Обзор'));
     await tester.pumpAndSettle();
     expect(find.byType(DashboardScreen), findsOneWidget);
+  });
+
+  testOrdinaryWidget('keeps the active tab when resizing across 768 dp', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(767, 700);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Операции'));
+    await tester.pumpAndSettle();
+    final mobile = find.byType(FloatingNavBar);
+    final desktop = find.byType(DesktopSidebar);
+    expect(tester.widget<FloatingNavBar>(mobile).selected, AppTab.transactions);
+    expect(desktop, findsNothing);
+    tester.view.physicalSize = const Size(768, 700);
+    await tester.pumpAndSettle();
+    expect(mobile, findsNothing);
+    expect(
+      tester.widget<DesktopSidebar>(desktop).selected,
+      AppTab.transactions,
+    );
+    expect(find.byType(AppBar), findsNothing);
+    tester.view.physicalSize = const Size(767, 700);
+    await tester.pumpAndSettle();
+    expect(desktop, findsNothing);
+    expect(tester.widget<FloatingNavBar>(mobile).selected, AppTab.transactions);
+    expect(find.byTooltip('Настройки'), findsOneWidget);
+  });
+
+  testOrdinaryWidget('sidebar actions stay accessible in a short window', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(900, 320);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final sidebar = find.byType(DesktopSidebar);
+    final theme = find.text('Тёмная тема');
+    expect(theme.hitTestable(), findsNothing);
+    await tester.drag(sidebar, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    expect(theme.hitTestable(), findsOneWidget);
+    await tester.tap(theme);
+    await tester.pumpAndSettle();
+    expect(find.text('Светлая тема').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Настройки'));
+    await tester.pumpAndSettle();
+    expect(find.text('Управление приложением и доступом'), findsOneWidget);
   });
 
   testOrdinaryWidget(
@@ -291,15 +390,38 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    expect(find.byType(NavigationBar), findsOneWidget);
-    await tester.tap(find.text('Операции'));
+    expect(find.byType(FloatingNavBar), findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingNavBar), findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var clicks = 0;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate' &&
+          call.arguments == 'HapticFeedbackType.selectionClick') {
+        clicks++;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.tap(find.byTooltip('Обзор'));
+    await tester.pumpAndSettle();
+    expect(clicks, 1);
+    await tester.tap(find.byTooltip('Операции'));
+    expect(clicks, 2);
     await tester.pumpAndSettle();
     expect(find.text('История операций · 0'), findsOneWidget);
-    expect(find.text('Импорт'), findsOneWidget);
+    expect(find.byTooltip('Импорт'), findsOneWidget);
     await tester.tap(find.byTooltip('Настройки'));
     await tester.pumpAndSettle();
     expect(find.text('Управление приложением и доступом'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(FloatingNavBar), findsNothing);
     await tester.tap(find.text('Категории и правила'));
     await tester.pumpAndSettle();
     expect(find.text('Правила категорий'), findsOneWidget);
@@ -309,7 +431,7 @@ void main() {
     await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('История операций · 0'), findsOneWidget);
-    await tester.tap(find.text('Импорт'));
+    await tester.tap(find.byTooltip('Импорт'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     expect(
@@ -319,8 +441,8 @@ void main() {
       '/imports',
     );
     expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      4,
+      tester.widget<FloatingNavBar>(find.byType(FloatingNavBar)).selected,
+      AppTab.imports,
     );
   });
 

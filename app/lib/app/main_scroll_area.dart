@@ -9,17 +9,34 @@ class MainScrollArea extends StatefulWidget {
   static ScrollController? controllerOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_ScrollScope>()?.controller;
 
+  // With extendBody, Scaffold includes the entire floating bar and the
+  // system gesture inset in the body's bottom padding.
+  static double bottomSpacing(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return bottom > 0 ? bottom + 20 : 16;
+  }
+
   @override
-  State<MainScrollArea> createState() => _MainScrollAreaState();
+  State<MainScrollArea> createState() => MainScrollAreaState();
 }
 
-class _MainScrollAreaState extends State<MainScrollArea> {
+class MainScrollAreaState extends State<MainScrollArea> {
   final _controller = ScrollController();
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  void scrollToStart() {
+    if (_controller.positions.length != 1) return;
+    final position = _controller.position;
+    position.animateTo(
+      position.minScrollExtent,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _onPointerSignal(PointerSignalEvent event) {

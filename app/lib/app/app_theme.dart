@@ -113,26 +113,6 @@ ThemeData buildAppTheme(Brightness brightness) {
           ? const Color(0xff3a3a3a)
           : const Color(0xffeaeae5),
     ),
-    navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: surface,
-      indicatorColor: AppColors.yellow,
-      selectedIconTheme: const IconThemeData(color: AppColors.ink),
-      selectedLabelTextStyle: TextStyle(
-        color: foreground,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: surface,
-      indicatorColor: AppColors.yellow,
-      iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(
-          color: states.contains(WidgetState.selected)
-              ? AppColors.ink
-              : foreground,
-        ),
-      ),
-    ),
     appBarTheme: AppBarTheme(
       backgroundColor: surface,
       foregroundColor: foreground,

@@ -1,4 +1,6 @@
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/app/desktop_sidebar.dart';
+import 'package:cash_radar/app/floating_nav_bar.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/accounts/accounts_screen.dart';
 import 'package:cash_radar/features/analytics/analytics_screen.dart';
@@ -77,10 +79,14 @@ void main() {
       await tester.pumpAndSettle();
       Future<ScrollPosition> open(String label, Type screen) async {
         final destination = find.descendant(
-          of: find.byType(NavigationRail),
+          of: find.byType(DesktopSidebar),
           matching: find.text(label),
         );
-        await tester.ensureVisible(destination);
+        await Scrollable.ensureVisible(
+          tester.element(destination),
+          alignment: .5,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(destination);
         await tester.pumpAndSettle();
         return tester
@@ -226,8 +232,8 @@ void main() {
             matching: find.byWidgetPredicate((widget) => widget is ScrollView),
           )
           .first;
-      final bar = find.byType(NavigationBar);
-      expect(tester.getBottomLeft(list).dy, tester.getTopLeft(bar).dy);
+      final bar = find.byType(FloatingNavBar);
+      expect(tester.getBottomLeft(list).dy, tester.getBottomLeft(bar).dy);
       final scrollable = find
           .descendant(of: list, matching: find.byType(Scrollable))
           .first;
@@ -236,11 +242,11 @@ void main() {
       position.jumpTo(position.maxScrollExtent);
       await tester.pumpAndSettle();
       if (tester.widget<ScrollView>(list) case final ListView view) {
-        expect(view.padding, const EdgeInsets.only(bottom: 16));
+        expect(view.padding, const EdgeInsets.only(bottom: 98));
       } else {
         final view = tester.widget<CustomScrollView>(list);
         final spacer = view.slivers.last as SliverToBoxAdapter;
-        expect((spacer.child! as SizedBox).height, 16);
+        expect((spacer.child! as SizedBox).height, 98);
       }
     });
   }
@@ -267,7 +273,7 @@ void main() {
     final scrollable = tester.state<ScrollableState>(
       find
           .descendant(
-            of: find.byType(CustomScrollView),
+            of: find.byType(AccountsScreen),
             matching: find.byType(Scrollable),
           )
           .first,
@@ -328,6 +334,7 @@ void main() {
     expect(scrollable.position.pixels, 0);
   });
   for (final (size, factor) in [
+    (const Size(768, 580), 1.0),
     (const Size(880, 340), 1.0),
     (const Size(740, 370), 2.0),
     (const Size(320, 620), 2.0),

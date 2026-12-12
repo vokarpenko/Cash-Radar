@@ -202,7 +202,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       child: ListView(
         // Restore the offset against the complete report, not the loading layout.
         key: ready ? const PageStorageKey('analytics') : null,
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: EdgeInsets.only(bottom: MainScrollArea.bottomSpacing(context)),
         controller: MainScrollArea.controllerOf(context),
         children: [
           Wrap(

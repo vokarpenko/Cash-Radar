@@ -12,6 +12,7 @@ import '../features/dashboard/dashboard_screen.dart';
 import '../features/imports/imports_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/transactions/transactions_screen.dart';
+import 'app_navigation.dart';
 import 'app_shell.dart';
 import 'auth_navigation.dart';
 import 'tab_storage.dart';
@@ -108,54 +109,57 @@ final routerProvider = Provider<GoRouter>((ref) {
                 owner: auth.userId!,
                 offerSetup: fastLogin == null || !fastLoginEnabled,
                 signOut: auth.auth.signOut,
-                child: AppShell(child: child),
+                child: child,
               )
-            : AppShell(child: child),
+            : child,
         routes: [
-          GoRoute(
-            path: '/dashboard',
-            builder: (context, state) =>
-                const TabStorage(child: DashboardScreen()),
+          StatefulShellRoute(
+            builder: (context, state, shell) => shell,
+            navigatorContainerBuilder: (context, shell, branches) =>
+                AppShell(shell: shell, branches: branches),
+            branches: [
+              for (final tab in AppTab.values)
+                StatefulShellBranch(
+                  routes: [
+                    GoRoute(
+                      path: tab.path,
+                      builder: (context, state) {
+                        // Reports open a separate transaction list with its own filters.
+                        if (tab == AppTab.transactions &&
+                            state.uri.queryParameters.isNotEmpty) {
+                          return TransactionsScreen(
+                            key: ValueKey(state.uri.toString()),
+                            initialFilters: state.uri.queryParameters,
+                          );
+                        }
+                        return TabStorage(
+                          child: switch (tab) {
+                            AppTab.dashboard => const DashboardScreen(),
+                            AppTab.accounts => const AccountsScreen(),
+                            AppTab.transactions => const TransactionsScreen(),
+                            AppTab.analytics => const AnalyticsScreen(),
+                            AppTab.imports => const ImportsScreen(),
+                          },
+                        );
+                      },
+                    ),
+                  ],
+                ),
+            ],
           ),
           GoRoute(
-            path: '/analytics',
-            builder: (context, state) =>
-                const TabStorage(child: AnalyticsScreen()),
-          ),
-          GoRoute(
-            path: '/accounts',
-            builder: (context, state) =>
-                const TabStorage(child: AccountsScreen()),
-          ),
-          GoRoute(
-            path: '/transactions',
+            path: '/imports/:batchId',
             builder: (context, state) {
-              if (state.uri.queryParameters.isEmpty) {
-                return const TabStorage(child: TransactionsScreen());
-              }
-              // Drill-downs from analytics have their own filters and offset.
-              return TransactionsScreen(
-                key: ValueKey(state.uri.toString()),
-                initialFilters: state.uri.queryParameters,
+              final id = state.pathParameters['batchId']!;
+              return DetailShell(
+                child: ImportsScreen(key: ValueKey(id), batchId: id),
               );
             },
           ),
           GoRoute(
-            path: '/imports',
-            builder: (context, state) => const ImportsScreen(),
-            routes: [
-              GoRoute(
-                path: ':batchId',
-                builder: (context, state) {
-                  final id = state.pathParameters['batchId']!;
-                  return ImportsScreen(key: ValueKey(id), batchId: id);
-                },
-              ),
-            ],
-          ),
-          GoRoute(
             path: '/settings',
-            builder: (context, state) => const SettingsScreen(),
+            builder: (context, state) =>
+                const DetailShell(child: SettingsScreen()),
             routes: [
               GoRoute(
                 path: ':section',
@@ -168,11 +172,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                     'security',
                     'account',
                   }.contains(section)) {
-                    return const SettingsScreen();
+                    return const DetailShell(child: SettingsScreen());
                   }
-                  return SettingsScreen(
-                    key: ValueKey(section),
-                    section: section,
+                  return DetailShell(
+                    child: SettingsScreen(
+                      key: ValueKey(section),
+                      section: section,
+                    ),
                   );
                 },
               ),

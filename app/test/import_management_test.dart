@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/app/floating_nav_bar.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/imports/import_filters.dart';
 import 'package:cash_radar/features/imports/import_repository.dart';
@@ -240,7 +241,10 @@ void main() {
   }
 
   Future<void> prepare(WidgetTester tester, {String? password}) async {
-    final mobile = find.byType(NavigationBar).evaluate().isNotEmpty;
+    final mobile = find
+        .widgetWithText(FilledButton, 'Новый импорт')
+        .evaluate()
+        .isNotEmpty;
     if (mobile) {
       await tester.tap(find.text('Новый импорт'));
       await tester.pumpAndSettle();
@@ -359,9 +363,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('1 из 2'), findsOneWidget);
       expect(find.text('Добавлено: 5'), findsNothing);
+      await tester.tap(find.byTooltip('Счета'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Импорт'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, 'AMERIA');
+      expect(find.text('1 из 2'), findsOneWidget);
       await tester.tap(find.text('test.csv'));
       await tester.pumpAndSettle();
       expect(find.text('Предпросмотр выписки'), findsOneWidget);
+      expect(find.byType(FloatingNavBar), findsNothing);
       await tester.tap(find.byTooltip('Назад'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(search).controller!.text, 'AMERIA');

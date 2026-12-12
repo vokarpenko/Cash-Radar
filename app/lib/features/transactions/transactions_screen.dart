@@ -738,7 +738,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               ];
             },
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          SliverToBoxAdapter(
+            child: SizedBox(height: MainScrollArea.bottomSpacing(context)),
+          ),
         ],
       ),
     );

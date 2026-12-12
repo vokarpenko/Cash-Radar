@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/app_navigation.dart';
 import '../../app/main_scroll_area.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/mobile_refresh.dart';
@@ -78,7 +79,7 @@ class _ImportHistoryState extends ConsumerState<ImportHistory> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final mobile = MediaQuery.sizeOf(context).width < 760;
+    final mobile = MediaQuery.sizeOf(context).width < desktopBreakpoint;
     final accounts =
         ref.watch(accountsProvider).asData?.value ?? const <AccountSummary>[];
     final byId = {for (final a in accounts) a.id: a};
@@ -100,6 +101,7 @@ class _ImportHistoryState extends ConsumerState<ImportHistory> {
         ref.refresh(gmailActivityProvider(widget.userId).future),
       ]),
       child: CustomScrollView(
+        key: items == null ? null : const PageStorageKey('imports'),
         controller: MainScrollArea.controllerOf(context),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
@@ -250,7 +252,9 @@ class _ImportHistoryState extends ConsumerState<ImportHistory> {
                     },
                   ),
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          SliverToBoxAdapter(
+            child: SizedBox(height: MainScrollArea.bottomSpacing(context)),
+          ),
         ],
       ),
     );

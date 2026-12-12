@@ -1,226 +1,217 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'app_navigation.dart';
 import 'auth_navigation.dart';
+import 'desktop_sidebar.dart';
+import 'floating_nav_bar.dart';
 import 'main_scroll_area.dart';
 import 'theme_preference.dart';
 
-const _destinations = [
-  (
-    path: '/dashboard',
-    label: 'Обзор',
-    icon: Icons.space_dashboard_outlined,
-    selected: Icons.space_dashboard,
-  ),
-  (
-    path: '/analytics',
-    label: 'Аналитика',
-    icon: Icons.pie_chart_outline,
-    selected: Icons.pie_chart,
-  ),
-  (
-    path: '/accounts',
-    label: 'Счета',
-    icon: Icons.account_balance_wallet_outlined,
-    selected: Icons.account_balance_wallet,
-  ),
-  (
-    path: '/transactions',
-    label: 'Операции',
-    icon: Icons.receipt_long_outlined,
-    selected: Icons.receipt_long,
-  ),
-  (
-    path: '/imports',
-    label: 'Импорт',
-    icon: Icons.file_upload_outlined,
-    selected: Icons.file_upload,
-  ),
-  (
-    path: '/settings',
-    label: 'Настройки',
-    icon: Icons.settings_outlined,
-    selected: Icons.settings,
-  ),
-];
+class AppShell extends ConsumerStatefulWidget {
+  const AppShell({super.key, required this.shell, required this.branches});
 
-class AppShell extends ConsumerWidget {
-  const AppShell({super.key, required this.child});
-  final Widget child;
+  final StatefulNavigationShell shell;
+  final List<Widget> branches;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final path = GoRouterState.of(context).uri.path;
-    final index = _destinations.indexWhere((item) => item.path == path);
-    final selected = index < 0 ? 0 : index;
-    final wide = MediaQuery.sizeOf(context).width >= 760;
-    final fullWidthAccounts = wide && path == '/accounts';
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final darkMode = ref.watch(appDarkModeProvider);
-    final themeToggle = IconButton(
-      tooltip: darkMode ? 'Светлая тема' : 'Тёмная тема',
-      onPressed: () => ref.read(appDarkModeProvider.notifier).toggle(),
-      icon: Icon(
-        darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-      ),
-    );
-    final auth = ref.watch(authNavigationProvider);
-    void navigate(int value) {
-      if (_destinations[value].path == '/settings') {
-        context.push('/settings');
-      } else {
-        context.go(_destinations[value].path);
-      }
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  final _areas = [
+    for (final _ in AppTab.values) GlobalKey<MainScrollAreaState>(),
+  ];
+
+  void _select(AppTab tab) {
+    final reselected = tab.index == widget.shell.currentIndex;
+    if (!reselected || MediaQuery.sizeOf(context).width < desktopBreakpoint) {
+      HapticFeedback.selectionClick();
     }
+    if (reselected) {
+      _areas[tab.index].currentState?.scrollToStart();
+      return;
+    }
+    // A report drill-down must not replace the user's normal transaction list.
+    widget.shell.goBranch(
+      tab.index,
+      initialLocation: tab == AppTab.transactions,
+    );
+  }
 
-    const mobileIndexes = [0, 2, 3, 1, 4];
-    final mobileSelected = mobileIndexes.indexOf(selected);
-
-    final statement = path.startsWith('/imports/');
-    if (statement || path == '/settings' || path.startsWith('/settings/')) {
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(statement ? 'Сверка выписки' : 'CashRadar'),
-          leading: IconButton(
-            tooltip: 'Назад',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () {
-              if (context.canPop()) {
-                context.pop();
-              } else if (statement) {
-                context.go('/imports');
-              } else if (path != '/settings') {
-                context.go('/settings');
-              } else {
-                context.go('/dashboard');
-              }
-            },
-          ),
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= desktopBreakpoint;
+    final showBottomBar = !wide && MediaQuery.viewInsetsOf(context).bottom == 0;
+    final darkMode = ref.watch(appDarkModeProvider);
+    void openSettings() => context.push('/settings');
+    final actions = [
+      IconButton(
+        tooltip: 'Настройки',
+        icon: const Icon(Icons.settings_outlined),
+        onPressed: openSettings,
+      ),
+      IconButton(
+        tooltip: darkMode ? 'Светлая тема' : 'Тёмная тема',
+        onPressed: () => ref.read(appDarkModeProvider.notifier).toggle(),
+        icon: Icon(
+          darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
         ),
-        body: MainScrollArea(
-          key: ValueKey(path),
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1200),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    wide ? 40 : 20,
-                    wide ? 36 : 24,
-                    wide ? 40 : 20,
-                    0,
+      ),
+    ];
+    final selected = AppTab.values[widget.shell.currentIndex];
+    final auth = ref.watch(authNavigationProvider);
+    return Scaffold(
+      extendBody: true,
+      appBar: wide
+          ? null
+          : AppBar(title: const Text('CashRadar'), actions: actions),
+      body: Row(
+        children: [
+          if (wide)
+            DesktopSidebar(
+              selected: selected,
+              onSelected: _select,
+              onSettings: openSettings,
+            ),
+          Expanded(
+            child: SafeArea(
+              bottom: !showBottomBar,
+              child: Column(
+                children: [
+                  ListenableBuilder(
+                    listenable: auth,
+                    builder: (context, _) => auth.hasError
+                        ? const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Не удалось обновить сессию. Проверьте подключение.',
+                            ),
+                          )
+                        : const SizedBox.shrink(),
                   ),
-                  child: child,
-                ),
+                  Expanded(
+                    child: IndexedStack(
+                      index: selected.index,
+                      children: [
+                        for (final tab in AppTab.values)
+                          TickerMode(
+                            enabled: tab == selected,
+                            child: MainScrollArea(
+                              key: _areas[tab.index],
+                              child: _PageContent(
+                                fullWidth: wide && tab == AppTab.accounts,
+                                child: widget.branches[tab.index],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-        ),
-      );
-    }
+        ],
+      ),
+      bottomNavigationBar: showBottomBar
+          ? FloatingNavBar(selected: selected, onSelected: _select)
+          : null,
+    );
+  }
+}
 
-    final content = SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: fullWidthAccounts ? double.infinity : 1200,
+class _PageContent extends StatelessWidget {
+  const _PageContent({required this.child, this.fullWidth = false});
+
+  final Widget child;
+  final bool fullWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= desktopBreakpoint;
+    final horizontal = fullWidth ? 0.0 : (wide ? 40.0 : 20.0);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: fullWidth ? double.infinity : 1200,
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            horizontal,
+            wide ? 36 : 24,
+            horizontal,
+            0,
           ),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              fullWidthAccounts ? 0 : (wide ? 40 : 20),
-              wide ? 36 : 24,
-              fullWidthAccounts ? 0 : (wide ? 40 : 20),
-              0,
-            ),
-            child: Column(
-              children: [
-                ListenableBuilder(
-                  listenable: auth,
-                  builder: (context, _) => auth.hasError
-                      ? const Padding(
-                          padding: EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            'Не удалось обновить сессию. Проверьте подключение.',
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                Expanded(child: child),
-              ],
-            ),
-          ),
+          child: child,
         ),
       ),
     );
+  }
+}
 
-    return Scaffold(
-      appBar: wide
+class DetailShell extends StatelessWidget {
+  const DetailShell({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final path = GoRouterState.of(context).uri.path;
+    final statement = path.startsWith('/imports/');
+    final wide = MediaQuery.sizeOf(context).width >= desktopBreakpoint;
+
+    void openSettings() {
+      if (statement) {
+        context.push('/settings');
+      } else if (path != '/settings') {
+        context.go('/settings');
+      }
+    }
+
+    final page = Scaffold(
+      appBar: wide && path == '/settings'
           ? null
           : AppBar(
-              title: const Text('CashRadar'),
-              actions: [
-                IconButton(
-                  tooltip: 'Настройки',
-                  icon: const Icon(Icons.settings_outlined),
-                  onPressed: () => context.push('/settings'),
-                ),
-                themeToggle,
-              ],
+              title: statement
+                  ? const Text('Сверка выписки')
+                  : wide
+                  ? null
+                  : const Text('CashRadar'),
+              leading: IconButton(
+                tooltip: 'Назад',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else if (statement) {
+                    context.go('/imports');
+                  } else if (path != '/settings') {
+                    context.go('/settings');
+                  } else {
+                    context.go('/dashboard');
+                  }
+                },
+              ),
             ),
-      body: wide
-          ? Row(
-              children: [
-                SafeArea(
-                  right: false,
-                  child: NavigationRail(
-                    selectedIndex: selected,
-                    onDestinationSelected: navigate,
-                    scrollable: true,
-                    extended: MediaQuery.sizeOf(context).width >= 1000,
-                    leading: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 22),
-                      child: Image(
-                        image: AssetImage('assets/brand/icon.png'),
-                        width: 36,
-                        height: 36,
-                      ),
-                    ),
-                    trailing: Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: themeToggle,
-                    ),
-                    destinations: [
-                      for (final item in _destinations)
-                        NavigationRailDestination(
-                          icon: Icon(item.icon),
-                          selectedIcon: Icon(item.selected),
-                          label: Text(item.label),
-                        ),
-                    ],
-                  ),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(
-                  child: MainScrollArea(key: ValueKey(path), child: content),
-                ),
-              ],
-            )
-          : content,
-      bottomNavigationBar: wide || keyboardVisible
-          ? null
-          : NavigationBar(
-              selectedIndex: mobileSelected < 0 ? 4 : mobileSelected,
-              onDestinationSelected: (index) => navigate(mobileIndexes[index]),
-              destinations: [
-                for (final index in mobileIndexes)
-                  NavigationDestination(
-                    icon: Icon(_destinations[index].icon),
-                    selectedIcon: Icon(_destinations[index].selected),
-                    label: _destinations[index].label,
-                  ),
-              ],
-            ),
+      body: MainScrollArea(
+        key: ValueKey(path),
+        child: SafeArea(child: _PageContent(child: child)),
+      ),
+    );
+
+    return Row(
+      children: [
+        if (wide)
+          DesktopSidebar(
+            selected: statement ? AppTab.imports : null,
+            onSelected: (tab) => context.go(tab.path),
+            onSettings: openSettings,
+          ),
+        Expanded(child: page),
+      ],
     );
   }
 }
