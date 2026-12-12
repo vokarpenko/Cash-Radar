@@ -24,6 +24,7 @@ class ActionSheetScroll extends InheritedWidget {
 Future<T?> showAdaptiveAction<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  bool singleStop = false,
 }) {
   if (MediaQuery.sizeOf(context).width >= 560) {
     return showDialog<T>(context: context, builder: builder);
@@ -34,13 +35,19 @@ Future<T?> showAdaptiveAction<T>({
     isScrollControlled: true,
     enableDrag: false,
     backgroundColor: Colors.transparent,
-    builder: (_) => _ExpandableActionSheet(builder: builder),
+    builder: (_) =>
+        _ExpandableActionSheet(builder: builder, singleStop: singleStop),
   );
 }
 
 /// The same presentation as [showAdaptiveAction] for URL-addressable tools.
 class AdaptiveActionPage extends Page<void> {
-  const AdaptiveActionPage({required super.key, required this.child});
+  const AdaptiveActionPage({
+    required super.key,
+    required this.child,
+    this.singleStop = false,
+  });
+  final bool singleStop;
   final Widget child;
 
   @override
@@ -58,7 +65,8 @@ class AdaptiveActionPage extends Page<void> {
       enableDrag: false,
       backgroundColor: Colors.transparent,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      builder: (_) => _ExpandableActionSheet(builder: (_) => child),
+      builder: (_) =>
+          _ExpandableActionSheet(builder: (_) => child, singleStop: singleStop),
     );
   }
 }
@@ -143,7 +151,11 @@ class AdaptiveFormDialog extends StatelessWidget {
 }
 
 class _ExpandableActionSheet extends StatefulWidget {
-  const _ExpandableActionSheet({required this.builder});
+  const _ExpandableActionSheet({
+    required this.builder,
+    required this.singleStop,
+  });
+  final bool singleStop;
   final WidgetBuilder builder;
 
   @override
@@ -152,7 +164,8 @@ class _ExpandableActionSheet extends StatefulWidget {
 
 class _ExpandableActionSheetState extends State<_ExpandableActionSheet> {
   final _sheet = DraggableScrollableController();
-  static const _min = .32, _initial = .68, _max = .96;
+  static const _initial = .68;
+  double _headerDrag = 0;
 
   @override
   void dispose() {
@@ -174,93 +187,115 @@ class _ExpandableActionSheetState extends State<_ExpandableActionSheet> {
           builder: (context, constraints) {
             final height = math.max(1.0, constraints.maxHeight);
             final compact = height < 360;
+            // A single stop lets a drag at the top of the list dismiss the
+            // sheet directly, without landing on an intermediate snap size.
+            final single = widget.singleStop;
+            final max = compact ? 1.0 : .96;
+            final min = compact
+                ? 1.0
+                : single
+                ? max - 144 / height
+                : .32;
             return DraggableScrollableSheet(
               controller: _sheet,
-              minChildSize: compact ? 1 : _min,
-              initialChildSize: compact ? 1 : _initial,
-              maxChildSize: compact ? 1 : _max,
+              minChildSize: min,
+              initialChildSize: compact || single ? max : _initial,
+              maxChildSize: max,
               expand: false,
               snap: !compact,
-              snapSizes: compact ? null : const [_initial],
-              builder: (context, scrollController) => Material(
-                color: theme.colorScheme.surface,
-                clipBehavior: Clip.antiAlias,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(24),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    children: [
-                      if (!compact)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onVerticalDragUpdate: (details) {
-                            if (_sheet.isAttached) {
-                              _sheet.jumpTo(
-                                (_sheet.size - details.delta.dy / height).clamp(
-                                  _min,
-                                  _max,
-                                ),
-                              );
-                            }
-                          },
-                          onVerticalDragEnd: (details) {
-                            if (!_sheet.isAttached) return;
-                            if (_sheet.size <= _min + .03 &&
-                                details.velocity.pixelsPerSecond.dy > 0) {
-                              Navigator.of(context).maybePop();
-                              return;
-                            }
-                            final target = _sheet.size > (_initial + _max) / 2
-                                ? _max
-                                : _initial;
-                            _sheet.animateTo(
-                              target,
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeOut,
-                            );
-                          },
-                          child: SizedBox(
-                            height: 32,
-                            width: double.infinity,
-                            child: Center(
-                              child: Container(
-                                width: 36,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.onSurfaceVariant
-                                      .withValues(alpha: .5),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                            ),
-                          ),
+              snapSizes: compact || single ? null : const [_initial],
+              builder: (context, scrollController) {
+                Widget draggable(Widget child) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: (_) => _headerDrag = 0,
+                  onVerticalDragUpdate: (details) {
+                    _headerDrag += details.delta.dy;
+                    if (!compact && _sheet.isAttached) {
+                      _sheet.jumpTo(
+                        (_sheet.size - details.delta.dy / height).clamp(
+                          min,
+                          max,
                         ),
-                      Expanded(
-                        key: const ValueKey('action-sheet-content'),
-                        child: ActionSheetScroll(
-                          controller: scrollController,
-                          child: Theme(
-                            data: theme.copyWith(
-                              dialogTheme: theme.dialogTheme.copyWith(
-                                insetPadding: EdgeInsets.zero,
-                                alignment: Alignment.topCenter,
-                                constraints: BoxConstraints.tightFor(
-                                  width: media.size.width,
-                                ),
-                                elevation: 0,
-                                shape: const RoundedRectangleBorder(),
-                              ),
-                            ),
-                            child: Builder(builder: widget.builder),
-                          ),
+                      );
+                    }
+                  },
+                  onVerticalDragEnd: (details) {
+                    if (ModalRoute.of(context)?.isCurrent != true) return;
+                    final velocity = details.velocity.pixelsPerSecond.dy;
+                    if (single && (_headerDrag >= 72 || velocity > 600)) {
+                      Navigator.of(context).maybePop();
+                      return;
+                    }
+                    if (compact || !_sheet.isAttached) return;
+                    if (!single && _sheet.size <= min + .03 && velocity > 0) {
+                      Navigator.of(context).maybePop();
+                      return;
+                    }
+                    final target = single || _sheet.size > (_initial + max) / 2
+                        ? max
+                        : _initial;
+                    _sheet.animateTo(
+                      target,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                    );
+                  },
+                  child: child,
+                );
+                final handle = SizedBox(
+                  key: const ValueKey('action-sheet-handle'),
+                  height: 32,
+                  width: double.infinity,
+                  child: Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: .5,
                         ),
+                        borderRadius: BorderRadius.circular(4),
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
+                );
+                final content = Material(
+                  color: theme.colorScheme.surface,
+                  clipBehavior: Clip.antiAlias,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      children: [
+                        if (!compact) single ? handle : draggable(handle),
+                        Expanded(
+                          key: const ValueKey('action-sheet-content'),
+                          child: ActionSheetScroll(
+                            controller: scrollController,
+                            child: Theme(
+                              data: theme.copyWith(
+                                dialogTheme: theme.dialogTheme.copyWith(
+                                  insetPadding: EdgeInsets.zero,
+                                  alignment: Alignment.topCenter,
+                                  constraints: BoxConstraints.tightFor(
+                                    width: media.size.width,
+                                  ),
+                                  elevation: 0,
+                                  shape: const RoundedRectangleBorder(),
+                                ),
+                              ),
+                              child: Builder(builder: widget.builder),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+                return single ? draggable(content) : content;
+              },
             );
           },
         ),

@@ -973,6 +973,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                   CategoryBadge(
                                     item.categoryName,
                                     kind: item.type,
+                                    categoryId: item.categoryId,
                                   ),
                                   Tooltip(
                                     message: item.accountName,
@@ -1129,7 +1130,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   'По счёту: ${_amountLabel(item, item.accountAmount, item.accountCurrency)}',
                 ),
               const SizedBox(height: 12),
-              CategoryBadge(item.categoryName, kind: item.type),
+              CategoryBadge(
+                item.categoryName,
+                kind: item.type,
+                categoryId: item.categoryId,
+              ),
               const SizedBox(height: 8),
               Text(
                 '${item.date} · ${item.accountName}${item.accountActive ? '' : ' · архив'}',

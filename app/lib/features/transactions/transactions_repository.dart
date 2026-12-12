@@ -83,8 +83,10 @@ class TransactionCategory {
     required this.name,
     required this.kind,
     this.isInternalTransfer = false,
+    this.createdAt,
   });
   final String id, name, kind;
+  final DateTime? createdAt;
   final bool isInternalTransfer;
 }
 
@@ -246,7 +248,7 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
   Future<List<TransactionCategory>> loadCategories() async {
     final query = client
         .from('categories')
-        .select('id,name,kind,is_internal_transfer')
+        .select('id,name,kind,is_internal_transfer,created_at')
         .inFilter('kind', ['income', 'expense'])
         .order('name')
         .order('id');
@@ -257,6 +259,7 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
             id: row['id'] as String,
             name: row['name'] as String,
             kind: row['kind'] as String,
+            createdAt: DateTime.parse(row['created_at'] as String),
             isInternalTransfer: row['is_internal_transfer'] as bool? ?? false,
           ),
         )

@@ -624,7 +624,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     if (kIsWeb || MediaQuery.sizeOf(context).width >= desktopBreakpoint) {
       context.go(tool.location);
     } else {
-      showAdaptiveAction<void>(context: context, builder: (_) => tool.dialog);
+      showAdaptiveAction<void>(
+        context: context,
+        singleStop: tool == CategoryTool.list,
+        builder: (_) => tool.dialog,
+      );
     }
   }
 }

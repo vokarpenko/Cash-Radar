@@ -1,5 +1,6 @@
 import '../../app/main_scroll_area.dart';
 import '../../shared/category_badge.dart';
+import '../../shared/category_colors.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
@@ -32,16 +33,6 @@ const _months = [
   'октябрь',
   'ноябрь',
   'декабрь',
-];
-const _colors = [
-  Color(0xffffd500),
-  Color(0xff242424),
-  Color(0xffffa940),
-  Color(0xff8d7bea),
-  Color(0xff80b89a),
-  Color(0xffef8585),
-  Color(0xff799bd0),
-  Color(0xffc5a45b),
 ];
 String _monthKey(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-01';
@@ -280,6 +271,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       BigInt.zero,
       (sum, row) => sum + row.spent,
     );
+    final colors = ref.watch(categoryColorsProvider);
     final chartRows = rows.where((r) => r.spent > BigInt.zero).toList();
     return Card(
       margin: EdgeInsets.zero,
@@ -312,10 +304,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                           children: [
                             CustomPaint(
                               size: const Size(176, 176),
-                              painter: _DonutPainter(
-                                chartRows,
-                                theme.brightness == Brightness.dark,
-                              ),
+                              painter: _DonutPainter(chartRows, colors),
                             ),
                             Text(
                               _months[_month.month - 1],
@@ -369,11 +358,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                           'Добавьте бюджет или операции, чтобы увидеть категории.',
                         ),
                       ),
-                    for (var i = 0; i < rows.length; i++)
+                    for (final row in rows)
                       _category(
-                        rows[i],
+                        row,
                         currency,
-                        _chartColor(i, theme.brightness == Brightness.dark),
+                        colors.accent(row.name, row.type, id: row.categoryId),
                       ),
                   ],
                 );
@@ -442,14 +431,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: .16),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(categoryIcon(row.name, row.type), color: color),
+                CategoryBadge.icon(
+                  row.name,
+                  kind: row.type,
+                  categoryId: row.categoryId,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -518,14 +503,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   }
 }
 
-Color _chartColor(int index, bool dark) => dark && index % _colors.length == 1
-    ? const Color(0xffe4e4dc)
-    : _colors[index % _colors.length];
-
 class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.rows, this.dark);
+  _DonutPainter(this.rows, this.colors);
   final List<AnalyticsRow> rows;
-  final bool dark;
+  final CategoryColors colors;
   @override
   void paint(Canvas canvas, Size size) {
     final total = rows
@@ -534,15 +515,15 @@ class _DonutPainter extends CustomPainter {
     if (total <= 0) return;
     var start = -math.pi / 2;
     final rect = Rect.fromLTWH(12, 12, size.width - 24, size.height - 24);
-    for (var i = 0; i < rows.length; i++) {
-      final sweep = rows[i].spent.toDouble() / total * 2 * math.pi;
+    for (final row in rows) {
+      final sweep = row.spent.toDouble() / total * 2 * math.pi;
       canvas.drawArc(
         rect,
         start,
         sweep,
         false,
         Paint()
-          ..color = _chartColor(i, dark)
+          ..color = colors.accent(row.name, row.type, id: row.categoryId)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 24,
       );
@@ -552,7 +533,7 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
-      oldDelegate.rows != rows || oldDelegate.dark != dark;
+      oldDelegate.rows != rows || oldDelegate.colors != colors;
 }
 
 class BudgetDialog extends ConsumerStatefulWidget {

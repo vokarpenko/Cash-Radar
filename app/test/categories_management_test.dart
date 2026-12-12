@@ -1,9 +1,11 @@
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/app/app_theme.dart';
 import 'package:cash_radar/features/settings/categories_repository.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
 import 'package:cash_radar/shared/category_badge.dart';
+import 'package:cash_radar/shared/category_colors.dart';
 import 'package:cash_radar/features/settings/categories_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,6 +72,183 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  test(
+    'colors survive sorting, renaming, and adding an earlier alphabetic name',
+    () {
+      final items = List.generate(
+        180,
+        (index) => TransactionCategory(
+          id: 'id$index',
+          name: 'Категория ${index ~/ 2}',
+          kind: index.isEven ? 'expense' : 'income',
+          createdAt: DateTime.utc(2026, 1, 1, 0, 0, index ~/ 3),
+        ),
+      );
+      final colors = CategoryColors(items);
+      final used = <int>{};
+      for (final item in items) {
+        final color = colors.accent(item.name, item.kind, id: item.id);
+        expect(used.add(color.toARGB32()), isTrue);
+        expect(
+          colors.accent('  ${item.name.toUpperCase()} ', item.kind),
+          color,
+        );
+      }
+      expect(used.contains(colors.next.toARGB32()), isFalse);
+      final renamed = TransactionCategory(
+        id: items.first.id,
+        kind: items.first.kind,
+        name: 'Ягоды',
+        createdAt: items.first.createdAt,
+      );
+      final added = TransactionCategory(
+        id: 'new',
+        kind: 'income',
+        name: 'Аванс',
+        createdAt: DateTime.utc(2026, 2),
+      );
+      final updated = CategoryColors([
+        added,
+        ...items.skip(1).toList().reversed,
+        renamed,
+      ]);
+      expect(updated.accent(added.name, added.kind), colors.next);
+      for (final item in items) {
+        expect(
+          updated.accent(item.name, item.kind, id: item.id),
+          colors.accent(item.name, item.kind),
+        );
+      }
+      expect(
+        updated.accent('Ягоды', 'expense'),
+        colors.accent('Категория 0', 'expense'),
+      );
+    },
+  );
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'category badges and next preview have distinct backgrounds in $brightness',
+      (tester) async {
+        final items = List.generate(
+          48,
+          (i) => TransactionCategory(
+            id: '$i',
+            name: 'Категория $i',
+            kind: 'expense',
+          ),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              transactionCategoriesProvider.overrideWith((_) async => items),
+            ],
+            child: MaterialApp(
+              theme: buildAppTheme(brightness),
+              home: Scaffold(
+                body: Wrap(
+                  children: [
+                    for (final item in items)
+                      CategoryBadge.icon(item.name, kind: item.kind),
+                    const CategoryBadge.icon(
+                      'Новая',
+                      kind: 'income',
+                      previewNew: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final badges = find.descendant(
+          of: find.byType(CategoryBadge),
+          matching: find.byType(DecoratedBox),
+        );
+        final colors = tester
+            .widgetList<DecoratedBox>(badges)
+            .map((box) => (box.decoration as BoxDecoration).color!.toARGB32())
+            .toSet();
+        expect(colors, hasLength(items.length + 1));
+      },
+    );
+  }
+
+  testWidgets('dragging the header once dismisses a scrolled list', (
+    tester,
+  ) async {
+    final store = MemoryCategories();
+    for (var i = 0; i < 30; i++) {
+      store.categories.add(
+        TransactionCategory(id: 'e$i', name: 'Расход $i', kind: 'expense'),
+      );
+    }
+    await openCategories(tester, store, const Size(390, 810));
+    final list = find.descendant(
+      of: find.byType(CategoriesDialog),
+      matching: find.byType(ListView),
+    );
+    await tester.drag(list, const Offset(0, -520));
+    await tester.pumpAndSettle();
+    expect(find.text('Продукты').hitTestable(), findsNothing);
+    await tester.drag(list, const Offset(0, 120));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoriesDialog), findsOneWidget);
+    await tester.drag(
+      find.text('Категории').hitTestable(),
+      const Offset(0, 125),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoriesDialog), findsNothing);
+    expect(find.text('Правила категорий'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a short pull snaps back and a single swipe at the top closes the list',
+    (tester) async {
+      await openCategories(tester, MemoryCategories(), const Size(390, 810));
+      final list = find.descendant(
+        of: find.byType(CategoriesDialog),
+        matching: find.byType(ListView),
+      );
+      final top = tester.getTopLeft(list);
+      await tester.drag(list, const Offset(0, 42));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(list), top);
+      await tester.fling(list, const Offset(0, 120), 900);
+      await tester.pumpAndSettle();
+      expect(find.byType(CategoriesDialog), findsNothing);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
+    'one swipe with the keyboard open closes only the category editor',
+    (tester) async {
+      final store = MemoryCategories();
+      await openCategories(tester, store, const Size(390, 810));
+      await tester.tap(find.text('Добавить категорию'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      await tester.fling(
+        find.byKey(const ValueKey('action-sheet-handle')).last,
+        const Offset(0, 190),
+        1000,
+      );
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('Новая категория'), findsNothing);
+      expect(find.byType(CategoriesDialog), findsOneWidget);
+      expect(store.categories, hasLength(2));
+    },
+  );
+
   testWidgets(
     'mobile keeps add visible and previews the saved income category',
     (tester) async {
@@ -87,7 +266,6 @@ void main() {
         of: find.byType(CategoriesDialog),
         matching: find.byType(ListView),
       );
-      // Expand the sheet before scrolling the categories inside it.
       await tester.drag(list, const Offset(0, -350));
       await tester.pumpAndSettle();
       final before = tester.getCenter(add);

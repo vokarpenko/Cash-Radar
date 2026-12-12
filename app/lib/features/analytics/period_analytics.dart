@@ -1,3 +1,4 @@
+import '../../shared/category_badge.dart';
 import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import '../../app/app_navigation.dart';
@@ -387,7 +388,7 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
             _AmountRow(
               label: category.value.name,
               value: _money(category.value.turnover.expense, report.currency),
-              icon: Icons.category_outlined,
+              categoryId: category.key,
               onTap: () => _openTransactions(
                 report,
                 category: category.key,
@@ -667,12 +668,12 @@ class _AmountRow extends StatelessWidget {
   const _AmountRow({
     required this.label,
     required this.value,
-    required this.icon,
+    required this.categoryId,
     this.onTap,
   });
   final VoidCallback? onTap;
   final String label, value;
-  final IconData icon;
+  final String categoryId;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -688,7 +689,11 @@ class _AmountRow extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                Icon(icon, size: 18, color: theme.colorScheme.primary),
+                CategoryBadge.icon(
+                  label,
+                  kind: 'expense',
+                  categoryId: categoryId,
+                ),
                 const SizedBox(width: 10),
                 Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
                 const SizedBox(width: 8),

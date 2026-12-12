@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'category_colors.dart';
 
 IconData categoryIcon(String name, String kind) {
   final value = name.trim().toLowerCase();
@@ -39,45 +42,39 @@ IconData categoryIcon(String name, String kind) {
       : Icons.category_outlined;
 }
 
-class CategoryBadge extends StatelessWidget {
-  const CategoryBadge(this.name, {required this.kind, super.key})
-    : _iconOnly = false;
-  const CategoryBadge.icon(this.name, {required this.kind, super.key})
-    : _iconOnly = true;
+class CategoryBadge extends ConsumerWidget {
+  const CategoryBadge(
+    this.name, {
+    required this.kind,
+    this.categoryId,
+    super.key,
+  }) : _iconOnly = false,
+       previewNew = false;
+  const CategoryBadge.icon(
+    this.name, {
+    required this.kind,
+    this.categoryId,
+    this.previewNew = false,
+    super.key,
+  }) : _iconOnly = true;
 
   final String kind;
   final bool _iconOnly;
 
-  static const _palette = [
-    Color(0xff2d9466),
-    Color(0xffb4721b),
-    Color(0xff517ac6),
-    Color(0xffac5739),
-    Color(0xff198d96),
-    Color(0xff8457c5),
-    Color(0xffb75088),
-    Color(0xff6e8a32),
-    Color(0xffbc554e),
-    Color(0xff735ea4),
-    Color(0xff4978a0),
-  ];
-
   final String name;
+  final String? categoryId;
+  final bool previewNew;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    // Keep the same color for a category across runs and platforms.
-    var hash = 5381;
-    for (final unit in name.trim().toLowerCase().codeUnits) {
-      hash = (33 * hash + unit) & 0xffffff;
-    }
-    final accent = name.trim().isEmpty
-        ? theme.colorScheme.onSurfaceVariant
-        : _palette[hash % _palette.length];
+    final colors = ref.watch(categoryColorsProvider);
+    final accent = previewNew
+        ? colors.next
+        : colors.accent(name, kind, id: categoryId);
     final background = Color.alphaBlend(
-      accent.withValues(alpha: dark ? .37 : .25),
+      accent.withValues(alpha: dark ? .46 : .34),
       theme.colorScheme.surface,
     );
     final foreground = Color.alphaBlend(

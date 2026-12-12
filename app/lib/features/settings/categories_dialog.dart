@@ -53,6 +53,7 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
     if (_busy || _owner == null || _nav.userId != _owner) return;
     final input = await showAdaptiveAction<_CategoryInput>(
       context: context,
+      singleStop: true,
       builder: (_) => _CategoryEditor(
         categories: categories,
         category: category,
@@ -103,7 +104,9 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
         height: sheet == null ? 620 : double.infinity,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final compact = constraints.maxHeight < 300;
+            final compact =
+                constraints.maxHeight < 300 ||
+                (sheet != null && MediaQuery.sizeOf(context).height < 500);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -190,48 +193,55 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
   ) {
     final visible = items.where((item) => item.kind == _kind).toList();
     final headerCount = compact ? 1 : 0;
+    final list = ListView.builder(
+      key: ValueKey(_kind),
+      controller: controller,
+      padding: EdgeInsets.zero,
+      itemCount: headerCount + (visible.isEmpty ? 1 : visible.length),
+      itemBuilder: (context, index) {
+        if (index < headerCount) return _kindSelector();
+        if (visible.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.all(20),
+            child: Text('Категорий пока нет', textAlign: TextAlign.center),
+          );
+        }
+        final category = visible[index - headerCount];
+        final locked = _isRequired(category);
+        final edit = _busy || locked ? null : () => _edit(items, category);
+        return ListTile(
+          contentPadding: const EdgeInsets.only(left: 20, right: 8),
+          leading: CategoryBadge.icon(
+            category.name,
+            kind: category.kind,
+            categoryId: category.id,
+          ),
+          title: Text(category.name),
+          subtitle: category.isInternalTransfer
+              ? const Text('Не учитывается в доходах, расходах и бюджетах')
+              : locked
+              ? const Text('Системная категория для импорта')
+              : null,
+          onTap: edit,
+          trailing: IconButton(
+            tooltip: locked
+                ? 'Системная категория'
+                : 'Изменить ${category.name}',
+            icon: Icon(
+              locked ? Icons.lock_outline : Icons.edit_outlined,
+              size: 20,
+            ),
+            onPressed: edit,
+          ),
+        );
+      },
+    );
+    // A downward gesture at the top belongs to the draggable sheet.
+    if (controller != null) return list;
     return MobileRefresh(
       onRefresh: () =>
           waitForRefresh([ref.refresh(transactionCategoriesProvider.future)]),
-      child: ListView.builder(
-        key: ValueKey(_kind),
-        controller: controller,
-        padding: EdgeInsets.zero,
-        itemCount: headerCount + (visible.isEmpty ? 1 : visible.length),
-        itemBuilder: (context, index) {
-          if (index < headerCount) return _kindSelector();
-          if (visible.isEmpty) {
-            return const Padding(
-              padding: EdgeInsets.all(20),
-              child: Text('Категорий пока нет', textAlign: TextAlign.center),
-            );
-          }
-          final category = visible[index - headerCount];
-          final locked = _isRequired(category);
-          final edit = _busy || locked ? null : () => _edit(items, category);
-          return ListTile(
-            contentPadding: const EdgeInsets.only(left: 20, right: 8),
-            leading: CategoryBadge.icon(category.name, kind: category.kind),
-            title: Text(category.name),
-            subtitle: category.isInternalTransfer
-                ? const Text('Не учитывается в доходах, расходах и бюджетах')
-                : locked
-                ? const Text('Системная категория для импорта')
-                : null,
-            onTap: edit,
-            trailing: IconButton(
-              tooltip: locked
-                  ? 'Системная категория'
-                  : 'Изменить ${category.name}',
-              icon: Icon(
-                locked ? Icons.lock_outline : Icons.edit_outlined,
-                size: 20,
-              ),
-              onPressed: edit,
-            ),
-          );
-        },
-      ),
+      child: list,
     );
   }
 }
@@ -298,8 +308,12 @@ class _CategoryEditorState extends State<_CategoryEditor> {
                 padding: const EdgeInsets.all(8),
                 child: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: _name,
-                  builder: (context, value, _) =>
-                      CategoryBadge.icon(value.text.trim(), kind: _kind),
+                  builder: (context, value, _) => CategoryBadge.icon(
+                    value.text.trim(),
+                    kind: _kind,
+                    categoryId: widget.category?.id,
+                    previewNew: widget.category == null,
+                  ),
                 ),
               ),
             ),
@@ -333,7 +347,7 @@ class _CategoryEditorState extends State<_CategoryEditor> {
           const SizedBox(height: 12),
           Text(
             widget.category == null
-                ? 'Цвет и значок подбираются автоматически. Вы увидите их при вводе названия.'
+                ? 'Цвет уже выбран. Значок подберётся по названию.'
                 : 'Название изменится и в существующих операциях. Переименование может повлиять на автоматическую категоризацию.',
             style: Theme.of(context).textTheme.bodySmall,
           ),

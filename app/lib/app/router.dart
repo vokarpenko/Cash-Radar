@@ -210,6 +210,7 @@ StatefulShellBranch _settingsBranch(GlobalKey<NavigatorState> navigator) {
                       pageBuilder: (context, state) => AdaptiveActionPage(
                         key: state.pageKey,
                         child: tool.dialog,
+                        singleStop: tool == CategoryTool.list,
                       ),
                     ),
               ],
