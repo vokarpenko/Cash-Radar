@@ -85,6 +85,7 @@ class ImportBatch {
       createdAt,
       format;
   final int rowCount, errorCount, importedCount, duplicateCount;
+  bool get confirmed => status == 'completed' || status == 'superseded';
   final String? periodStart, periodEnd;
   final List<ImportIssue> errors;
   factory ImportBatch.fromJson(Map<String, dynamic> row) => ImportBatch(
@@ -211,10 +212,33 @@ class ImportCandidate {
   );
 }
 
+enum StatementOutcome { review, matched, added, skipped }
+
+typedef StatementMatch = ({String type, String? description});
+
 class ImportDetail {
-  const ImportDetail(this.batch, this.rows);
+  const ImportDetail(this.batch, this.rows, {this.matches = const {}});
   final ImportBatch batch;
   final List<ImportRow> rows;
+  // Older servers can still show the rows and totals, but not their links.
+  final Map<String, StatementMatch>? matches;
+
+  StatementOutcome? outcome(ImportRow row) {
+    if (batch.confirmed && matches == null) return null;
+    if (batch.status == 'ready' && row.needsReview) {
+      return StatementOutcome.review;
+    }
+    // Both automatic decisions (skip an existing posting or keep a pending
+    // notification) belong to the same group in the statement summary.
+    if (batch.confirmed
+        ? matches!.containsKey(row.id)
+        : row.automaticNotificationMatch != null) {
+      return StatementOutcome.matched;
+    }
+    return row.duplicateDecision == 'skip'
+        ? StatementOutcome.skipped
+        : StatementOutcome.added;
+  }
 }
 
 class PrepareResult {
@@ -386,8 +410,9 @@ class SupabaseImportsRepository implements ImportsRepository {
         if (sample.length < 5) sample.add(candidate);
       }
     }
+    final batch = ImportBatch.fromJson(row);
     return ImportDetail(
-      ImportBatch.fromJson(row),
+      batch,
       items
           .map(
             (item) => ImportRow.fromJson(
@@ -396,7 +421,29 @@ class SupabaseImportsRepository implements ImportsRepository {
             ),
           )
           .toList(growable: false),
+      matches: batch.confirmed ? await _confirmedMatches(id) : const {},
     );
+  }
+
+  Future<Map<String, StatementMatch>?> _confirmedMatches(String id) async {
+    try {
+      final query = client
+          .rpc<PostgrestList>(
+            'statement_import_matches',
+            params: {'p_batch_id': id},
+          )
+          .order('item_id');
+      return {
+        for (final match in await readPostgrestPages(query.range))
+          match['item_id'] as String: (
+            type: match['candidate_type'] as String,
+            description: match['description'] as String?,
+          ),
+      };
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202') return null;
+      rethrow;
+    }
   }
 
   @override

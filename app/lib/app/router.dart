@@ -17,7 +17,9 @@ import 'auth_navigation.dart';
 import 'tab_storage.dart';
 
 bool _protectedPath(String path) =>
-    _protectedPaths.contains(path) || path.startsWith('/settings/');
+    _protectedPaths.contains(path) ||
+    path.startsWith('/settings/') ||
+    path.startsWith('/imports/');
 
 const _protectedPaths = {
   '/dashboard',
@@ -141,6 +143,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/imports',
             builder: (context, state) => const ImportsScreen(),
+            routes: [
+              GoRoute(
+                path: ':batchId',
+                builder: (context, state) {
+                  final id = state.pathParameters['batchId']!;
+                  return ImportsScreen(key: ValueKey(id), batchId: id);
+                },
+              ),
+            ],
           ),
           GoRoute(
             path: '/settings',

@@ -77,16 +77,19 @@ class AppShell extends ConsumerWidget {
     const mobileIndexes = [0, 2, 3, 1, 4];
     final mobileSelected = mobileIndexes.indexOf(selected);
 
-    if (path == '/settings' || path.startsWith('/settings/')) {
+    final statement = path.startsWith('/imports/');
+    if (statement || path == '/settings' || path.startsWith('/settings/')) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text('CashRadar'),
+          title: Text(statement ? 'Сверка выписки' : 'CashRadar'),
           leading: IconButton(
             tooltip: 'Назад',
             icon: const Icon(Icons.arrow_back),
             onPressed: () {
               if (context.canPop()) {
                 context.pop();
+              } else if (statement) {
+                context.go('/imports');
               } else if (path != '/settings') {
                 context.go('/settings');
               } else {

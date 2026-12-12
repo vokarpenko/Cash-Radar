@@ -106,8 +106,8 @@ final authNavigationProvider = Provider<AuthNavigation>(
         ref.invalidate(matchedNotificationsProvider);
         ref.invalidate(notificationMatchCandidatesProvider);
         ref.invalidate(transactionCategoriesProvider);
-        ref.invalidate(importBatchesProvider);
-        ref.invalidate(importDetailProvider);
+        ref.invalidate(importBatchesProvider, asReload: true);
+        ref.invalidate(importDetailProvider, asReload: true);
         ref.invalidate(gmailActivityProvider);
         ref.invalidate(rulesProvider);
       },

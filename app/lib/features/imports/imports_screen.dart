@@ -4,6 +4,7 @@ import '../../shared/loading_skeleton.dart';
 import '../../shared/category_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
@@ -15,19 +16,21 @@ import '../transactions/transactions_repository.dart';
 import 'import_repository.dart';
 
 class ImportsScreen extends ConsumerStatefulWidget {
-  const ImportsScreen({super.key});
+  const ImportsScreen({super.key, this.batchId});
+  final String? batchId;
+
   @override
   ConsumerState<ImportsScreen> createState() => _ImportsScreenState();
 }
 
 class _ImportsScreenState extends ConsumerState<ImportsScreen> {
   late final AuthNavigation _navigation;
-  String? _userId, _accountId, _selectedBatch;
+  String? _userId, _accountId;
   static const _rowsPerPage = 20;
   final _previewAnchor = GlobalKey();
   final _rowsAnchor = GlobalKey();
   int _previewPage = 0;
-  bool _reviewOnly = false;
+  StatementOutcome? _filter;
   final _editedCategories = <String, String>{};
   SelectedStatement? _file;
   final _password = TextEditingController();
@@ -52,10 +55,9 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     setState(() {
       _file = null;
       _accountId = null;
-      _selectedBatch = null;
       _editedCategories.clear();
       _previewPage = 0;
-      _reviewOnly = false;
+      _filter = null;
       _error = null;
       _busy = false;
     });
@@ -80,15 +82,14 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     });
   }
 
-  void _openPreview(String id) {
+  void _openStatement(String id) {
     ref.invalidate(importDetailProvider(id));
-    setState(() {
-      _editedCategories.clear();
-      _selectedBatch = id;
-      _previewPage = 0;
-      _reviewOnly = false;
-    });
-    _scrollTo(_previewAnchor);
+    final location = '/imports/${Uri.encodeComponent(id)}';
+    if (widget.batchId == null) {
+      context.push(location);
+    } else {
+      context.pushReplacement(location);
+    }
   }
 
   Future<void> _pick() async {
@@ -151,9 +152,8 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       }
       _password.clear();
       setState(() => _file = null);
-      _openPreview(result.id);
+      _openStatement(result.id);
       ref.invalidate(importBatchesProvider);
-      ref.invalidate(importDetailProvider(result.id));
       if (result.duplicate) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -224,8 +224,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         return;
       }
       ref.invalidate(importBatchesProvider);
-      ref.invalidate(importDetailProvider(id));
-      _openPreview(id);
+      _openStatement(id);
     } catch (_) {
       if (mounted &&
           _sessionVersion == version &&
@@ -240,7 +239,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     }
   }
 
-  Future<void> _chooseCategory(ImportRow row, String batchId) async {
+  Future<void> _chooseCategory(ImportRow row) async {
     final owner = _navigation.userId;
     final version = _sessionVersion;
     if (row.id == null || owner == null || _busy) return;
@@ -313,11 +312,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       if (mounted &&
           version == _sessionVersion &&
           owner == _navigation.userId) {
-        if (_selectedBatch == batchId) {
-          setState(() => _editedCategories[row.id!] = category.name);
-        } else {
-          ref.invalidate(importDetailProvider(batchId));
-        }
+        setState(() => _editedCategories[row.id!] = category.name);
       }
     } catch (_) {
       if (mounted &&
@@ -372,6 +367,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     ImportBatch batch, {
     required bool cancel,
     int skipped = 0,
+    int existing = 0,
     int fees = 0,
   }) async {
     final owner = _navigation.userId;
@@ -384,7 +380,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         content: Text(
           cancel
               ? 'Подготовленные строки будут удалены. Оригинал останется в закрытом хранилище.'
-              : 'Будет добавлено операций: ${batch.rowCount - skipped + fees}, из них комиссий: $fees. Пропущено строк: $skipped.',
+              : 'Будет добавлено операций: ${batch.rowCount - skipped - existing + fees}, из них комиссий: $fees. Уже есть в операциях: $existing. Пропущено вручную: $skipped.',
         ),
         actions: [
           TextButton(
@@ -424,7 +420,13 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       ref.invalidate(importDetailProvider(batch.id));
       if (!cancel) {
         invalidateLedger(ref);
+        setState(() {
+          _filter = null;
+          _previewPage = 0;
+          _editedCategories.clear();
+        });
       }
+      _scrollTo(_previewAnchor);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -516,6 +518,38 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final batchId = widget.batchId;
+    if (batchId != null) {
+      return SelectionArea(
+        child: MobileRefresh(
+          onRefresh: () async {
+            if (_busy) return;
+            await waitForRefresh([
+              ref.refresh(accountsProvider.future),
+              ref.refresh(importDetailProvider(batchId).future),
+            ]);
+          },
+          child: SingleChildScrollView(
+            controller: MainScrollArea.controllerOf(context),
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(key: _previewAnchor),
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                _detail(batchId),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final accounts = ref.watch(accountsProvider);
     final batches = ref.watch(importBatchesProvider);
     final gmail = ref.watch(gmailActivityProvider(_userId ?? ''));
@@ -765,11 +799,6 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              if (_selectedBatch != null) ...[
-                SizedBox(key: _previewAnchor, height: 1),
-                _detail(_selectedBatch!),
-                const SizedBox(height: 20),
-              ],
               Text(
                 'История импортов',
                 style: Theme.of(context).textTheme.titleLarge,
@@ -806,7 +835,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                           '${_status(batch.status)} · ${_createdAt(batch.createdAt)} · строк: ${batch.rowCount} · ошибок: ${batch.errorCount}',
                         ),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _openPreview(batch.id),
+                        onTap: () => _openStatement(batch.id),
                       ),
                     );
                   },
@@ -820,12 +849,10 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         onRefresh: () async {
           if (_busy) return;
           final owner = _userId;
-          final batch = _selectedBatch;
           await waitForRefresh([
             ref.refresh(accountsProvider.future),
             ref.refresh(importBatchesProvider.future),
             if (owner != null) ref.refresh(gmailActivityProvider(owner).future),
-            if (batch != null) ref.refresh(importDetailProvider(batch).future),
           ]);
         },
         child: content,
@@ -871,7 +898,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
           loading: () => const SkeletonList(count: 2, card: false),
           error: (e, s) => TextButton(
             onPressed: () => ref.invalidate(importDetailProvider(id)),
-            child: const Text('Не удалось загрузить предпросмотр. Повторить'),
+            child: const Text('Не удалось загрузить сверку. Повторить'),
           ),
           data: (data) {
             final batch = data.batch;
@@ -882,15 +909,22 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                 account != null &&
                 account.isActive &&
                 account.currency == batch.accountCurrency;
-            final reviewRows = batch.status == 'ready'
-                ? data.rows.where((row) => row.needsReview).toList()
-                : const <ImportRow>[];
-            final canConfirm = accountAvailable && reviewRows.isEmpty;
-            final autoMatches = data.rows
-                .where((row) => row.automaticNotificationMatch != null)
-                .length;
-            final reviewOnly = batch.status == 'ready' && _reviewOnly;
-            final rows = reviewOnly ? reviewRows : data.rows;
+            final groups = <StatementOutcome, List<ImportRow>>{};
+            for (final row in data.rows) {
+              final outcome = data.outcome(row);
+              if (outcome != null) (groups[outcome] ??= []).add(row);
+            }
+            final canConfirm =
+                accountAvailable &&
+                !groups.containsKey(StatementOutcome.review);
+            final filter =
+                batch.status == 'ready' ||
+                    batch.confirmed && data.matches != null
+                ? _filter
+                : null;
+            final rows = filter == null
+                ? data.rows
+                : groups[filter] ?? const <ImportRow>[];
             final pageCount = rows.isEmpty
                 ? 1
                 : (rows.length + _rowsPerPage - 1) ~/ _rowsPerPage;
@@ -903,7 +937,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                 Semantics(
                   header: true,
                   child: Text(
-                    'Предпросмотр выписки',
+                    batch.confirmed ? 'Итоги импорта' : 'Предпросмотр выписки',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -955,36 +989,18 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                   const Text(
                     'Подтверждение недоступно: счёт архивирован, недоступен или его валюта изменилась.',
                   ),
-                if (batch.status == 'ready' && accountAvailable && !canConfirm)
-                  const Text(
-                    'Для подтверждения проверьте решения по возможным совпадениям.',
+                if (batch.confirmed)
+                  Text(
+                    'Добавлено операций с учётом комиссий: ${batch.importedCount}',
                   ),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    _ImportMetric(label: 'Строк', value: '${batch.rowCount}'),
-                    if (batch.status == 'ready' && autoMatches > 0)
-                      _ImportMetric(
-                        label: 'Совпало с уведомлениями',
-                        value: '$autoMatches',
-                      ),
-                    _ImportMetric(
-                      label: 'Ошибок',
-                      value: '${batch.errorCount}',
-                      isError: batch.errorCount > 0,
-                    ),
-                    _ImportMetric(
-                      label: 'Импортировано',
-                      value: '${batch.importedCount}',
-                    ),
-                    _ImportMetric(
-                      label: 'Пропущено',
-                      value: '${batch.duplicateCount}',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                if (batch.confirmed && data.matches == null)
+                  const Text(
+                    'Сведения о совпадениях появятся после обновления сервера.',
+                  ),
+                if (batch.status == 'invalid')
+                  Text(
+                    'Строк: ${batch.rowCount} · Ошибок: ${batch.errorCount}',
+                  ),
                 if (batch.format == 'alfa_xlsx_v1')
                   const Text(
                     'Показана сумма по счёту. Сумма и валюта покупки в этой выписке отдельно не указаны.',
@@ -1022,26 +1038,38 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                   ),
                 if (data.rows.isNotEmpty) ...[
                   SizedBox(key: _rowsAnchor, height: 16),
-                  Text(
-                    'Операции',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final group in [null, ...StatementOutcome.values])
+                        if (group == null ||
+                            groups.containsKey(group) ||
+                            group == filter)
+                          ChoiceChip(
+                            label: Text(
+                              '${_filterLabel(group)} (${group == null ? data.rows.length : groups[group]?.length ?? 0})',
+                            ),
+                            selected: filter == group,
+                            onSelected: (selected) => setState(() {
+                              _filter = selected ? group : null;
+                              _previewPage = 0;
+                            }),
+                          ),
+                    ],
                   ),
-                  if (reviewRows.isNotEmpty || reviewOnly)
-                    FilterChip(
-                      label: Text('Требуют проверки (${reviewRows.length})'),
-                      selected: reviewOnly,
-                      onSelected: (value) => setState(() {
-                        _reviewOnly = value;
-                        _previewPage = 0;
-                      }),
-                    ),
                   if (pageCount > 1) ...[
                     Text(
                       'Строки ${firstRow + 1}–${firstRow + visibleRows.length} из ${rows.length}',
                     ),
                     _previewPager(page, pageCount),
                   ],
-                  if (rows.isEmpty) const Text('Все совпадения проверены.'),
+                  if (rows.isEmpty)
+                    Text(
+                      filter == StatementOutcome.review
+                          ? 'Все совпадения проверены.'
+                          : 'В этой группе нет строк.',
+                    ),
                   const SizedBox(height: 8),
                 ],
                 for (final row in visibleRows)
@@ -1053,7 +1081,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                       color: Theme.of(context).colorScheme.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: row.needsReview
+                        color: data.outcome(row) == StatementOutcome.review
                             ? Theme.of(
                                 context,
                               ).colorScheme.error.withValues(alpha: 0.45)
@@ -1090,7 +1118,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                   onTap: detailBusy
                                       ? null
-                                      : () => _chooseCategory(row, batch.id),
+                                      : () => _chooseCategory(row),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -1143,6 +1171,11 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                 ).colorScheme.onSurfaceVariant,
                               ),
                         ),
+                        if (batch.confirmed && data.matches != null)
+                          _StatementResult(
+                            row: row,
+                            match: data.matches![row.id],
+                          ),
                         if (row.currency != batch.accountCurrency)
                           Text(
                             'По счёту: ${Money.formatStored(row.accountAmount)} ${batch.accountCurrency}',
@@ -1170,13 +1203,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                         if (batch.status == 'ready' &&
                             (row.hasCandidates ||
                                 row.duplicateDecision != null)) ...[
-                          Text(
-                            row.needsReview
-                                ? 'Возможное совпадение — проверьте строку'
-                                : row.automaticNotificationMatch != null
-                                ? 'Совпадение с уведомлением будет сопоставлено автоматически'
-                                : 'Решение: ${row.duplicateDecision == 'skip' ? 'пропустить' : 'импортировать'}',
-                          ),
+                          Text(_previewDecision(row)),
                           for (final candidate in row.candidates)
                             Text(
                               candidate.type == 'notification'
@@ -1219,7 +1246,8 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                             ],
                           ),
                         ],
-                        if (row.commissionAmount != null)
+                        if (row.commissionAmount != null &&
+                            row.duplicateDecision != 'skip')
                           Text(
                             'Комиссия: −${Money.formatStored(row.commissionAmount!)} ${batch.accountCurrency} · отдельная операция',
                           ),
@@ -1227,6 +1255,10 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                     ),
                   ),
                 if (pageCount > 1) _previewPager(page, pageCount),
+                if (batch.status == 'ready' && accountAvailable && !canConfirm)
+                  const Text(
+                    'Для подтверждения проверьте решения по возможным совпадениям.',
+                  ),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -1247,14 +1279,21 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                             : () => _apply(
                                 batch,
                                 cancel: false,
-                                skipped: data.rows
-                                    .where((r) => r.duplicateDecision == 'skip')
+                                skipped:
+                                    groups[StatementOutcome.skipped]?.length ??
+                                    0,
+                                existing: data.rows
+                                    .where(
+                                      (row) =>
+                                          row.automaticNotificationMatch ==
+                                          'transaction',
+                                    )
                                     .length,
                                 fees: data.rows
                                     .where(
-                                      (r) =>
-                                          r.duplicateDecision != 'skip' &&
-                                          r.commissionAmount != null,
+                                      (row) =>
+                                          row.duplicateDecision != 'skip' &&
+                                          row.commissionAmount != null,
                                     )
                                     .length,
                               ),
@@ -1267,10 +1306,6 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                             : () => _apply(batch, cancel: true),
                         child: const Text('Отменить подготовку'),
                       ),
-                    TextButton(
-                      onPressed: () => setState(() => _selectedBatch = null),
-                      child: const Text('Закрыть предпросмотр'),
-                    ),
                   ],
                 ),
               ],
@@ -1311,47 +1346,54 @@ class _ImportTag extends StatelessWidget {
   }
 }
 
-class _ImportMetric extends StatelessWidget {
-  const _ImportMetric({
-    required this.label,
-    required this.value,
-    this.isError = false,
-  });
+String _previewDecision(ImportRow row) {
+  if (row.needsReview) return 'Возможное совпадение — проверьте строку';
+  return switch (row.automaticNotificationMatch) {
+    'transaction' => 'Операция из уведомления уже есть. Дубль не появится.',
+    'notification' => 'Новая операция свяжется с уведомлением.',
+    _ =>
+      row.duplicateDecision == 'skip'
+          ? 'Решение: пропустить'
+          : 'Решение: импортировать',
+  };
+}
 
-  final String label;
-  final String value;
-  final bool isError;
+String _filterLabel(StatementOutcome? group) => switch (group) {
+  null => 'Все строки',
+  StatementOutcome.review => 'Требуют проверки',
+  StatementOutcome.matched => 'Совпали с уведомлениями',
+  StatementOutcome.added => 'Новые',
+  StatementOutcome.skipped => 'Пропущены',
+};
+
+class _StatementResult extends StatelessWidget {
+  const _StatementResult({required this.row, required this.match});
+
+  final ImportRow row;
+  final StatementMatch? match;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      constraints: const BoxConstraints(minWidth: 112),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: isError
-            ? theme.colorScheme.errorContainer
-            : theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    final label = switch (match?.type) {
+      'transaction' => 'Совпадение с существующей операцией из уведомления',
+      'notification' => 'Добавлена операция и связана с уведомлением',
+      _ when row.duplicateDecision == 'skip' => 'Строка пропущена вручную',
+      _ when row.duplicateDecision == 'keep' => 'Добавлена по вашему решению',
+      _ => 'Добавлена новая операция',
+    };
+    final description = match?.description;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          Text(label, style: Theme.of(context).textTheme.labelLarge),
+          if (description != null && description.isNotEmpty)
+            Text(
+              match?.type == 'transaction'
+                  ? 'В операции: $description'
+                  : 'В уведомлении: $description',
             ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: isError ? theme.colorScheme.onErrorContainer : null,
-            ),
-          ),
         ],
       ),
     );

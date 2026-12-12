@@ -62,6 +62,7 @@ class MemoryImports implements ImportsRepository {
   Completer<void>? categorySave;
   Completer<void>? detailRefresh;
   List<ImportRow>? fixtureRows;
+  Map<String, StatementMatch>? confirmedMatches = {};
   int confirms = 0, cancellations = 0;
   String? submittedOwner, submittedAccount, submittedPassword;
   ImportBatch get batch => ImportBatch(
@@ -123,6 +124,7 @@ class MemoryImports implements ImportsRepository {
                     description: 'Покупка',
                   ),
                 ],
+      matches: batch.confirmed ? confirmedMatches : const {},
     );
   }
 
@@ -583,9 +585,9 @@ void main() {
       imports.automaticNotificationMatch = true;
       await open(tester);
       await prepare(tester);
-      expect(find.text('Совпало с уведомлениями'), findsOneWidget);
+      expect(find.text('Совпали с уведомлениями (1)'), findsOneWidget);
       expect(
-        find.text('Совпадение с уведомлением будет сопоставлено автоматически'),
+        find.text('Новая операция свяжется с уведомлением.'),
         findsOneWidget,
       );
       expect(
@@ -598,6 +600,117 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'confirmation counts only the pending notification as a new posting',
+    (tester) async {
+      imports.fixtureRows = [
+        for (final type in ['transaction', 'notification'])
+          ImportRow(
+            id: type,
+            rowNumber: type == 'transaction' ? 2 : 3,
+            date: '2026-11-11',
+            type: 'expense',
+            amount: '10',
+            currency: 'AMD',
+            accountAmount: '10',
+            category: 'Продукты',
+            candidateCount: 1,
+            automaticNotificationMatch: type,
+          ),
+      ];
+      imports.confirmedMatches = {
+        'transaction': (type: 'transaction', description: 'Магазин'),
+        'notification': (type: 'notification', description: 'Кафе'),
+      };
+      await open(tester, mobile: true);
+      await prepare(tester);
+      final confirm = find.text('Подтвердить импорт');
+      await tester.ensureVisible(confirm);
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Будет добавлено операций: 1,'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Уже есть в операциях: 1.'), findsOneWidget);
+      await tester.tap(find.text('Подтвердить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Итоги импорта').hitTestable(), findsOneWidget);
+      expect(find.text('Совпали с уведомлениями (2)'), findsOneWidget);
+      expect(find.text('В уведомлении: Кафе'), findsOneWidget);
+    },
+  );
+
+  testWidgets('shows the statement without guessing matches on older servers', (
+    tester,
+  ) async {
+    imports.status = 'completed';
+    imports.confirmedMatches = null;
+    imports.reviewDecision = 'skip';
+    await open(tester);
+    await prepare(tester);
+    expect(find.text('Итоги импорта'), findsOneWidget);
+    expect(find.text('Покупка'), findsOneWidget);
+    expect(find.textContaining('после обновления сервера'), findsOneWidget);
+    expect(find.text('Строка пропущена вручную'), findsNothing);
+    expect(find.textContaining('Требуют проверки'), findsNothing);
+  });
+
+  testWidgets('reopens confirmed reconciliation with distinct row outcomes', (
+    tester,
+  ) async {
+    imports.fixtureRows = [
+      for (var i = 0; i < 4; i++)
+        ImportRow(
+          id: 'item-$i',
+          rowNumber: i + 2,
+          date: '2026-11-11',
+          type: 'expense',
+          amount: '10',
+          currency: 'AMD',
+          accountAmount: '10',
+          category: 'Продукты',
+          description: 'Строка банка $i',
+          duplicateDecision: ['skip', 'keep', 'skip', null][i],
+        ),
+    ];
+    imports.confirmedMatches = {
+      'item-0': (type: 'transaction', description: 'Магазин'),
+      'item-1': (type: 'notification', description: 'Кафе'),
+    };
+    imports.status = 'completed';
+    imports.prepared = true;
+    await open(tester, mobile: true);
+    final batch = find.widgetWithText(ListTile, 'test.csv');
+    await tester.scrollUntilVisible(batch, 300);
+    await tester.pumpAndSettle();
+    await tester.tap(batch);
+    await tester.pumpAndSettle();
+    expect(find.text('Сверка выписки'), findsOneWidget);
+    expect(find.text('Итоги импорта'), findsOneWidget);
+    expect(find.text('Все строки (4)'), findsOneWidget);
+    expect(find.textContaining('Требуют проверки'), findsNothing);
+    expect(find.text('Подтвердить импорт'), findsNothing);
+    await tester.tap(find.text('Совпали с уведомлениями (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('В операции: Магазин'), findsOneWidget);
+    expect(find.text('В уведомлении: Кафе'), findsOneWidget);
+    expect(find.text('Строка банка 2'), findsNothing);
+    await tester.tap(find.text('Пропущены (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Строка банка 2'), findsOneWidget);
+    expect(find.text('Строка банка 0'), findsNothing);
+    await tester.tap(find.text('Новые (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Строка банка 3'), findsOneWidget);
+    expect(find.text('Строка банка 1'), findsNothing);
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.text('История импортов'), findsOneWidget);
+    expect(find.text('Итоги импорта'), findsNothing);
+  });
 
   testWidgets('labels Ameria XLSX in the preview', (tester) async {
     imports.format = 'ameria_xlsx_v1';
