@@ -42,25 +42,6 @@ class _AppShellState extends ConsumerState<AppShell> {
     widget.shell.goBranch(tab.index, initialLocation: true);
   }
 
-  Widget _settingsNavigator(BuildContext context, bool wide) {
-    final navigator = widget.branches.last;
-    final theme = Theme.of(context);
-    if (wide || theme.platform != TargetPlatform.android) return navigator;
-
-    // Predictive back rounds the nested viewport, clipping the settings title.
-    return Theme(
-      data: theme.copyWith(
-        pageTransitionsTheme: PageTransitionsTheme(
-          builders: {
-            ...theme.pageTransitionsTheme.builders,
-            TargetPlatform.android: const FadeForwardsPageTransitionsBuilder(),
-          },
-        ),
-      ),
-      child: navigator,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= desktopBreakpoint;
@@ -173,9 +154,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                         TickerMode(
                           enabled: index == AppTab.values.length,
-                          child: _PageContent(
-                            child: _settingsNavigator(context, wide),
-                          ),
+                          child: _PageContent(child: widget.branches.last),
                         ),
                       ],
                     ),

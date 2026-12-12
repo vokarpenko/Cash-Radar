@@ -200,9 +200,10 @@ StatefulShellBranch _settingsBranch(GlobalKey<NavigatorState> navigator) {
                 final content = MainScrollArea(
                   child: SettingsScreen(section: section),
                 );
-                return MediaQuery.sizeOf(context).width >= desktopBreakpoint
-                    ? NoTransitionPage<void>(key: state.pageKey, child: content)
-                    : MaterialPage<void>(key: state.pageKey, child: content);
+                return NoTransitionPage<void>(
+                  key: state.pageKey,
+                  child: content,
+                );
               },
               routes: [
                 if (section == SettingsSection.categories) ...[
@@ -217,13 +218,13 @@ StatefulShellBranch _settingsBranch(GlobalKey<NavigatorState> navigator) {
                   ),
                   GoRoute(
                     path: 'rules',
-                    pageBuilder: (context, state) => _rulesPage(context, state),
+                    pageBuilder: (context, state) => _rulesPage(state),
                     routes: [
                       for (final item in RulesSection.values)
                         GoRoute(
                           path: item.path,
                           pageBuilder: (context, state) =>
-                              _rulesPage(context, state, item),
+                              _rulesPage(state, item),
                         ),
                     ],
                   ),
@@ -236,13 +237,7 @@ StatefulShellBranch _settingsBranch(GlobalKey<NavigatorState> navigator) {
   );
 }
 
-Page<void> _rulesPage(
-  BuildContext context,
-  GoRouterState state, [
-  RulesSection? section,
-]) {
+Page<void> _rulesPage(GoRouterState state, [RulesSection? section]) {
   final screen = MainScrollArea(child: RulesScreen(section: section));
-  return MediaQuery.sizeOf(context).width >= desktopBreakpoint
-      ? NoTransitionPage<void>(key: state.pageKey, child: screen)
-      : MaterialPage<void>(key: state.pageKey, child: screen);
+  return NoTransitionPage<void>(key: state.pageKey, child: screen);
 }
