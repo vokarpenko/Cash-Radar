@@ -34,6 +34,13 @@ do $$ declare result jsonb; linked uuid; begin
  if (select count(*) from public.import_automatic_notification_matches where batch_id=current_setting('test.recon_batch')::uuid)<>2 then raise exception 'Expected two unique matches'; end if;
  result:=public.confirm_statement_import(current_setting('test.recon_batch')::uuid);
  if (result->>'notification_matched_count')::integer<>2 then raise exception 'Matches not reconciled'; end if;
+ if (select count(distinct m.candidate_type)
+     from public.statement_import_matches(current_setting('test.recon_batch')::uuid) m
+     join public.import_item_details i on i.id=m.item_id
+     where m.description='Synthetic Store' and (
+       (i.row_number=2 and m.candidate_type='transaction' and i.duplicate_decision='skip')
+       or (i.row_number=3 and m.candidate_type='notification' and i.duplicate_decision='keep')
+     ))<>2 then raise exception 'Confirmed matches missing from statement history'; end if;
  if (select count(*) from public.transactions where user_id=auth.uid())<>2 then raise exception 'Duplicate created or pending row lost'; end if;
  if not exists(select 1 from public.transactions where id=current_setting('test.recon_tx')::uuid and source='statement' and category_id=current_setting('test.recon_category')::uuid) then raise exception 'Original transaction changed'; end if;
  select matched_transaction_id into linked from public.notification_events where id=current_setting('test.recon_pending')::uuid;
@@ -134,5 +141,6 @@ select set_config('request.jwt.claims','{"sub":"e1000000-0000-4000-8000-00000000
 set local role authenticated;
 do $$ begin
  if public.notification_has_wallet(current_setting('test.wallet_paired_pending')::uuid) then raise exception 'Wallet pairing visible to another user'; end if;
+ if exists(select 1 from public.statement_import_matches(current_setting('test.recon_batch')::uuid)) then raise exception 'Another user can read statement matches'; end if;
 end $$;
 rollback;
