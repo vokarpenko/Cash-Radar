@@ -208,7 +208,7 @@ void main() {
             ),
             currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
             importsRepositoryProvider.overrideWithValue(
-              MemoryImports()..prepared = true,
+              MemoryImports()..history = List.filled(8, MemoryImports().batch),
             ),
             transactionsRepositoryProvider.overrideWithValue(
               MemoryTransactions(),

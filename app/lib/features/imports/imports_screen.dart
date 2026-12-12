@@ -9,10 +9,10 @@ import 'package:go_router/go_router.dart';
 import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
 import '../accounts/accounts_repository.dart';
-import '../accounts/bank_icon.dart';
 import '../accounts/money.dart';
 import '../categorization/ai_panel.dart';
 import '../transactions/transactions_repository.dart';
+import 'import_history.dart';
 import 'import_repository.dart';
 
 class ImportsScreen extends ConsumerStatefulWidget {
@@ -25,15 +25,13 @@ class ImportsScreen extends ConsumerStatefulWidget {
 
 class _ImportsScreenState extends ConsumerState<ImportsScreen> {
   late final AuthNavigation _navigation;
-  String? _userId, _accountId;
+  String? _userId;
   static const _rowsPerPage = 20;
   final _previewAnchor = GlobalKey();
   final _rowsAnchor = GlobalKey();
   int _previewPage = 0;
   StatementOutcome? _filter;
   final _editedCategories = <String, String>{};
-  SelectedStatement? _file;
-  final _password = TextEditingController();
   bool _busy = false;
   int _sessionVersion = 0;
   String? _error;
@@ -50,11 +48,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     if (_userId == _navigation.userId) return;
     _userId = _navigation.userId;
     _sessionVersion++;
-    _password.clear();
-    ref.invalidate(gmailActivityProvider);
     setState(() {
-      _file = null;
-      _accountId = null;
       _editedCategories.clear();
       _previewPage = 0;
       _filter = null;
@@ -66,7 +60,6 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
   @override
   void dispose() {
     _navigation.removeListener(_onSessionChanged);
-    _password.dispose();
     super.dispose();
   }
 
@@ -89,97 +82,6 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       context.push(location);
     } else {
       context.pushReplacement(location);
-    }
-  }
-
-  Future<void> _pick() async {
-    final owner = _navigation.userId;
-    final version = _sessionVersion;
-    if (owner == null) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final result = await ref.read(statementFilePickerProvider).pick();
-      if (!mounted ||
-          _sessionVersion != version ||
-          _navigation.userId != owner) {
-        return;
-      }
-      if (result != null) {
-        _password.clear();
-        setState(() => _file = result);
-      }
-    } on ImportProblem catch (e) {
-      if (mounted &&
-          _sessionVersion == version &&
-          _navigation.userId == owner) {
-        setState(() => _error = e.message);
-      }
-    } catch (_) {
-      if (mounted &&
-          _sessionVersion == version &&
-          _navigation.userId == owner) {
-        setState(() => _error = 'Не удалось выбрать файл. Повторите попытку.');
-      }
-    } finally {
-      if (mounted && _sessionVersion == version) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _prepare() async {
-    final owner = _navigation.userId, account = _accountId, file = _file;
-    final version = _sessionVersion;
-    if (owner == null || account == null || file == null) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final result = await ref
-          .read(importsRepositoryProvider)
-          .prepare(
-            account,
-            file,
-            owner,
-            password: file.isEncryptedOffice ? _password.text : null,
-          );
-      if (!mounted ||
-          _sessionVersion != version ||
-          _navigation.userId != owner) {
-        return;
-      }
-      _password.clear();
-      setState(() => _file = null);
-      _openStatement(result.id);
-      ref.invalidate(importBatchesProvider);
-      if (result.duplicate) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Этот файл уже подготовлен или импортирован. Открыт существующий импорт.',
-            ),
-          ),
-        );
-      }
-    } on ImportProblem catch (e) {
-      if (mounted &&
-          _sessionVersion == version &&
-          _navigation.userId == owner) {
-        setState(() => _error = e.message);
-      }
-    } catch (_) {
-      if (mounted &&
-          _sessionVersion == version &&
-          _navigation.userId == owner) {
-        setState(
-          () =>
-              _error = 'Не удалось подготовить импорт. Проверьте подключение.',
-        );
-      }
-    } finally {
-      if (mounted && _sessionVersion == version) setState(() => _busy = false);
     }
   }
 
@@ -461,46 +363,6 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     }
   }
 
-  String _gmailError(String? code) => switch (code) {
-    'authorization_expired' =>
-      'Доступ к Gmail истёк. Подключите аккаунт заново.',
-    'mailbox_mismatch' =>
-      'Подключённая почта не совпадает с настроенным адресом.',
-    'unsupported_attachment' =>
-      'В письме нет поддерживаемой XLSX-выписки или есть вложение другого формата.',
-    'unsupported_encrypted' =>
-      'Защищённую выписку можно импортировать вручную.',
-    'acba_password_missing' => 'Не настроен пароль выписки ACBA.',
-    'acba_password_invalid' => 'Пароль выписки ACBA неверный. Обновите секрет.',
-    'ameria_format_unsupported' =>
-      'Формат выписки Ameria пока не поддерживается.',
-    'acba_format_unsupported' => 'Формат выписки ACBA пока не поддерживается.',
-    'statement_currency_mismatch' =>
-      'Валюта выписки не совпадает с валютой счёта.',
-    'encryption_unsupported' =>
-      'Формат защиты файла не поддерживается или файл повреждён.',
-    'invalid_attachment_size' => 'Размер вложения недопустим: максимум 1 МиБ.',
-    'wrong_account' => 'Выписка уже подготовлена для другого счёта.',
-    'statement_account_unmapped' =>
-      'Не найден счёт для выписки Ameria. Проверьте тип, валюту и последние четыре цифры в настройках счёта.',
-    'statement_account_ambiguous' =>
-      'Несколько счетов подходят для выписки Ameria. Уточните последние четыре цифры в настройках счетов.',
-    'auto_review_duplicates' =>
-      'Автоимпорт Альфа-Банка остановлен: проверьте возможные совпадения в истории импортов.',
-    'auto_not_ready' =>
-      'Автоимпорт Альфа-Банка остановлен: проверьте выписку и счёт.',
-    'auto_ai_pending' =>
-      'Категоризация Альфа-Банка продолжается. Проверка повторится автоматически.',
-    'auto_ai_unavailable' =>
-      'Gemini временно недоступен. Автоимпорт повторится автоматически.',
-    'rate_limited' =>
-      'Gmail временно ограничил запросы. Проверка повторится позже.',
-    'account_unavailable' => 'Проверьте настройки счёта для выписок.',
-    'import_failed' =>
-      'Не удалось обработать вложение; точная причина не сохранена.',
-    _ => 'Не удалось проверить Gmail. Проверьте настройки подключения.',
-  };
-
   String _status(String status) => switch (status) {
     'ready' => 'Готов к подтверждению',
     'invalid' => 'Ошибки в файле',
@@ -509,12 +371,6 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     'cancelled' => 'Отменён',
     _ => 'Неизвестный статус',
   };
-
-  String _createdAt(String value) {
-    final date = DateTime.tryParse(value)?.toLocal();
-    if (date == null) return value;
-    return '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -550,313 +406,10 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         ),
       );
     }
-    final accounts = ref.watch(accountsProvider);
-    final batches = ref.watch(importBatchesProvider);
-    final gmail = ref.watch(gmailActivityProvider(_userId ?? ''));
-    final active =
-        accounts.asData?.value.where((a) => a.isActive).toList() ?? [];
-    final chosen = active.where((a) => a.id == _accountId).firstOrNull;
-    final content = CustomScrollView(
-      controller: MainScrollArea.controllerOf(context),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Импорт', style: Theme.of(context).textTheme.headlineMedium),
-              const SizedBox(height: 6),
-              const Text(
-                'Подготовьте файл, проверьте строки и подтвердите импорт.',
-              ),
-              const SizedBox(height: 20),
-              Card(
-                child: ExpansionTile(
-                  title: const Text('Выписки из Gmail'),
-                  childrenPadding: const EdgeInsets.all(16),
-                  children: [
-                    gmail.when(
-                      loading: () => const SkeletonLine(width: 180),
-                      error: (_, _) =>
-                          const Text('Не удалось загрузить состояние Gmail.'),
-                      data: (activity) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            activity.lastRun == null
-                                ? 'Проверок пока нет.'
-                                : 'Последняя проверка: ${_createdAt(activity.lastRun!)}',
-                          ),
-                          if (activity.lastRun != null)
-                            Text(
-                              'Писем проверено: ${activity.scanned} · подготовлено файлов: ${activity.prepared} · ошибок: ${activity.failed}',
-                            ),
-                          if (activity.errorCode != null)
-                            Text(_gmailError(activity.errorCode)),
-                          if (activity.failedAttachments > 0)
-                            Text(
-                              'Записей об ошибках вложений: ${activity.failedAttachments}. В истории могут оставаться предыдущие попытки и письма без банковского ярлыка.',
-                            ),
-                          for (final failure in activity.attachmentFailures)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Text(
-                                '${active.where((a) => a.id == failure.accountId).firstOrNull?.name ?? 'Счёт недоступен'}${failure.filename == null ? '' : ' · ${failure.filename}'} · ${failure.count}: ${_gmailError(failure.errorCode)}',
-                              ),
-                            ),
-                          const Text(
-                            'Подготовленные выписки отображаются ниже. Операции импортируются после подтверждения.',
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () {
-                        ref.invalidate(gmailActivityProvider);
-                        ref.invalidate(importBatchesProvider);
-                      },
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Обновить'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Новый импорт',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Выберите счёт и загрузите выписку, чтобы проверить операции перед импортом.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Ameria, ACBA · XLSX; Альфа-Банк · XLSX и PDF; Сбербанк · PDF; Райффайзенбанк и CashRadar · CSV. До 1 МиБ и 500 операций.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Для Сбербанка и Райффайзенбанка проверьте выбранный счёт: номер автоматически не сверяется.',
-                      ),
-                      const SizedBox(height: 20),
-                      accounts.when(
-                        skipLoadingOnRefresh: false,
-                        skipLoadingOnReload: false,
-                        loading: () => const SkeletonField(),
-                        error: (e, s) => TextButton(
-                          onPressed: () => ref.invalidate(accountsProvider),
-                          child: const Text(
-                            'Не удалось загрузить счета. Повторить',
-                          ),
-                        ),
-                        data: (_) => DropdownButtonFormField<String>(
-                          borderRadius: BorderRadius.circular(16),
-                          dropdownColor: Theme.of(context).colorScheme.surface,
-                          menuMaxHeight: 320,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                          key: ValueKey('import-account-${chosen?.id}'),
-                          initialValue: chosen?.id,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Счёт для импорта',
-                          ),
-                          items: [
-                            for (final a in active)
-                              DropdownMenuItem(
-                                value: a.id,
-                                child: BankLabel(
-                                  label:
-                                      '${a.name} · ${a.currency}${a.bankName == null ? '' : ' · ${a.bankName}'}',
-                                  bankName: a.bankName,
-                                  isBank: isBankAccountType(a.type),
-                                ),
-                              ),
-                          ],
-                          onChanged: _busy
-                              ? null
-                              : (v) => setState(() => _accountId = v),
-                        ),
-                      ),
-                      if (accounts.hasValue && active.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 8),
-                          child: Text('Сначала добавьте активный счёт.'),
-                        ),
-                      if (chosen != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            'Банк: ${chosen.bankName ?? 'не указан для кошелька'} · валюта счёта: ${chosen.currency}',
-                          ),
-                        ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: _busy ? null : _pick,
-                            icon: const Icon(Icons.attach_file),
-                            label: const Text('Выбрать файл'),
-                          ),
-                          if (_file != null) Text(_file!.name),
-                          FilledButton(
-                            onPressed: _busy || chosen == null || _file == null
-                                ? null
-                                : _prepare,
-                            child: Text(
-                              _busy ? 'Обработка…' : 'Подготовить импорт',
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_file?.isEncryptedOffice == true) ...[
-                        const SizedBox(height: 16),
-                        TextField(
-                          controller: _password,
-                          obscureText: true,
-                          enableSuggestions: false,
-                          autocorrect: false,
-                          maxLength: 255,
-                          decoration: const InputDecoration(
-                            labelText: 'Пароль от файла ACBA',
-                            helperText:
-                                'Пароль используется только для этой загрузки и не сохраняется.',
-                            helperMaxLines: 3,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      ExpansionTile(
-                        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-                        childrenPadding: const EdgeInsets.fromLTRB(
-                          12,
-                          0,
-                          12,
-                          12,
-                        ),
-                        title: Text(
-                          'Формат CSV',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'Дата — ГГГГ-ММ-ДД, тип — income или expense. '
-                              'Укажите существующую категорию и сумму до двух знаков. '
-                              'Сумму с запятой заключите в кавычки. '
-                              'При другой валюте заполните account_amount.',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: SelectableText(
-                                'date,type,amount,currency,account_amount,category,description\n'
-                                '2026-11-11,expense,12.34,AMD,,Продукты,Покупка',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(fontFamily: 'monospace'),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            _error!,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'История импортов',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-        batches.when(
-          skipLoadingOnRefresh: false,
-          skipLoadingOnReload: false,
-          loading: () => const SliverToBoxAdapter(child: SkeletonList()),
-          error: (e, s) => SliverToBoxAdapter(
-            child: TextButton(
-              onPressed: () => ref.invalidate(importBatchesProvider),
-              child: const Text('Не удалось загрузить историю. Повторить'),
-            ),
-          ),
-          data: (items) => items.isEmpty
-              ? const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Text('Импортов пока нет.'),
-                  ),
-                )
-              : SliverList.builder(
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final batch = items[index];
-                    return Card(
-                      child: ListTile(
-                        title: Text(batch.filename),
-                        subtitle: Text(
-                          '${_status(batch.status)} · ${_createdAt(batch.createdAt)} · строк: ${batch.rowCount} · ошибок: ${batch.errorCount}',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _openStatement(batch.id),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-      ],
-    );
-    return SelectionArea(
-      child: MobileRefresh(
-        onRefresh: () async {
-          if (_busy) return;
-          final owner = _userId;
-          await waitForRefresh([
-            ref.refresh(accountsProvider.future),
-            ref.refresh(importBatchesProvider.future),
-            if (owner != null) ref.refresh(gmailActivityProvider(owner).future),
-          ]);
-        },
-        child: content,
-      ),
+    return ImportHistory(
+      key: ValueKey(_userId),
+      userId: _userId ?? '',
+      openStatement: _openStatement,
     );
   }
 

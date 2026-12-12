@@ -1,6 +1,7 @@
 import '../../shared/loading_skeleton.dart';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -351,7 +352,9 @@ class _PendingNotificationsDialogState
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         width: 620,
-        height: math.min(640, MediaQuery.sizeOf(context).height * .8),
+        height: kIsWeb
+            ? math.min(960, MediaQuery.sizeOf(context).height * .9)
+            : math.min(640, MediaQuery.sizeOf(context).height * .8),
         child: ScaffoldMessenger(
           key: _messenger,
           child: Scaffold(body: content),

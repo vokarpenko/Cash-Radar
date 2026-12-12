@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
+import 'package:cash_radar/features/imports/import_filters.dart';
 import 'package:cash_radar/features/imports/import_repository.dart';
 import 'package:cash_radar/main.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
@@ -13,7 +14,8 @@ import 'package:go_router/go_router.dart';
 import 'support/fake_auth.dart';
 
 class ImportAccounts implements AccountsRepository {
-  ImportAccounts({this.active = true});
+  ImportAccounts({this.active = true, this.bank = 'Ameria Bank'});
+  final String bank;
   final bool active;
   @override
   Future<List<AccountSummary>> loadAccounts() async => [
@@ -23,7 +25,7 @@ class ImportAccounts implements AccountsRepository {
       type: 'bank',
       currency: 'AMD',
       bankId: 'bank',
-      bankName: 'Ameria Bank',
+      bankName: bank,
       isActive: active,
     ),
   ];
@@ -81,7 +83,9 @@ class MemoryImports implements ImportsRepository {
     format: format,
   );
   @override
-  Future<List<ImportBatch>> loadBatches() async => prepared ? [batch] : [];
+  Future<List<ImportBatch>> loadBatches() async =>
+      history ?? (prepared ? [batch] : []);
+  List<ImportBatch>? history;
   @override
   Future<ImportDetail> loadDetail(String id) async {
     detailLoads++;
@@ -196,6 +200,7 @@ void main() {
     WidgetTester tester, {
     bool mobile = false,
     bool activeAccount = true,
+    String bank = 'Ameria Bank',
   }) async {
     tester.view.physicalSize = mobile
         ? const Size(390, 800)
@@ -207,7 +212,7 @@ void main() {
       ProviderScope(
         overrides: [
           accountsRepositoryProvider.overrideWithValue(
-            ImportAccounts(active: activeAccount),
+            ImportAccounts(active: activeAccount, bank: bank),
           ),
           statementFilePickerProvider.overrideWithValue(picker),
           importsRepositoryProvider.overrideWithValue(imports),
@@ -235,6 +240,14 @@ void main() {
   }
 
   Future<void> prepare(WidgetTester tester, {String? password}) async {
+    final mobile = find.byType(NavigationBar).evaluate().isNotEmpty;
+    if (mobile) {
+      await tester.tap(find.text('Новый импорт'));
+      await tester.pumpAndSettle();
+    }
+    final submit = find.text(
+      mobile ? 'Перейти к сверке' : 'Подготовить импорт',
+    );
     await Scrollable.ensureVisible(
       tester.element(find.byType(DropdownButtonFormField<String>).first),
       alignment: 0.25,
@@ -252,20 +265,213 @@ void main() {
     await tester.tap(find.text('Выбрать файл'));
     await tester.pumpAndSettle();
     if (password != null) {
-      final field = find.byType(TextField).first;
+      final field = find.byWidgetPredicate(
+        (w) => w is TextField && w.obscureText,
+      );
       await tester.ensureVisible(field);
       await tester.enterText(field, password);
       await tester.pumpAndSettle();
     }
-    await Scrollable.ensureVisible(
-      tester.element(find.text('Подготовить импорт')),
-      alignment: 0.25,
-    );
+    await Scrollable.ensureVisible(tester.element(submit), alignment: 0.25);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Подготовить импорт'));
+    await tester.tap(submit);
     await tester.pumpAndSettle();
   }
 
+  test('filters use inclusive local upload dates and the statement format', () {
+    final created = DateTime.parse(imports.batch.createdAt).toLocal();
+    final day = DateUtils.dateOnly(created);
+    final range = DateTimeRange(start: day, end: day);
+    final filters = ImportFilters(
+      account: 'a1',
+      status: 'ready',
+      format: 'CSV',
+      dates: range,
+    );
+    expect(filters.count, 4);
+    expect(filters.matches(imports.batch, null, 'test'), isTrue);
+    expect(filters.matches(imports.batch, null, 'other'), isFalse);
+    expect(
+      const ImportFilters(account: 'a2').matches(imports.batch, null, ''),
+      isFalse,
+    );
+    expect(
+      const ImportFilters(status: 'cancelled').matches(imports.batch, null, ''),
+      isFalse,
+    );
+    final nextDay = DateTime(day.year, day.month, day.day + 1);
+    expect(
+      ImportFilters(
+        dates: DateTimeRange(start: nextDay, end: nextDay),
+      ).matches(imports.batch, null, ''),
+      isFalse,
+    );
+    imports.format = 'acba_account_xlsx_v1';
+    expect(filters.matches(imports.batch, null, ''), isFalse);
+    expect(
+      const ImportFilters(format: 'XLSX').matches(imports.batch, null, ''),
+      isTrue,
+    );
+  });
+
+  testWidgets(
+    'mobile history combines filters and search and keeps them after reconciliation',
+    (tester) async {
+      imports.history = [
+        imports.batch,
+        const ImportBatch(
+          id: 'b2',
+          accountId: 'a1',
+          accountCurrency: 'AMD',
+          filename: 'another-file.pdf',
+          format: 'alfa_pdf_v1',
+          status: 'completed',
+          rowCount: 7,
+          errorCount: 0,
+          importedCount: 5,
+          errors: [],
+          createdAt: '2026-12-07T18:00:00Z',
+          periodStart: '2026-12-01',
+          periodEnd: '2026-12-06',
+        ),
+      ];
+      await open(tester, mobile: true);
+      expect(find.text('Выбрать файл'), findsNothing);
+      expect(find.textContaining('1–6 дек'), findsOneWidget);
+      expect(find.text('Добавлено: 5'), findsOneWidget);
+      final search = find.byType(TextField);
+      await tester.enterText(search, 'ANOTHER');
+      await tester.pumpAndSettle();
+      expect(find.text('test.csv'), findsNothing);
+      expect(find.text('1 из 2'), findsOneWidget);
+      await tester.enterText(search, 'мой СЧЁТ');
+      await tester.pumpAndSettle();
+      expect(find.text('2 из 2'), findsOneWidget);
+      await tester.enterText(search, 'AMERIA');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Показать фильтры'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Все статусы'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('К проверке').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Применить'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 из 2'), findsOneWidget);
+      expect(find.text('Добавлено: 5'), findsNothing);
+      await tester.tap(find.text('test.csv'));
+      await tester.pumpAndSettle();
+      expect(find.text('Предпросмотр выписки'), findsOneWidget);
+      await tester.tap(find.byTooltip('Назад'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, 'AMERIA');
+      expect(find.text('1 из 2'), findsOneWidget);
+      await tester.enterText(search, 'another-file');
+      await tester.pumpAndSettle();
+      expect(find.text('Выписки не найдены'), findsOneWidget);
+      await tester.tap(find.text('Сбросить всё'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 из 2'), findsOneWidget);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    },
+  );
+
+  testWidgets('mobile help, failed Gmail and account warnings are contextual', (
+    tester,
+  ) async {
+    imports.gmailActivity = const GmailActivity(
+      errorCode: 'authorization_expired',
+    );
+    await open(tester, mobile: true, bank: 'Сбербанк');
+    expect(find.bySemanticsLabel(RegExp('Есть ошибки Gmail')), findsOneWidget);
+    await tester.tap(find.textContaining('Gmail ·'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Доступ к Gmail истёк'), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('500 операций'), findsNothing);
+    await tester.tap(find.byTooltip('Форматы и ограничения'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('500 операций'), findsOneWidget);
+    await tester.tap(find.text('Формат CSV для CashRadar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('date,type,amount'), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Новый импорт'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Проверьте счёт'), findsNothing);
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Мой счёт · AMD · Сбербанк').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Проверьте счёт'), findsOneWidget);
+  });
+
+  testWidgets(
+    'dark mobile form fits with an encrypted file and the keyboard open',
+    (tester) async {
+      picker.selection = SelectedStatement(
+        'sample.xlsx',
+        Uint8List.fromList([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+      );
+      imports.prepared = true;
+      await open(tester, mobile: true);
+      await tester.tap(find.byTooltip('Тёмная тема'));
+      await tester.pumpAndSettle();
+      expect(
+        Theme.of(tester.element(find.text('История'))).brightness,
+        Brightness.dark,
+      );
+      tester.view.physicalSize = const Size(320, 620);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Новый импорт'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Выбрать файл'));
+      await tester.pumpAndSettle();
+      final password = find.byWidgetPredicate(
+        (w) => w is TextField && w.obscureText,
+      );
+      await tester.showKeyboard(password);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(password);
+      await tester.pumpAndSettle();
+      expect(password.hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Перейти к сверке'));
+      await tester.pumpAndSettle();
+      expect(find.text('Перейти к сверке').hitTestable(), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'mobile search and pending file are cleared when identity changes',
+    (tester) async {
+      imports.prepared = true;
+      picker.pending = Completer<SelectedStatement?>();
+      await open(tester, mobile: true);
+      await tester.enterText(find.byType(TextField), 'private');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Новый импорт'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Выбрать файл'));
+      await tester.pump();
+      auth.changeUser('another-user');
+      await tester.pumpAndSettle();
+      picker.pending!.complete(
+        SelectedStatement('private.csv', Uint8List.fromList([1])),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('private.csv'), findsNothing);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+    },
+  );
   testWidgets('changes a preview category before confirmation', (tester) async {
     await open(tester);
     await prepare(tester);
@@ -318,7 +524,7 @@ void main() {
         failedAttachments: 1,
       );
       await open(tester);
-      await tester.tap(find.text('Выписки из Gmail'));
+      await tester.tap(find.textContaining('Gmail ·'));
       await tester.pumpAndSettle();
       expect(
         find.text('Доступ к Gmail истёк. Подключите аккаунт заново.'),
@@ -341,7 +547,7 @@ void main() {
       failedAttachments: 1,
     );
     await open(tester);
-    await tester.tap(find.text('Выписки из Gmail'));
+    await tester.tap(find.textContaining('Gmail ·'));
     await tester.pumpAndSettle();
     expect(
       find.text('Пароль выписки ACBA неверный. Обновите секрет.'),
@@ -364,7 +570,7 @@ void main() {
       ],
     );
     await open(tester);
-    await tester.tap(find.text('Выписки из Gmail'));
+    await tester.tap(find.textContaining('Gmail ·'));
     await tester.pumpAndSettle();
     expect(
       find.text(
@@ -395,8 +601,8 @@ void main() {
         ),
     ];
     await open(tester, mobile: true);
-    final batch = find.widgetWithText(ListTile, 'test.csv');
-    await tester.scrollUntilVisible(batch, 300);
+    final batch = find.text('test.csv');
+    expect(batch.hitTestable(), findsOneWidget);
     await tester.pumpAndSettle();
     await tester.tap(batch);
     await tester.pumpAndSettle();
@@ -683,8 +889,8 @@ void main() {
     imports.status = 'completed';
     imports.prepared = true;
     await open(tester, mobile: true);
-    final batch = find.widgetWithText(ListTile, 'test.csv');
-    await tester.scrollUntilVisible(batch, 300);
+    final batch = find.text('test.csv');
+    expect(batch.hitTestable(), findsOneWidget);
     await tester.pumpAndSettle();
     await tester.tap(batch);
     await tester.pumpAndSettle();
@@ -708,7 +914,7 @@ void main() {
     expect(find.text('Строка банка 1'), findsNothing);
     await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
-    expect(find.text('История импортов'), findsOneWidget);
+    expect(find.text('История'), findsOneWidget);
     expect(find.text('Итоги импорта'), findsNothing);
   });
 
