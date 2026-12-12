@@ -1,3 +1,4 @@
+import '../../app/app_navigation.dart';
 import '../../app/main_scroll_area.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
@@ -78,11 +79,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
   void _openStatement(String id) {
     ref.invalidate(importDetailProvider(id));
     final location = '/imports/${Uri.encodeComponent(id)}';
-    if (widget.batchId == null) {
-      context.push(location);
-    } else {
-      context.pushReplacement(location);
-    }
+    context.go(location);
   }
 
   Future<void> _repeatImport(ImportBatch batch) async {
@@ -391,6 +388,26 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (MediaQuery.sizeOf(context).width >= desktopBreakpoint)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Назад',
+                          onPressed: () => context.go('/imports'),
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Сверка выписки',
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 SizedBox(key: _previewAnchor),
                 if (_error != null)
                   Text(

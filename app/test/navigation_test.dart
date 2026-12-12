@@ -11,7 +11,9 @@ import 'package:cash_radar/features/dashboard/dashboard_screen.dart';
 import 'package:cash_radar/main.dart';
 import 'package:cash_radar/shared/loading_skeleton.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
+import 'package:cash_radar/features/settings/categories_dialog.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
+import 'package:cash_radar/features/settings/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -233,6 +235,184 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DashboardScreen), findsOneWidget);
   });
+
+  testOrdinaryWidget(
+    'desktop reports history entries and restores settings in both directions',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final history = <RouteInformation>[];
+      messenger.setMockMethodCallHandler(SystemChannels.navigation, (
+        call,
+      ) async {
+        if (call.method == 'routeInformationUpdated') {
+          final data = call.arguments as Map;
+          if (data['replace'] == true && history.isNotEmpty) {
+            history.removeLast();
+          }
+          history.add(
+            RouteInformation(
+              uri: Uri.parse(data['uri'] as String),
+              state: data['state'],
+            ),
+          );
+        }
+        return null;
+      });
+      addTearDown(
+        () =>
+            messenger.setMockMethodCallHandler(SystemChannels.navigation, null),
+      );
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final bar = find.byType(DesktopSidebar);
+      final sidebar = tester.element(bar);
+      final router = GoRouter.of(sidebar);
+
+      Future<void> tap(String title) async {
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+        expect(tester.element(bar), same(sidebar));
+        expect(find.byType(AppBar), findsNothing);
+      }
+
+      await tap('Операции');
+      await tap('Настройки');
+      expect(find.text('Основная валюта'), findsOneWidget);
+      await tap('Категории и правила');
+      await tap('Категории');
+      expect(find.byType(CategoriesDialog), findsOneWidget);
+      expect(history.map((e) => e.uri.path), [
+        '/dashboard',
+        '/transactions',
+        '/settings',
+        '/settings/categories',
+        '/settings/categories/list',
+      ]);
+      final entries = history.toList();
+      Future<void> restore(int index) async {
+        await router.routeInformationProvider.didPushRouteInformation(
+          entries[index],
+        );
+        await tester.pumpAndSettle();
+        expect(
+          router.routerDelegate.currentConfiguration.uri,
+          entries[index].uri,
+        );
+        expect(tester.element(bar), same(sidebar));
+      }
+
+      await restore(3);
+      expect(find.byType(CategoriesDialog), findsNothing);
+      expect(find.text('Правила категорий'), findsOneWidget);
+      await restore(2);
+      expect(find.text('Основная валюта'), findsOneWidget);
+      await restore(1);
+      expect(find.text('История операций · 0'), findsOneWidget);
+      await restore(2);
+      await restore(3);
+      await restore(4);
+      expect(find.byType(CategoriesDialog), findsOneWidget);
+      expect(history, entries);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        '/settings/categories',
+      );
+      for (final item in SettingsSection.values) {
+        await tap(item.title);
+        expect(router.routeInformationProvider.value.uri.path, item.location);
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, item.title))
+              .selected,
+          isTrue,
+        );
+      }
+    },
+  );
+
+  testOrdinaryWidget('a cold settings link survives startup and resizing', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.defaultRouteNameTestValue =
+        '/settings/categories';
+    addTearDown(
+      tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+    );
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(768, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(StartupApp(initialize: () async => app()));
+    await tester.pumpAndSettle();
+    expect(find.text('Правила категорий'), findsOneWidget);
+    expect(find.byType(DesktopSidebar), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopSidebar), findsNothing);
+    expect(find.byType(FloatingNavBar), findsNothing);
+    expect(find.text('Правила категорий'), findsOneWidget);
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.text('Управление приложением и доступом'), findsOneWidget);
+  });
+
+  testOrdinaryWidget(
+    'a narrow category link opens a sheet over its parent section',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(tester.element(find.byType(AppShell)));
+      await router.routeInformationProvider.didPushRouteInformation(
+        RouteInformation(uri: Uri.parse('/settings/categories/list')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(CategoriesDialog), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        '/settings/categories',
+      );
+      expect(find.text('Правила категорий'), findsOneWidget);
+    },
+  );
+
+  testOrdinaryWidget(
+    'sign-in preserves the report date and category in the URL',
+    (tester) async {
+      auth.active = false;
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(tester.element(find.byType(AuthScreen)));
+      final report = Uri(
+        path: '/transactions',
+        queryParameters: {
+          'from': '2026-01-01',
+          'to': '2026-01-31',
+          'category': 'food',
+          'categoryName': 'Еда и кафе',
+        },
+      );
+      router.go(report.toString());
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.queryParameters['from'],
+        report.toString(),
+      );
+      await auth.signIn('person@example.com', 'password123');
+      await tester.pumpAndSettle();
+      expect(router.routeInformationProvider.value.uri, report);
+      expect(find.text('История операций · 0'), findsOneWidget);
+    },
+  );
 
   testOrdinaryWidget('keeps the active tab when resizing across 768 dp', (
     tester,

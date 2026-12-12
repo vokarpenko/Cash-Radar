@@ -1,3 +1,5 @@
+import '../../app/app_navigation.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../app/main_scroll_area.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
@@ -19,9 +21,39 @@ import '../categorization/rules_screen.dart';
 import 'categories_dialog.dart';
 import 'currency_repository.dart';
 
+enum SettingsSection {
+  general('Основные', 'Валюта сводки', Icons.tune),
+  categories(
+    'Категории и правила',
+    'Категории и автоматическая обработка',
+    Icons.category_outlined,
+  ),
+  notifications(
+    'Уведомления',
+    'Операции и подключённые устройства',
+    Icons.notifications_outlined,
+  ),
+  security('Безопасность', 'PIN-код и биометрия', Icons.lock_outline),
+  account('Аккаунт', 'Управление сеансами', Icons.person_outline);
+
+  const SettingsSection(this.title, this.subtitle, this.icon);
+  final String title, subtitle;
+  final IconData icon;
+  String get location => '/settings/$name';
+}
+
+enum CategoryTool {
+  list(CategoriesDialog()),
+  rules(RulesDialog());
+
+  const CategoryTool(this.dialog);
+  final Widget dialog;
+  String get location => '${SettingsSection.categories.location}/$name';
+}
+
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key, this.section});
-  final String? section;
+  final SettingsSection? section;
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -333,14 +365,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   Widget build(BuildContext context) {
     final currency = ref.watch(baseCurrencyProvider);
-    final section = widget.section;
-    final titles = {
-      'general': 'Основные',
-      'categories': 'Категории и правила',
-      'notifications': 'Уведомления',
-      'security': 'Безопасность',
-      'account': 'Аккаунт',
-    };
+    final wide = MediaQuery.sizeOf(context).width >= desktopBreakpoint;
+    final section = widget.section ?? (wide ? SettingsSection.general : null);
     return MobileRefresh(
       onRefresh: () => waitForRefresh([
         ref.refresh(baseCurrencyProvider.future),
@@ -351,10 +377,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         controller: MainScrollArea.controllerOf(context),
         children: [
           Text(
-            section == null ? 'Настройки' : titles[section] ?? 'Настройки',
+            wide || section == null ? 'Настройки' : section.title,
             style: Theme.of(context).textTheme.headlineMedium,
           ),
-          if (section == null) ...[
+          if (wide || section == null) ...[
             const SizedBox(height: 6),
             Text(
               'Управление приложением и доступом',
@@ -362,44 +388,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             ),
           ],
           const SizedBox(height: 24),
+          if (wide) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final item in SettingsSection.values)
+                  ChoiceChip(
+                    avatar: Icon(
+                      item.icon,
+                      size: 18,
+                      color: item == section
+                          ? Theme.of(context).colorScheme.onPrimaryContainer
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    label: Text(item.title),
+                    showCheckmark: false,
+                    selected: item == section,
+                    onSelected: (selected) {
+                      if (selected) context.go(item.location);
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           if (section == null)
             Card(
               child: Column(
                 children: [
-                  _sectionTile(
-                    'Основные',
-                    'Валюта сводки',
-                    Icons.tune,
-                    'general',
-                  ),
-                  const Divider(height: 1),
-                  _sectionTile(
-                    'Категории и правила',
-                    'Категории и автоматическая обработка',
-                    Icons.category_outlined,
-                    'categories',
-                  ),
-                  const Divider(height: 1),
-                  _sectionTile(
-                    'Уведомления',
-                    'Операции и подключённые устройства',
-                    Icons.notifications_outlined,
-                    'notifications',
-                  ),
-                  const Divider(height: 1),
-                  _sectionTile(
-                    'Безопасность',
-                    'PIN-код и биометрия',
-                    Icons.lock_outline,
-                    'security',
-                  ),
-                  const Divider(height: 1),
-                  _sectionTile(
-                    'Аккаунт',
-                    'Управление сеансами',
-                    Icons.person_outline,
-                    'account',
-                  ),
+                  for (final item in SettingsSection.values) ...[
+                    if (item != SettingsSection.values.first)
+                      const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(item.icon),
+                      title: Text(item.title),
+                      subtitle: Text(item.subtitle),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.openDetail(item.location),
+                    ),
+                  ],
                 ],
               ),
             )
@@ -407,7 +435,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             Card(
               child: Column(
                 children: [
-                  if (section == 'general') ...[
+                  if (section == SettingsSection.general) ...[
                     ListTile(
                       leading: const Icon(Icons.currency_exchange),
                       title: const Text('Основная валюта'),
@@ -434,17 +462,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       ),
                     ),
                   ],
-                  if (section == 'categories') ...[
+                  if (section == SettingsSection.categories) ...[
                     ListTile(
                       leading: const Icon(Icons.category_outlined),
                       title: const Text('Категории'),
                       subtitle: const Text(
                         'Добавление и переименование категорий',
                       ),
-                      onTap: () => showAdaptiveAction<void>(
-                        context: context,
-                        builder: (_) => const CategoriesDialog(),
-                      ),
+                      onTap: () => _openCategoryTool(CategoryTool.list),
                     ),
                     const Divider(height: 1),
                     ListTile(
@@ -453,13 +478,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       subtitle: const Text(
                         'Названия, алиасы, MCC и запомненные исправления',
                       ),
-                      onTap: () => showAdaptiveAction<void>(
-                        context: context,
-                        builder: (_) => const RulesDialog(),
-                      ),
+                      onTap: () => _openCategoryTool(CategoryTool.rules),
                     ),
                   ],
-                  if (section == 'notifications') ...[
+                  if (section == SettingsSection.notifications) ...[
                     if (NotificationBridge.supported) ...[
                       ListTile(
                         leading: const Icon(
@@ -537,7 +559,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       onTap: _revokeAllNotificationDevices,
                     ),
                   ],
-                  if (section == 'security') ...[
+                  if (section == SettingsSection.security) ...[
                     if (ref.watch(fastLoginProvider) case final controller?
                         when fastLoginEnabled || controller.record != null)
                       FastLoginSettings(controller: controller)
@@ -571,7 +593,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         ),
                       ),
                   ],
-                  if (section == 'account') ...[
+                  if (section == SettingsSection.account) ...[
                     ListTile(
                       leading: const Icon(Icons.logout),
                       title: const Text('Выйти'),
@@ -598,16 +620,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     );
   }
 
-  Widget _sectionTile(
-    String title,
-    String subtitle,
-    IconData icon,
-    String section,
-  ) => ListTile(
-    leading: Icon(icon),
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: () => context.push('/settings/$section'),
-  );
+  void _openCategoryTool(CategoryTool tool) {
+    if (kIsWeb || MediaQuery.sizeOf(context).width >= desktopBreakpoint) {
+      context.go(tool.location);
+    } else {
+      showAdaptiveAction<void>(context: context, builder: (_) => tool.dialog);
+    }
+  }
 }

@@ -140,7 +140,8 @@ class _StartupAppState extends State<StartupApp> {
       MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(Brightness.light),
-        home: AnnotatedRegion<SystemUiOverlayStyle>(
+        // Leave the initial deep link for the application router.
+        builder: (_, _) => AnnotatedRegion<SystemUiOverlayStyle>(
           value: const SystemUiOverlayStyle(
             statusBarColor: Color(0xffffd000),
             statusBarIconBrightness: Brightness.dark,

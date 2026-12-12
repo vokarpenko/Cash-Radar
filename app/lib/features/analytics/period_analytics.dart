@@ -1,6 +1,6 @@
 import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import '../../app/app_navigation.dart';
 import '../accounts/accounts_repository.dart';
 import '../accounts/bank_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -408,7 +408,7 @@ class _PeriodAnalyticsState extends ConsumerState<PeriodAnalytics> {
     String? categoryName,
     String? type,
   }) {
-    context.push(
+    context.openDetail(
       Uri(
         path: '/transactions',
         queryParameters: {

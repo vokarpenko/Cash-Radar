@@ -38,6 +38,31 @@ Future<T?> showAdaptiveAction<T>({
   );
 }
 
+/// The same presentation as [showAdaptiveAction] for URL-addressable tools.
+class AdaptiveActionPage extends Page<void> {
+  const AdaptiveActionPage({required super.key, required this.child});
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width >= 560) {
+      return DialogRoute<void>(
+        context: context,
+        settings: this,
+        builder: (_) => child,
+      );
+    }
+    return ModalBottomSheetRoute<void>(
+      settings: this,
+      isScrollControlled: true,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      builder: (_) => _ExpandableActionSheet(builder: (_) => child),
+    );
+  }
+}
+
 /// Keeps the actions visible on tall dialogs and makes the whole form
 /// scrollable when the keyboard or a short window leaves little room.
 class AdaptiveFormDialog extends StatelessWidget {

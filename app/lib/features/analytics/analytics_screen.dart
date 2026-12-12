@@ -5,7 +5,7 @@ import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import '../../app/app_navigation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/auth_navigation.dart';
 import '../../app/tab_storage.dart';
@@ -419,7 +419,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () => context.push(
+          onTap: () => context.openDetail(
             Uri(
               path: '/transactions',
               queryParameters: {

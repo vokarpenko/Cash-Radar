@@ -21,12 +21,15 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
+  String _settingsOrigin = '/dashboard';
   final _areas = [
     for (final _ in AppTab.values) GlobalKey<MainScrollAreaState>(),
   ];
 
   void _select(AppTab tab) {
-    final reselected = tab.index == widget.shell.currentIndex;
+    final path = GoRouterState.of(context).uri.path;
+    final reselected =
+        tab.index == widget.shell.currentIndex && path == tab.path;
     if (!reselected || MediaQuery.sizeOf(context).width < desktopBreakpoint) {
       HapticFeedback.selectionClick();
     }
@@ -34,19 +37,34 @@ class _AppShellState extends ConsumerState<AppShell> {
       _areas[tab.index].currentState?.scrollToStart();
       return;
     }
-    // A report drill-down must not replace the user's normal transaction list.
-    widget.shell.goBranch(
-      tab.index,
-      initialLocation: tab == AppTab.transactions,
-    );
+    // The sidebar always opens the list, even after visiting a statement or report.
+    widget.shell.goBranch(tab.index, initialLocation: true);
   }
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= desktopBreakpoint;
-    final showBottomBar = !wide && MediaQuery.viewInsetsOf(context).bottom == 0;
+    final index = widget.shell.currentIndex;
+    final path = GoRouterState.of(context).uri.path;
+    final settings = path == '/settings' || path.startsWith('/settings/');
+    final selected = settings ? null : AppTab.values[index];
+    final statement = path.startsWith('/imports/');
+    final showBottomBar =
+        !wide &&
+        !settings &&
+        !statement &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
     final darkMode = ref.watch(appDarkModeProvider);
-    void openSettings() => context.push('/settings');
+    void openSettings() {
+      if (settings) return;
+      _settingsOrigin = GoRouterState.of(context).uri.toString();
+      if (wide) {
+        context.go('/settings');
+      } else {
+        context.openDetail('/settings');
+      }
+    }
+
     final actions = [
       IconButton(
         tooltip: 'Настройки',
@@ -61,13 +79,32 @@ class _AppShellState extends ConsumerState<AppShell> {
         ),
       ),
     ];
-    final selected = AppTab.values[widget.shell.currentIndex];
     final auth = ref.watch(authNavigationProvider);
     return Scaffold(
       extendBody: true,
       appBar: wide
           ? null
-          : AppBar(title: const Text('CashRadar'), actions: actions),
+          : AppBar(
+              title: Text(statement ? 'Сверка выписки' : 'CashRadar'),
+              leading: settings || statement
+                  ? IconButton(
+                      tooltip: 'Назад',
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go(switch (path) {
+                            '/settings' => _settingsOrigin,
+                            _ when statement => '/imports',
+                            _ => '/settings',
+                          });
+                        }
+                      },
+                    )
+                  : null,
+              actions: settings || statement ? null : actions,
+            ),
       body: Row(
         children: [
           if (wide)
@@ -94,11 +131,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                   ),
                   Expanded(
                     child: IndexedStack(
-                      index: selected.index,
+                      index: index,
                       children: [
                         for (final tab in AppTab.values)
                           TickerMode(
-                            enabled: tab == selected,
+                            enabled: tab.index == index,
                             child: MainScrollArea(
                               key: _areas[tab.index],
                               child: _PageContent(
@@ -107,6 +144,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                               ),
                             ),
                           ),
+                        TickerMode(
+                          enabled: index == AppTab.values.length,
+                          child: _PageContent(child: widget.branches.last),
+                        ),
                       ],
                     ),
                   ),
@@ -117,7 +158,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         ],
       ),
       bottomNavigationBar: showBottomBar
-          ? FloatingNavBar(selected: selected, onSelected: _select)
+          ? FloatingNavBar(selected: selected!, onSelected: _select)
           : null,
     );
   }
@@ -149,69 +190,6 @@ class _PageContent extends StatelessWidget {
           child: child,
         ),
       ),
-    );
-  }
-}
-
-class DetailShell extends StatelessWidget {
-  const DetailShell({super.key, required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final path = GoRouterState.of(context).uri.path;
-    final statement = path.startsWith('/imports/');
-    final wide = MediaQuery.sizeOf(context).width >= desktopBreakpoint;
-
-    void openSettings() {
-      if (statement) {
-        context.push('/settings');
-      } else if (path != '/settings') {
-        context.go('/settings');
-      }
-    }
-
-    final page = Scaffold(
-      appBar: wide && path == '/settings'
-          ? null
-          : AppBar(
-              title: statement
-                  ? const Text('Сверка выписки')
-                  : wide
-                  ? null
-                  : const Text('CashRadar'),
-              leading: IconButton(
-                tooltip: 'Назад',
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () {
-                  if (context.canPop()) {
-                    context.pop();
-                  } else if (statement) {
-                    context.go('/imports');
-                  } else if (path != '/settings') {
-                    context.go('/settings');
-                  } else {
-                    context.go('/dashboard');
-                  }
-                },
-              ),
-            ),
-      body: MainScrollArea(
-        key: ValueKey(path),
-        child: SafeArea(child: _PageContent(child: child)),
-      ),
-    );
-
-    return Row(
-      children: [
-        if (wide)
-          DesktopSidebar(
-            selected: statement ? AppTab.imports : null,
-            onSelected: (tab) => context.go(tab.path),
-            onSettings: openSettings,
-          ),
-        Expanded(child: page),
-      ],
     );
   }
 }

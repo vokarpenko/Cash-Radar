@@ -12,15 +12,31 @@ import '../features/dashboard/dashboard_screen.dart';
 import '../features/imports/imports_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/transactions/transactions_screen.dart';
+import '../shared/adaptive_dialog.dart';
 import 'app_navigation.dart';
 import 'app_shell.dart';
 import 'auth_navigation.dart';
+import 'main_scroll_area.dart';
 import 'tab_storage.dart';
 
-bool _protectedPath(String path) =>
-    _protectedPaths.contains(path) ||
-    path.startsWith('/settings/') ||
-    path.startsWith('/imports/');
+String? _returnLocation(Uri uri) {
+  if (uri.path == '/login' || uri.path == '/fast-login') {
+    final from = Uri.tryParse(uri.queryParameters['from'] ?? '');
+    if (from == null || from.hasScheme || from.hasAuthority) return null;
+    uri = from;
+  }
+  final path = uri.path;
+  if (path == '/transactions' && uri.hasQuery) {
+    // A report's "from" is a date, not the sign-in redirect parameter.
+    return uri.removeFragment().toString();
+  }
+  if (_protectedPaths.contains(path) ||
+      path.startsWith('/settings/') ||
+      path.startsWith('/imports/')) {
+    return path;
+  }
+  return null;
+}
 
 const _protectedPaths = {
   '/dashboard',
@@ -35,6 +51,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final auth = ref.watch(authNavigationProvider);
   final fastLogin = auth.fastLogin;
   final localLockEnabled = ref.watch(localLockEnabledProvider);
+  final protectedNavigator = GlobalKey<NavigatorState>();
   final router = GoRouter(
     initialLocation: '/dashboard',
     refreshListenable: Listenable.merge([auth, fastLogin]),
@@ -43,37 +60,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.hasSession && auth.recovery) {
         return path == '/auth/recovery' ? null : '/auth/recovery';
       }
-      if (fastLogin?.locked == true) {
-        if (path == '/fast-login') return null;
-        final from =
-            state.uri.queryParameters['from'] ??
-            (_protectedPath(path) ? path : null);
+      final locked = fastLogin?.locked == true;
+      if (locked || !auth.hasSession) {
+        final destination = locked ? '/fast-login' : '/login';
+        if (path == destination) return null;
+        final from = _returnLocation(state.uri);
         return Uri(
-          path: '/fast-login',
-          queryParameters: {
-            if (from != null && _protectedPath(from)) 'from': from,
-          },
+          path: destination,
+          queryParameters: from == null ? null : {'from': from},
         ).toString();
       }
-      if (!auth.hasSession) {
-        if (path == '/login') return null;
-        if (path == '/fast-login') {
-          final from = state.uri.queryParameters['from'];
-          return Uri(
-            path: '/login',
-            queryParameters: {
-              if (from != null && _protectedPath(from)) 'from': from,
-            },
-          ).toString();
-        }
-        final from = _protectedPath(path)
-            ? '?from=${Uri.encodeQueryComponent(path)}'
-            : '';
-        return '/login$from';
-      }
       if (path == '/login' || path == '/fast-login') {
-        final from = state.uri.queryParameters['from'];
-        return from != null && _protectedPath(from) ? from : '/dashboard';
+        return _returnLocation(state.uri) ?? '/dashboard';
       }
       if (path == '/' || path == '/auth/recovery') return '/dashboard';
       return null;
@@ -102,6 +100,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       ShellRoute(
+        navigatorKey: protectedNavigator,
         builder: (context, state, child) =>
             localLockEnabled && auth.userId != null && fastLogin?.record == null
             ? LocalLockGate(
@@ -142,46 +141,23 @@ final routerProvider = Provider<GoRouter>((ref) {
                           },
                         );
                       },
+                      routes: [
+                        if (tab == AppTab.imports)
+                          GoRoute(
+                            path: ':batchId',
+                            builder: (context, state) {
+                              final id = state.pathParameters['batchId']!;
+                              return MainScrollArea(
+                                key: ValueKey(id),
+                                child: ImportsScreen(batchId: id),
+                              );
+                            },
+                          ),
+                      ],
                     ),
                   ],
                 ),
-            ],
-          ),
-          GoRoute(
-            path: '/imports/:batchId',
-            builder: (context, state) {
-              final id = state.pathParameters['batchId']!;
-              return DetailShell(
-                child: ImportsScreen(key: ValueKey(id), batchId: id),
-              );
-            },
-          ),
-          GoRoute(
-            path: '/settings',
-            builder: (context, state) =>
-                const DetailShell(child: SettingsScreen()),
-            routes: [
-              GoRoute(
-                path: ':section',
-                builder: (context, state) {
-                  final section = state.pathParameters['section'];
-                  if (!{
-                    'general',
-                    'categories',
-                    'notifications',
-                    'security',
-                    'account',
-                  }.contains(section)) {
-                    return const DetailShell(child: SettingsScreen());
-                  }
-                  return DetailShell(
-                    child: SettingsScreen(
-                      key: ValueKey(section),
-                      section: section,
-                    ),
-                  );
-                },
-              ),
+              _settingsBranch(protectedNavigator),
             ],
           ),
         ],
@@ -205,3 +181,41 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.onDispose(router.dispose);
   return router;
 }, dependencies: [authNavigationProvider, localLockEnabledProvider]);
+
+StatefulShellBranch _settingsBranch(GlobalKey<NavigatorState> navigator) {
+  return StatefulShellBranch(
+    routes: [
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) =>
+            const MainScrollArea(child: SettingsScreen()),
+        routes: [
+          for (final section in SettingsSection.values)
+            GoRoute(
+              path: section.name,
+              pageBuilder: (context, state) {
+                final content = MainScrollArea(
+                  child: SettingsScreen(section: section),
+                );
+                return MediaQuery.sizeOf(context).width >= desktopBreakpoint
+                    ? NoTransitionPage<void>(key: state.pageKey, child: content)
+                    : MaterialPage<void>(key: state.pageKey, child: content);
+              },
+              routes: [
+                if (section == SettingsSection.categories)
+                  for (final tool in CategoryTool.values)
+                    GoRoute(
+                      path: tool.name,
+                      parentNavigatorKey: navigator,
+                      pageBuilder: (context, state) => AdaptiveActionPage(
+                        key: state.pageKey,
+                        child: tool.dialog,
+                      ),
+                    ),
+              ],
+            ),
+        ],
+      ),
+    ],
+  );
+}

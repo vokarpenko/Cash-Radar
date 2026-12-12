@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/app/desktop_sidebar.dart';
 import 'package:cash_radar/app/floating_nav_bar.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/imports/import_filters.dart';
@@ -281,6 +282,39 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'desktop history restores an import and its statement across settings',
+    (tester) async {
+      imports.prepared = true;
+      await open(tester);
+      final sidebar = find.byType(DesktopSidebar);
+      final router = GoRouter.of(tester.element(sidebar));
+      final provider = router.routeInformationProvider;
+      final history = provider.value;
+      expect(history.uri.path, '/imports');
+      final batch = find.text('test.csv');
+      await tester.ensureVisible(batch);
+      await tester.pumpAndSettle();
+      await tester.tap(batch);
+      await tester.pumpAndSettle();
+      final statement = provider.value;
+      expect(statement.uri.path, '/imports/batch');
+      expect(find.text('Сверка выписки'), findsOneWidget);
+      expect(sidebar, findsOneWidget);
+      await tester.tap(find.text('Настройки'));
+      await tester.pumpAndSettle();
+      expect(provider.value.uri.path, '/settings');
+      await provider.didPushRouteInformation(statement);
+      await tester.pumpAndSettle();
+      expect(find.text('Предпросмотр выписки'), findsOneWidget);
+      await provider.didPushRouteInformation(history);
+      await tester.pumpAndSettle();
+      expect(batch, findsOneWidget);
+      expect(find.text('Сверка выписки'), findsNothing);
+      expect(sidebar, findsOneWidget);
+    },
+  );
 
   test('filters use inclusive local upload dates and the statement format', () {
     final created = DateTime.parse(imports.batch.createdAt).toLocal();
