@@ -8,7 +8,9 @@ import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
 import 'package:cash_radar/widgets/currency_selector.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -346,6 +348,94 @@ void main() {
       );
     },
   );
+
+  for (final mobile in [true, false]) {
+    testWidgets(
+      'currency button leaves no background on ${mobile ? "settings" : "filtered transactions"}',
+      (tester) async {
+        final auth = FakeAuth()..active = true;
+        addTearDown(auth.controller.close);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = mobile
+            ? const Size(390, 844)
+            : const Size(1600, 2400);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              analyticsRepositoryProvider.overrideWithValue(MemoryAnalytics()),
+              periodReportRepositoryProvider.overrideWithValue(
+                MemoryPeriodReport(),
+              ),
+              currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+              transactionsRepositoryProvider.overrideWithValue(
+                MemoryTransactions(),
+              ),
+              accountsRepositoryProvider.overrideWithValue(
+                TransactionTestAccounts(),
+              ),
+            ],
+            child: CashRadarApp(auth: auth),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final router = GoRouter.of(tester.element(find.byType(AppShell)));
+        router.go('/analytics');
+        await tester.pumpAndSettle();
+        final selector = find.byType(CurrencySelector);
+        final surface = Material.of(tester.element(selector));
+        final background = Theme.of(
+          tester.element(selector),
+        ).colorScheme.surface;
+        final width = tester.getSize(selector).width;
+        final kind = mobile ? PointerDeviceKind.touch : PointerDeviceKind.mouse;
+        await tester.tap(selector, kind: kind);
+        await tester.pumpAndSettle();
+        expect(find.text('Армянский драм'), findsOneWidget);
+        if (mobile) {
+          await tester.binding.handlePopRoute();
+        } else {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Армянский драм'), findsNothing);
+        await tester.tap(selector, kind: kind);
+        await tester.pumpAndSettle();
+        if (mobile) {
+          await tester.tap(find.text('Ещё'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Настройки'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Управление приложением и доступом'),
+            findsOneWidget,
+          );
+        } else {
+          await tester.tap(find.text('Российский рубль'), kind: kind);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Еда'), kind: kind);
+          await tester.pumpAndSettle();
+          expect(find.byType(TransactionsScreen), findsOneWidget);
+        }
+        expect(selector, findsNothing);
+        expect(find.text('Армянский драм'), findsNothing);
+        // An offstage selector can still paint Ink on the shared Scaffold.
+        expect(
+          surface,
+          paints..everything((method, args) {
+            if (method != #drawRRect) return true;
+            final rect = args.first as RRect;
+            return (rect.width - width).abs() > 1 ||
+                (args.last as Paint).color != background;
+          }),
+        );
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Армянский драм'), findsNothing);
+      },
+    );
+  }
 
   testWidgets('analytics cards fit narrow and wide layouts', (tester) async {
     final auth = FakeAuth()..active = true;
