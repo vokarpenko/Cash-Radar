@@ -411,9 +411,7 @@ void main() {
         await tester.tap(selector, kind: kind);
         await tester.pumpAndSettle();
         if (mobile) {
-          await tester.tap(find.text('Ещё'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Настройки'));
+          await tester.tap(find.byTooltip('Настройки'));
           await tester.pumpAndSettle();
           expect(
             find.text('Управление приложением и доступом'),

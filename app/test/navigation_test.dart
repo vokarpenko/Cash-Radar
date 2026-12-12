@@ -295,10 +295,8 @@ void main() {
     await tester.tap(find.text('Операции'));
     await tester.pumpAndSettle();
     expect(find.text('История операций · 0'), findsOneWidget);
-    await tester.tap(find.text('Ещё'));
-    await tester.pumpAndSettle();
     expect(find.text('Импорт'), findsOneWidget);
-    await tester.tap(find.text('Настройки'));
+    await tester.tap(find.byTooltip('Настройки'));
     await tester.pumpAndSettle();
     expect(find.text('Управление приложением и доступом'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
@@ -311,8 +309,6 @@ void main() {
     await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('История операций · 0'), findsOneWidget);
-    await tester.tap(find.text('Ещё'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Импорт'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();

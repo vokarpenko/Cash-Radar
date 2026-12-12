@@ -74,50 +74,8 @@ class AppShell extends ConsumerWidget {
       }
     }
 
-    const mobileIndexes = [0, 2, 3, 1];
+    const mobileIndexes = [0, 2, 3, 1, 4];
     final mobileSelected = mobileIndexes.indexOf(selected);
-
-    Future<void> openMore() async {
-      final destination = await showModalBottomSheet<int>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: true,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (sheetContext) => SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  child: Text(
-                    'Ещё',
-                    style: Theme.of(sheetContext).textTheme.titleLarge,
-                  ),
-                ),
-                for (final i in [4, 5])
-                  ListTile(
-                    leading: Icon(_destinations[i].icon),
-                    title: Text(_destinations[i].label),
-                    trailing: i == selected
-                        ? const Icon(Icons.check_rounded)
-                        : const Icon(Icons.chevron_right),
-                    selected: i == selected,
-                    onTap: () => Navigator.of(sheetContext).pop(i),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-      if (destination != null && context.mounted) navigate(destination);
-    }
 
     if (path == '/settings' || path.startsWith('/settings/')) {
       return Scaffold(
@@ -196,7 +154,17 @@ class AppShell extends ConsumerWidget {
     return Scaffold(
       appBar: wide
           ? null
-          : AppBar(title: const Text('CashRadar'), actions: [themeToggle]),
+          : AppBar(
+              title: const Text('CashRadar'),
+              actions: [
+                IconButton(
+                  tooltip: 'Настройки',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => context.push('/settings'),
+                ),
+                themeToggle,
+              ],
+            ),
       body: wide
           ? Row(
               children: [
@@ -240,13 +208,7 @@ class AppShell extends ConsumerWidget {
           ? null
           : NavigationBar(
               selectedIndex: mobileSelected < 0 ? 4 : mobileSelected,
-              onDestinationSelected: (index) {
-                if (index == 4) {
-                  openMore();
-                } else {
-                  navigate(mobileIndexes[index]);
-                }
-              },
+              onDestinationSelected: (index) => navigate(mobileIndexes[index]),
               destinations: [
                 for (final index in mobileIndexes)
                   NavigationDestination(
@@ -254,11 +216,6 @@ class AppShell extends ConsumerWidget {
                     selectedIcon: Icon(_destinations[index].selected),
                     label: _destinations[index].label,
                   ),
-                const NavigationDestination(
-                  icon: Icon(Icons.more_horiz),
-                  selectedIcon: Icon(Icons.more_horiz),
-                  label: 'Ещё',
-                ),
               ],
             ),
     );
