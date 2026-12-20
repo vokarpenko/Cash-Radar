@@ -1135,6 +1135,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     ModalRoute<_TransactionAction>? route;
     final action = await showAdaptiveAction<_TransactionAction>(
       context: context,
+      initialSize: .52,
       builder: (dialogContext) {
         route = _detailsRoute = ModalRoute.of<_TransactionAction>(
           dialogContext,
@@ -1247,7 +1248,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       ],
                       if (groupId != null && !_busy.contains(item.id))
                         SizedBox(
-                          width: buttonWidth,
+                          width: canEdit ? buttonWidth : width,
                           child: OutlinedButton.icon(
                             onPressed: () => Navigator.pop(
                               dialogContext,

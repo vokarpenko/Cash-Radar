@@ -25,7 +25,9 @@ Future<T?> showAdaptiveAction<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool singleStop = false,
+  double initialSize = .68,
 }) {
+  assert(initialSize > .32 && initialSize < .96);
   if (MediaQuery.sizeOf(context).width >= 560) {
     return showDialog<T>(context: context, builder: builder);
   }
@@ -35,8 +37,11 @@ Future<T?> showAdaptiveAction<T>({
     isScrollControlled: true,
     enableDrag: false,
     backgroundColor: Colors.transparent,
-    builder: (_) =>
-        _ExpandableActionSheet(builder: builder, singleStop: singleStop),
+    builder: (_) => _ExpandableActionSheet(
+      builder: builder,
+      singleStop: singleStop,
+      initialSize: initialSize,
+    ),
   );
 }
 
@@ -186,8 +191,10 @@ class _ExpandableActionSheet extends StatefulWidget {
   const _ExpandableActionSheet({
     required this.builder,
     required this.singleStop,
+    this.initialSize = .68,
   });
   final bool singleStop;
+  final double initialSize;
   final WidgetBuilder builder;
 
   @override
@@ -196,7 +203,6 @@ class _ExpandableActionSheet extends StatefulWidget {
 
 class _ExpandableActionSheetState extends State<_ExpandableActionSheet> {
   final _sheet = DraggableScrollableController();
-  static const _initial = .68;
   double _headerDrag = 0;
 
   @override
@@ -223,6 +229,7 @@ class _ExpandableActionSheetState extends State<_ExpandableActionSheet> {
             // sheet directly, without landing on an intermediate snap size.
             final single = widget.singleStop;
             final max = compact ? 1.0 : .96;
+            final initial = widget.initialSize;
             final min = compact
                 ? 1.0
                 : single
@@ -231,11 +238,11 @@ class _ExpandableActionSheetState extends State<_ExpandableActionSheet> {
             return DraggableScrollableSheet(
               controller: _sheet,
               minChildSize: min,
-              initialChildSize: compact || single ? max : _initial,
+              initialChildSize: compact || single ? max : initial,
               maxChildSize: max,
               expand: false,
               snap: !compact,
-              snapSizes: compact || single ? null : const [_initial],
+              snapSizes: compact || single ? null : [initial],
               builder: (context, scrollController) {
                 Widget draggable(Widget child) => GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -263,9 +270,9 @@ class _ExpandableActionSheetState extends State<_ExpandableActionSheet> {
                       Navigator.of(context).maybePop();
                       return;
                     }
-                    final target = single || _sheet.size > (_initial + max) / 2
+                    final target = single || _sheet.size > (initial + max) / 2
                         ? max
-                        : _initial;
+                        : initial;
                     _sheet.animateTo(
                       target,
                       duration: const Duration(milliseconds: 200),
