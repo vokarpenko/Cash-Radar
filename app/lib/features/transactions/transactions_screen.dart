@@ -988,6 +988,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 original: _description(item),
                                 maxLines: 2,
                                 style: theme.textTheme.titleMedium,
+                                trailingWhenUntranslated: Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 20,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                               if (!inlineAmount) ...[
                                 const SizedBox(height: 2),
@@ -1103,12 +1108,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   },
                 ),
               ),
-              const SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
             ],
           ),
         ),
@@ -1148,7 +1147,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_description(item), style: theme.textTheme.titleMedium),
+              TranslatedOperationTitle(
+                original: _description(item),
+                style: theme.textTheme.titleMedium,
+              ),
               const SizedBox(height: 8),
               Text(
                 _amountLabel(item, item.amount, item.currency),

@@ -55,6 +55,7 @@ void main() {
       ),
     );
     expect(find.text('Payment · SHOP'), findsOneWidget);
+    expect(find.text('EN/AM', findRichText: true), findsOneWidget);
     expect(find.text('Переведено · EN'), findsNothing);
     expect(
       tester.getSize(find.byType(TranslatedOperationTitle)).height,

@@ -10,6 +10,8 @@ import 'package:cash_radar/features/accounts/bank_icon.dart';
 import 'package:cash_radar/features/transactions/notification_transaction_form.dart';
 import 'package:cash_radar/features/categorization/rules_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
+import 'package:cash_radar/features/transactions/armenian_translation.dart';
+import 'package:cash_radar/shared/adaptive_dialog.dart';
 import 'package:cash_radar/main.dart';
 import 'package:cash_radar/shared/category_badge.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'support/fake_auth.dart';
+import 'armenian_translation_test.dart' show FakeTranslationBackend;
 
 class RecordingRules implements RulesRepository {
   String? pattern;
@@ -288,6 +291,7 @@ void main() {
     Size size = const Size(1200, 1000),
     RecordingRules? rules,
     AccountsRepository? accounts,
+    ArmenianTranslationController? translation,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -301,6 +305,8 @@ void main() {
           ),
           transactionsRepositoryProvider.overrideWithValue(repository),
           notificationMatchesRepositoryProvider.overrideWithValue(matches),
+          if (translation != null)
+            armenianTranslationProvider.overrideWithValue(translation),
           if (rules != null) rulesRepositoryProvider.overrideWithValue(rules),
           if (rules != null)
             transactionCategoriesProvider.overrideWith(
@@ -330,6 +336,71 @@ void main() {
     await tester.tap(find.text(title));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('shows the full translation and original in operation details', (
+    tester,
+  ) async {
+    const original =
+        'Վճարում · A long synthetic description with additional details for the operation';
+    const translated =
+        'Payment · A long synthetic description with additional details for the operation';
+    final controller = ArmenianTranslationController(
+      null,
+      backend: FakeTranslationBackend(),
+    );
+    addTearDown(controller.dispose);
+    repository.entries.add(
+      repository.entry(
+        'translated',
+        const TransactionInput(
+          accountId: 'a1',
+          categoryId: 'food',
+          type: 'expense',
+          date: '2026-11-10',
+          amount: '12',
+          currency: 'AMD',
+          accountAmount: '12',
+          accountCurrency: 'AMD',
+          description: original,
+        ),
+      ),
+    );
+    await open(tester, size: const Size(360, 800), translation: controller);
+    controller.translations['Վճարում'] = 'Payment';
+    await controller.setEnabled(true);
+    await tester.pumpAndSettle();
+    expect(find.text(translated), findsOneWidget);
+    await tester.tap(find.text(translated));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AdaptiveFormDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.text(translated)),
+      findsOneWidget,
+    );
+    final text = tester.widget<Text>(
+      find.descendant(of: dialog, matching: find.text(translated)),
+    );
+    expect(text.maxLines, isNull);
+    await tester.tap(
+      find.descendant(
+        of: dialog,
+        matching: find.byTooltip('Показать оригинал'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: dialog, matching: find.text(original)),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.byTooltip('Показать перевод')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: dialog, matching: find.text(translated)),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('keeps the transaction list visible while refreshing', (
     tester,

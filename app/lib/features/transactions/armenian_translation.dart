@@ -251,10 +251,12 @@ class TranslatedOperationTitle extends ConsumerStatefulWidget {
     required this.original,
     this.style,
     this.maxLines,
+    this.trailingWhenUntranslated,
   });
   final String original;
   final TextStyle? style;
   final int? maxLines;
+  final Widget? trailingWhenUntranslated;
   @override
   ConsumerState<TranslatedOperationTitle> createState() =>
       _TranslatedOperationTitleState();
@@ -287,6 +289,12 @@ class _TranslatedOperationTitleState
               )
             : widget.original;
         final hasTranslation = translated != widget.original;
+        final scheme = Theme.of(context).colorScheme;
+        final active = TextStyle(
+          color: scheme.primary,
+          fontWeight: FontWeight.w700,
+        );
+        final inactive = TextStyle(color: scheme.onSurfaceVariant);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -306,21 +314,38 @@ class _TranslatedOperationTitleState
                 tooltip: showOriginal
                     ? 'Показать перевод'
                     : 'Показать оригинал',
-                icon: Icon(
-                  showOriginal ? Icons.translate : Icons.short_text,
-                  size: 18,
+                icon: FittedBox(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: controller.language.toUpperCase(),
+                          style: showOriginal ? inactive : active,
+                        ),
+                        TextSpan(text: '/', style: inactive),
+                        TextSpan(
+                          text: 'AM',
+                          style: showOriginal ? active : inactive,
+                        ),
+                      ],
+                    ),
+                    style: Theme.of(context).textTheme.labelSmall,
+                    maxLines: 1,
+                  ),
                 ),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints.tightFor(
-                  width: 32,
+                  width: 44,
                   height: 32,
                 ),
                 style: IconButton.styleFrom(
-                  minimumSize: const Size(32, 32),
+                  minimumSize: const Size(44, 32),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 visualDensity: VisualDensity.compact,
               ),
+            if (!hasTranslation && widget.trailingWhenUntranslated != null)
+              widget.trailingWhenUntranslated!,
           ],
         );
       },
