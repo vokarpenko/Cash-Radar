@@ -32,6 +32,7 @@ class _NotificationTransactionFormState
     extends ConsumerState<NotificationTransactionForm> {
   late final AuthNavigation _navigation;
   String? _accountId, _categoryId, _depositId, _error;
+  bool _categoryTouched = false;
   bool _saving = false, _closing = false;
 
   @override
@@ -67,6 +68,7 @@ class _NotificationTransactionFormState
     String? category,
     String? deposit,
     bool allowDuplicate = false,
+    bool suggested = false,
   }) async {
     final internalTransfer =
         (widget.notification.source == 'acba' &&
@@ -99,6 +101,7 @@ class _NotificationTransactionFormState
           account,
           category!,
           allowDuplicate: allowDuplicate,
+          suggested: suggested,
         );
       }
       if (!mounted ||
@@ -150,6 +153,7 @@ class _NotificationTransactionFormState
             category: category,
             deposit: deposit,
             allowDuplicate: true,
+            suggested: suggested,
           );
         }
       } else {
@@ -247,7 +251,11 @@ class _NotificationTransactionFormState
                         item.merchant == 'Перевод собственных средств')) &&
                 ownCategories.length == 1
             ? ownCategories.first.id
-            : null);
+            : ref
+                  .watch(notificationCategorySuggestionsProvider(widget.owner))
+                  .asData
+                  ?.value[item.id]
+                  ?.categoryId);
     final category = availableCategories.any((c) => c.id == categoryChoice)
         ? categoryChoice
         : null;
@@ -355,6 +363,7 @@ class _NotificationTransactionFormState
                       'Нет подходящих категорий. Создайте категорию в настройках.',
                     )
                   : DropdownButtonFormField<String>(
+                      key: ValueKey('category-$category'),
                       initialValue: category,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Категория'),
@@ -370,7 +379,10 @@ class _NotificationTransactionFormState
                       ],
                       onChanged: _saving
                           ? null
-                          : (value) => setState(() => _categoryId = value),
+                          : (value) => setState(() {
+                              _categoryTouched = true;
+                              _categoryId = value;
+                            }),
                     ),
             ),
           if (_error != null)
@@ -394,7 +406,23 @@ class _NotificationTransactionFormState
                   account == null ||
                   (internalTransfer ? deposit == null : category == null)
               ? null
-              : () => _save(account, category: category, deposit: deposit),
+              : () => _save(
+                  account,
+                  category: category,
+                  deposit: deposit,
+                  suggested:
+                      !_categoryTouched &&
+                      ref
+                              .read(
+                                notificationCategorySuggestionsProvider(
+                                  widget.owner,
+                                ),
+                              )
+                              .asData
+                              ?.value[item.id]
+                              ?.categoryId ==
+                          category,
+                ),
           child: Text(
             _saving
                 ? 'Сохранение…'

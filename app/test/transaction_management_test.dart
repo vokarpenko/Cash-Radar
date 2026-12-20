@@ -111,12 +111,18 @@ class WalletBankAccounts extends TransactionTestAccounts {
 }
 
 class MemoryNotificationMatches implements NotificationMatchesRepository {
+  Completer<Map<String, NotificationCategorySuggestion>>? pendingSuggestions;
+  @override
+  Future<Map<String, NotificationCategorySuggestion>>
+  categorySuggestions() async =>
+      pendingSuggestions == null ? {} : await pendingSuggestions!.future;
   List<NotificationMatch> available = [];
   Completer<List<NotificationMatch>>? pendingCandidates;
   String? savedEvent;
   NotificationMatch? savedMatch;
   String? createdEvent, createdAccount, createdCategory;
   bool lastAllowDuplicate = false, duplicate = false;
+  bool lastSuggested = false;
   void Function(String)? onCreated;
   String? suggestedAccountId;
 
@@ -129,6 +135,7 @@ class MemoryNotificationMatches implements NotificationMatchesRepository {
     String accountId,
     String categoryId, {
     bool allowDuplicate = false,
+    bool suggested = false,
   }) async {
     if (duplicate && !allowDuplicate) {
       throw const PostgrestException(
@@ -139,6 +146,7 @@ class MemoryNotificationMatches implements NotificationMatchesRepository {
     createdEvent = eventId;
     createdAccount = accountId;
     createdCategory = categoryId;
+    lastSuggested = suggested;
     lastAllowDuplicate = allowDuplicate;
     onCreated?.call(eventId);
   }
@@ -1176,6 +1184,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(matches.createdAccount, 'a1');
     expect(matches.createdCategory, 'food');
+  });
+
+  testWidgets('keeps a manual category when a suggestion arrives later', (
+    tester,
+  ) async {
+    matches.suggestedAccountId = 'a1';
+    matches.pendingSuggestions = Completer();
+    repository.pending.add(
+      const PendingNotification(
+        id: 'event-late',
+        source: 'wallet',
+        kind: 'purchase',
+        amount: '42.00',
+        currency: 'AMD',
+        merchant: 'Synthetic Shop',
+        cardLast4: '1111',
+        occurredAt: '2026-11-17T12:00:00Z',
+        timeSource: 'notification',
+      ),
+    );
+    await open(
+      tester,
+      size: const Size(390, 800),
+      accounts: NotificationTestAccounts(),
+    );
+    await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Создать операцию'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Еда').last);
+    await tester.pumpAndSettle();
+    matches.pendingSuggestions!.complete({
+      'event-late': NotificationCategorySuggestion.fromJson({
+        'event_id': 'event-late',
+        'category_id': 'other',
+        'category_name': 'Другая',
+        'source': 'ai',
+      }),
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NotificationTransactionForm),
+        matching: find.text('Создать'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(matches.createdCategory, 'food');
+    expect(matches.lastSuggested, false);
   });
 
   testWidgets(

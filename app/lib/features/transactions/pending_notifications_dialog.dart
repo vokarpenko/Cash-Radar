@@ -78,6 +78,7 @@ class _PendingNotificationsDialogState
       );
     }
     ref.invalidate(pendingNotificationsProvider(widget.owner));
+    ref.invalidate(notificationCategorySuggestionsProvider(widget.owner));
     ref.invalidate(matchedNotificationsProvider(widget.owner));
   }
 
@@ -100,6 +101,9 @@ class _PendingNotificationsDialogState
     } else {
       await waitForRefresh([
         ref.refresh(pendingNotificationsProvider(widget.owner).future),
+        ref.refresh(
+          notificationCategorySuggestionsProvider(widget.owner).future,
+        ),
       ]);
     }
   }
@@ -390,6 +394,12 @@ class _PendingNotificationsDialogState
 
   Widget _notificationTile(PendingNotification item) {
     final theme = Theme.of(context);
+    final category = _showMatched
+        ? null
+        : ref
+              .watch(notificationCategorySuggestionsProvider(widget.owner))
+              .asData
+              ?.value[item.id];
     final kind = switch (item.kind) {
       'pre_purchase' => 'Холд',
       'pre_purchase_completion' => 'Завершение холда',
@@ -478,6 +488,11 @@ class _PendingNotificationsDialogState
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (category != null)
+                Text(
+                  '${category.categoryName} · ${category.sourceLabel}',
+                  style: theme.textTheme.bodySmall,
+                ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 12,

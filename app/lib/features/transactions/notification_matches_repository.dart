@@ -4,6 +4,22 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/postgrest_pages.dart';
 import 'transactions_repository.dart';
 
+class NotificationCategorySuggestion {
+  NotificationCategorySuggestion.fromJson(Map<String, dynamic> row)
+    : eventId = row['event_id'] as String,
+      categoryId = row['category_id'] as String,
+      categoryName = row['category_name'] as String,
+      source = row['source'] as String;
+
+  final String eventId, categoryId, categoryName, source;
+
+  String get sourceLabel => switch (source) {
+    'rule' || 'delivery' => 'правило',
+    'ai' => 'Gemini',
+    _ => 'сохранённое соответствие',
+  };
+}
+
 class NotificationMatch {
   NotificationMatch.fromJson(Map<String, dynamic> row)
     : id = row['id'] as String,
@@ -33,6 +49,17 @@ class NotificationMatchesRepository {
   NotificationMatchesRepository(this.client);
 
   final SupabaseClient client;
+
+  Future<Map<String, NotificationCategorySuggestion>>
+  categorySuggestions() async {
+    final rows = await client.rpc<PostgrestList>(
+      'notification_category_suggestions',
+    );
+    return {
+      for (final row in rows)
+        row['event_id'] as String: NotificationCategorySuggestion.fromJson(row),
+    };
+  }
 
   Future<List<PendingNotification>> loadMatched(String userId) async {
     if (userId.isEmpty) return [];
@@ -69,9 +96,12 @@ class NotificationMatchesRepository {
     String accountId,
     String categoryId, {
     bool allowDuplicate = false,
+    bool suggested = false,
   }) async {
     await client.rpc(
-      'create_notification_transaction',
+      suggested
+          ? 'create_notification_transaction_suggested'
+          : 'create_notification_transaction',
       params: {
         'p_event_id': eventId,
         'p_account_id': accountId,
@@ -120,6 +150,18 @@ final notificationMatchesRepositoryProvider =
     Provider<NotificationMatchesRepository>(
       (ref) => NotificationMatchesRepository(Supabase.instance.client),
       dependencies: const [],
+    );
+
+final notificationCategorySuggestionsProvider = FutureProvider.autoDispose
+    .family<Map<String, NotificationCategorySuggestion>, String>(
+      (ref, owner) async {
+        if (owner.isEmpty) return {};
+        return ref
+            .watch(notificationMatchesRepositoryProvider)
+            .categorySuggestions();
+      },
+      dependencies: [notificationMatchesRepositoryProvider],
+      retry: (_, _) => null,
     );
 
 final matchedNotificationsProvider = FutureProvider.autoDispose
