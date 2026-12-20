@@ -38,6 +38,9 @@ class _PendingNotificationsDialogState
   bool _showMatched = false;
   bool _busy = false;
   bool _closing = false;
+  bool _aiBusy = false;
+  String? _aiError;
+  String? _aiMessage;
   PendingNotification? _selected;
   String? _error;
   final _scroll = ScrollController();
@@ -51,6 +54,66 @@ class _PendingNotificationsDialogState
     super.initState();
     _navigation = ref.read(authNavigationProvider);
     _navigation.addListener(_onSessionChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _categorizeWithAi();
+    });
+  }
+
+  Future<void> _categorizeWithAi() async {
+    if (!_sameUser || _aiBusy) return;
+    final repository = ref.read(notificationMatchesRepositoryProvider);
+    setState(() {
+      _aiBusy = true;
+      _aiError = null;
+      _aiMessage = null;
+    });
+    try {
+      if (!await repository.autoAiEnabled(widget.owner) ||
+          !mounted ||
+          !_sameUser) {
+        return;
+      }
+      for (var batch = 0; batch < 4; batch++) {
+        if (!_sameUser) return;
+        final result = await repository.categorizeNotifications(widget.owner);
+        if (!mounted || !_sameUser) return;
+        ref.invalidate(notificationCategorySuggestionsProvider(widget.owner));
+        final changed =
+            (result['rules'] as int? ?? 0) +
+            (result['suggestions'] as int? ?? 0) +
+            (result['unrecognized'] as int? ?? 0);
+        if ((result['missing_categories'] as int? ?? 0) > 0) {
+          setState(
+            () => _aiMessage =
+                'Для некоторых названий нет подходящих категорий. Выберите их вручную.',
+          );
+          break;
+        }
+        if (result['remaining'] != true) break;
+        if (changed == 0 || batch == 3) {
+          setState(
+            () => _aiMessage =
+                'Остались названия для распознавания. Повторите попытку.',
+          );
+          break;
+        }
+      }
+    } on FunctionException catch (e) {
+      if (mounted && _sameUser) {
+        setState(
+          () => _aiError =
+              e.details is Map && (e.details as Map)['error'] is String
+              ? (e.details as Map)['error'] as String
+              : 'Gemini временно недоступен.',
+        );
+      }
+    } catch (_) {
+      if (mounted && _sameUser) {
+        setState(() => _aiError = 'Не удалось выполнить AI-категоризацию.');
+      }
+    } finally {
+      if (mounted && _sameUser && _aiBusy) setState(() => _aiBusy = false);
+    }
   }
 
   void _onSessionChanged() {
@@ -220,6 +283,21 @@ class _PendingNotificationsDialogState
     final mobile = MediaQuery.sizeOf(context).width < 560;
     final content = Column(
       children: [
+        if (_aiBusy || _aiError != null || _aiMessage != null)
+          ListTile(
+            dense: true,
+            title: Text(
+              _aiBusy
+                  ? 'Gemini распознаёт категории…'
+                  : _aiError ?? _aiMessage!,
+            ),
+            trailing: !_aiBusy
+                ? TextButton(
+                    onPressed: _categorizeWithAi,
+                    child: const Text('Повторить'),
+                  )
+                : null,
+          ),
         if (!widget.asPage)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),

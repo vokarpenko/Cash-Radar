@@ -1,5 +1,5 @@
 -- Suggestions are computed from the same rules as imports, without inventing an MCC.
-create function public.notification_category_suggestions()
+create or replace function public.notification_category_suggestions()
 returns table(event_id uuid, category_id uuid, category_name text, source text)
 language sql stable security definer set search_path='' as $$
  select n.id, c.id, c.name, e.source
@@ -22,7 +22,7 @@ grant execute on function public.notification_category_suggestions() to authenti
 
 -- A suggestion can become stale while the form is open. Never silently save it
 -- after the matching rule or the category has changed.
-create function public.create_notification_transaction_suggested(
+create or replace function public.create_notification_transaction_suggested(
  p_event_id uuid,p_account_id uuid,p_category_id uuid,p_allow_duplicate boolean default false
 ) returns uuid language plpgsql security definer set search_path='' as $$
 begin

@@ -111,6 +111,24 @@ class WalletBankAccounts extends TransactionTestAccounts {
 }
 
 class MemoryNotificationMatches implements NotificationMatchesRepository {
+  bool autoAi = false;
+  bool failAutoAi = false;
+  int autoAiCalls = 0;
+  @override
+  Future<bool> autoAiEnabled(String owner) async => autoAi;
+  @override
+  Future<Map<String, dynamic>> categorizeNotifications(String owner) async {
+    autoAiCalls++;
+    if (failAutoAi) throw StateError('offline');
+    return {
+      'rules': 0,
+      'suggestions': 0,
+      'unrecognized': 0,
+      'missing_categories': 0,
+      'remaining': false,
+    };
+  }
+
   Completer<Map<String, NotificationCategorySuggestion>>? pendingSuggestions;
   @override
   Future<Map<String, NotificationCategorySuggestion>>
@@ -1184,6 +1202,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(matches.createdAccount, 'a1');
     expect(matches.createdCategory, 'food');
+  });
+
+  testWidgets('AI failure allows retry and manual notification creation', (
+    tester,
+  ) async {
+    matches.autoAi = true;
+    matches.failAutoAi = true;
+    repository.pending.add(
+      const PendingNotification(
+        id: 'event-ai-offline',
+        source: 'wallet',
+        kind: 'purchase',
+        amount: '42.00',
+        currency: 'AMD',
+        merchant: 'SYNTHETICSHOP',
+        cardLast4: '1111',
+        occurredAt: '2026-11-17T12:00:00Z',
+        timeSource: 'notification',
+      ),
+    );
+    await open(
+      tester,
+      size: const Size(390, 800),
+      accounts: NotificationTestAccounts(),
+    );
+    await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+    await tester.pumpAndSettle();
+    expect(matches.autoAiCalls, 1);
+    expect(find.text('Не удалось выполнить AI-категоризацию.'), findsOneWidget);
+    matches.failAutoAi = false;
+    await tester.tap(find.text('Повторить'));
+    await tester.pumpAndSettle();
+    expect(matches.autoAiCalls, 2);
+    expect(find.byTooltip('Создать операцию'), findsOneWidget);
   });
 
   testWidgets('keeps a manual category when a suggestion arrives later', (

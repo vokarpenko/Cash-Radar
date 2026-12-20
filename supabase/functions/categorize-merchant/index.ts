@@ -96,12 +96,18 @@ Deno.serve(async (req) => {
     } catch {
       throw new Problem(400, "Некорректный запрос.");
     }
+    const notificationAuto = body?.notification_auto === true;
     if (
-      !body || typeof body !== "object" || typeof body.batch_id !== "string" ||
-      !uuid.test(body.batch_id) || !Array.isArray(body.groups) ||
-      !body.groups.length || body.groups.length > MAX_GROUPS
+      !notificationAuto && (
+        !body || typeof body !== "object" ||
+        typeof body.batch_id !== "string" ||
+        !uuid.test(body.batch_id) || !Array.isArray(body.groups) ||
+        !body.groups.length || body.groups.length > MAX_GROUPS
+      )
     ) throw new Problem(400, "Выберите до 25 названий.");
-    const selected = body.groups as Array<Record<string, unknown>>;
+    const selected = notificationAuto
+      ? []
+      : body.groups as Array<Record<string, unknown>>;
     if (
       selected.some((x) =>
         !x || typeof x.group_id !== "string" || !groupId.test(x.group_id) ||
@@ -118,29 +124,70 @@ Deno.serve(async (req) => {
       token = undefined;
       throw new Problem(429, "Запрос уже выполняется. Повторите позже.");
     }
-    const candidates = await fetch(`${url}/rest/v1/rpc/ai_import_candidates`, {
-      method: "POST",
-      headers: {
-        apikey: anon,
-        Authorization: authorization,
-        "Content-Type": "application/json",
+    const candidates = await fetch(
+      `${url}/rest/v1/rpc/${
+        notificationAuto ? "ai_notification_candidates" : "ai_import_candidates"
+      }`,
+      {
+        method: "POST",
+        headers: {
+          apikey: anon,
+          Authorization: authorization,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(
+          notificationAuto ? {} : { p_batch_id: body.batch_id },
+        ),
       },
-      body: JSON.stringify({ p_batch_id: body.batch_id }),
-    });
+    );
     if (!candidates.ok) throw new Problem(403, "Импорт недоступен.");
     const rows = await candidates.json();
     if (!Array.isArray(rows)) {
       throw new Problem(503, "Не удалось проверить импорт.");
     }
-    const groups: Group[] = selected.map((selection) => {
-      const row = rows.find((r: Record<string, unknown>) =>
-        r.group_id === selection.group_id && r.merchant === selection.merchant
-      );
-      if (!row || !["income", "expense"].includes(row.kind)) {
-        throw new Problem(409, "Список изменился. Проверьте названия ещё раз.");
-      }
-      return { groupId: row.group_id, merchant: row.merchant, kind: row.kind };
-    });
+    const groups: Group[] = notificationAuto
+      ? rows.map((row: Record<string, unknown>) => {
+        if (
+          typeof row.group_id !== "string" || !groupId.test(row.group_id) ||
+          typeof row.merchant !== "string" ||
+          !["income", "expense"].includes(row.kind as string)
+        ) {
+          throw new Problem(503, "Не удалось проверить названия.");
+        }
+        return {
+          groupId: row.group_id,
+          merchant: row.merchant,
+          kind: row.kind as Group["kind"],
+        };
+      })
+      : selected.map((selection) => {
+        const row = rows.find((r: Record<string, unknown>) =>
+          r.group_id === selection.group_id && r.merchant === selection.merchant
+        );
+        if (!row || !["income", "expense"].includes(row.kind)) {
+          throw new Problem(
+            409,
+            "Список изменился. Проверьте названия ещё раз.",
+          );
+        }
+        return {
+          groupId: row.group_id,
+          merchant: row.merchant,
+          kind: row.kind,
+        };
+      });
+    if (!groups.length) {
+      return reply({
+        rules: 0,
+        suggestions: 0,
+        unrecognized: 0,
+        missing_categories: 0,
+        remaining: false,
+      });
+    }
+    if (groups.length > MAX_GROUPS) {
+      throw new Problem(503, "Слишком много названий.");
+    }
     const gateRpc = async (name: string, model: string): Promise<unknown> => {
       const result = await fetch(`${url}/rest/v1/rpc/${name}`, {
         method: "POST",
@@ -165,24 +212,33 @@ Deno.serve(async (req) => {
       },
     };
     const result = await queryGemini(key, groups, fetch, gate);
-    const save = await fetch(`${url}/rest/v1/rpc/ai_store_results`, {
-      method: "POST",
-      headers: serviceHeaders,
-      body: JSON.stringify({
-        p_user: userId,
-        p_batch: body.batch_id,
-        p_token: token,
-        p_results: result.suggestions,
-        p_model: result.model,
-      }),
-    });
+    const save = await fetch(
+      `${url}/rest/v1/rpc/${
+        notificationAuto ? "ai_store_notification_results" : "ai_store_results"
+      }`,
+      {
+        method: "POST",
+        headers: serviceHeaders,
+        body: JSON.stringify({
+          p_user: userId,
+          ...(notificationAuto ? {} : { p_batch: body.batch_id }),
+          p_token: token,
+          p_results: result.suggestions,
+          p_model: result.model,
+        }),
+      },
+    );
     if (!save.ok) {
       throw new Problem(
         503,
         "Не удалось сохранить результат. Повторите позже.",
       );
     }
-    return reply({ ...await save.json(), model: result.model });
+    return reply({
+      ...await save.json(),
+      model: result.model,
+      remaining: notificationAuto && groups.length === MAX_GROUPS,
+    });
   } catch (error) {
     if (error instanceof Problem) {
       return reply({ error: error.message }, error.status);

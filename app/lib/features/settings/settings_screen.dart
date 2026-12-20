@@ -14,6 +14,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../config/app_config.dart';
 import '../notifications/notification_bridge.dart';
 import '../transactions/armenian_translation.dart';
+import '../transactions/notification_matches_repository.dart';
 import '../auth/local_lock.dart';
 import '../auth/auth_service.dart';
 import '../auth/fast_login.dart';
@@ -56,7 +57,54 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   bool _signingOut = false;
   bool _saving = false;
   bool _notificationBusy = false;
+  bool _notificationAiBusy = false;
   NotificationCollectorStatus? _notificationStatus;
+
+  Future<void> _setNotificationAi(String owner, bool enabled) async {
+    if (enabled) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Автоматическая категоризация Gemini'),
+          content: const Text(
+            'При открытии уведомлений в Google автоматически отправляются подходящие названия и типы операций. Суммы, даты, номера карт, счета и полный текст уведомлений отдельно не передаются. Название само может содержать имя или другие личные сведения: фильтр не гарантирует их отсутствие. Google может использовать запросы бесплатного тарифа для улучшения сервисов.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Включить'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true ||
+          !mounted ||
+          ref.read(authNavigationProvider).userId != owner) {
+        return;
+      }
+    }
+    setState(() => _notificationAiBusy = true);
+    try {
+      await ref
+          .read(notificationMatchesRepositoryProvider)
+          .setAutoAiEnabled(owner, enabled);
+      ref.invalidate(notificationAutoAiEnabledProvider(owner));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Не удалось изменить настройку Gemini.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _notificationAiBusy = false);
+    }
+  }
 
   @override
   void initState() {
@@ -537,6 +585,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     ),
                   ],
                   if (section == SettingsSection.notifications) ...[
+                    if (translationOwner != null)
+                      ref
+                          .watch(
+                            notificationAutoAiEnabledProvider(translationOwner),
+                          )
+                          .when(
+                            loading: () => const ListTile(
+                              title: Text('Автокатегоризация Gemini'),
+                              subtitle: Text('Загрузка настройки…'),
+                            ),
+                            error: (_, _) => ListTile(
+                              title: const Text('Автокатегоризация Gemini'),
+                              subtitle: const Text(
+                                'Не удалось загрузить настройку.',
+                              ),
+                              trailing: TextButton(
+                                onPressed: () => ref.invalidate(
+                                  notificationAutoAiEnabledProvider(
+                                    translationOwner,
+                                  ),
+                                ),
+                                child: const Text('Повторить'),
+                              ),
+                            ),
+                            data: (enabled) => SwitchListTile(
+                              title: const Text('Автокатегоризация Gemini'),
+                              subtitle: const Text(
+                                'Отправлять подходящие названия и типы операций в Google при открытии уведомлений. Фильтр не гарантирует отсутствие личных данных.',
+                              ),
+                              value: enabled,
+                              onChanged: _notificationAiBusy
+                                  ? null
+                                  : (value) => _setNotificationAi(
+                                      translationOwner,
+                                      value,
+                                    ),
+                            ),
+                          ),
                     if (NotificationBridge.supported) ...[
                       ListTile(
                         leading: const Icon(

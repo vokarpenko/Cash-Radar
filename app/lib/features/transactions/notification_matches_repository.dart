@@ -50,6 +50,35 @@ class NotificationMatchesRepository {
 
   final SupabaseClient client;
 
+  Future<bool> autoAiEnabled(String owner) async {
+    final profile = await client
+        .from('profiles')
+        .select('notification_auto_ai')
+        .eq('id', owner)
+        .single();
+    return profile['notification_auto_ai'] as bool;
+  }
+
+  Future<void> setAutoAiEnabled(String owner, bool enabled) async {
+    await client
+        .from('profiles')
+        .update({'notification_auto_ai': enabled})
+        .eq('id', owner);
+  }
+
+  Future<Map<String, dynamic>> categorizeNotifications(String owner) async {
+    final session = client.auth.currentSession;
+    if (session == null || session.user.id != owner) {
+      throw StateError('Session changed');
+    }
+    final response = await client.functions.invoke(
+      'categorize-merchant',
+      headers: {'Authorization': 'Bearer ${session.accessToken}'},
+      body: {'notification_auto': true},
+    );
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<Map<String, NotificationCategorySuggestion>>
   categorySuggestions() async {
     final rows = await client.rpc<PostgrestList>(
@@ -160,6 +189,17 @@ final notificationCategorySuggestionsProvider = FutureProvider.autoDispose
             .watch(notificationMatchesRepositoryProvider)
             .categorySuggestions();
       },
+      dependencies: [notificationMatchesRepositoryProvider],
+      retry: (_, _) => null,
+    );
+
+final notificationAutoAiEnabledProvider = FutureProvider.autoDispose
+    .family<bool, String>(
+      (ref, owner) => owner.isEmpty
+          ? false
+          : ref
+                .watch(notificationMatchesRepositoryProvider)
+                .autoAiEnabled(owner),
       dependencies: [notificationMatchesRepositoryProvider],
       retry: (_, _) => null,
     );
