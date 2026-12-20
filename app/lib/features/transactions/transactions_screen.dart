@@ -1141,8 +1141,18 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         );
         final theme = Theme.of(dialogContext);
         return AdaptiveFormDialog(
-          title: const Text('Детали операции'),
+          title: Row(
+            children: [
+              const Expanded(child: Text('Детали операции')),
+              IconButton(
+                tooltip: 'Закрыть',
+                onPressed: () => Navigator.pop(dialogContext),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
           width: 460,
+          pinActionsToBottom: true,
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -1191,30 +1201,66 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ],
           ),
           actions: [
-            if (canEdit) ...[
-              TextButton.icon(
-                onPressed: () =>
-                    Navigator.pop(dialogContext, _TransactionAction.edit),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Изменить'),
-              ),
-              TextButton.icon(
-                onPressed: () =>
-                    Navigator.pop(dialogContext, _TransactionAction.delete),
-                icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Удалить'),
-              ),
-            ],
-            if (groupId != null && !_busy.contains(item.id))
-              TextButton.icon(
-                onPressed: () =>
-                    Navigator.pop(dialogContext, _TransactionAction.unlink),
-                icon: const Icon(Icons.link_off, size: 18),
-                label: const Text('Разъединить'),
-              ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Закрыть'),
+            Builder(
+              builder: (context) {
+                final width = (MediaQuery.sizeOf(context).width - 48).clamp(
+                  0.0,
+                  412.0,
+                );
+                final columns =
+                    width >= 300 * MediaQuery.textScalerOf(context).scale(1)
+                    ? 2
+                    : 1;
+                final buttonWidth = columns == 1 ? width : (width - 12) / 2;
+                return SizedBox(
+                  width: width,
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      if (canEdit) ...[
+                        SizedBox(
+                          width: buttonWidth,
+                          child: FilledButton.tonalIcon(
+                            onPressed: () => Navigator.pop(
+                              dialogContext,
+                              _TransactionAction.edit,
+                            ),
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: const Text('Изменить'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: buttonWidth,
+                          child: OutlinedButton.icon(
+                            onPressed: () => Navigator.pop(
+                              dialogContext,
+                              _TransactionAction.delete,
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: theme.colorScheme.error,
+                            ),
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            label: const Text('Удалить'),
+                          ),
+                        ),
+                      ],
+                      if (groupId != null && !_busy.contains(item.id))
+                        SizedBox(
+                          width: buttonWidth,
+                          child: OutlinedButton.icon(
+                            onPressed: () => Navigator.pop(
+                              dialogContext,
+                              _TransactionAction.unlink,
+                            ),
+                            icon: const Icon(Icons.link_off, size: 18),
+                            label: const Text('Разъединить'),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
           ],
         );

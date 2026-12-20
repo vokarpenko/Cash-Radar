@@ -79,12 +79,14 @@ class AdaptiveFormDialog extends StatelessWidget {
     required this.width,
     required this.body,
     required this.actions,
+    this.pinActionsToBottom = false,
     super.key,
   });
 
   final Widget title, body;
   final double width;
   final List<Widget> actions;
+  final bool pinActionsToBottom;
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +100,36 @@ class AdaptiveFormDialog extends StatelessWidget {
         final physics = controller == null
             ? null
             : const AlwaysScrollableScrollPhysics();
+        if (pinActionsToBottom && controller != null && !compact) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 16, 12),
+                child: DefaultTextStyle.merge(
+                  style: Theme.of(context).textTheme.titleLarge,
+                  child: title,
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: controller,
+                  physics: physics,
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                  child: body,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: actions,
+                ),
+              ),
+            ],
+          );
+        }
         if (!compact) {
           return AlertDialog(
             title: title,
