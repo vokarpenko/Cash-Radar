@@ -6,6 +6,7 @@ import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
 import '../../widgets/currency_selector.dart';
+import '../../widgets/compact_option_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
@@ -506,26 +507,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           ListTile(
                             leading: const Icon(Icons.language),
                             title: const Text('Язык перевода'),
-                            trailing: DropdownButton<String>(
+                            trailing: CompactOptionSelector(
                               value: translations.language,
-                              underline: const SizedBox.shrink(),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'en',
-                                  child: Text('Английский'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'ru',
-                                  child: Text('Русский'),
-                                ),
-                              ],
+                              label: 'Язык перевода',
+                              options: const {
+                                'en': 'Английский',
+                                'ru': 'Русский',
+                              },
                               onChanged: translationOwner == null
                                   ? null
-                                  : (value) {
-                                      if (value != null) {
-                                        translations.setLanguage(value);
-                                      }
-                                    },
+                                  : translations.setLanguage,
                             ),
                           ),
                         ],

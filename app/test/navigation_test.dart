@@ -137,13 +137,30 @@ void main() {
     await tester.tap(find.text('Основные'));
     await tester.pumpAndSettle();
     expect(find.text('Перевод армянских описаний'), findsOneWidget);
-    await tester.tap(find.text('Английский'));
+    await tester.tap(find.text('EN'));
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.widgetWithText(MenuItemButton, 'Английский'),
+        matching: find.byIcon(Icons.check_circle),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Русский').last);
     await tester.pumpAndSettle();
     expect(
       prefs.getString('cashradar.translate_armenian_language.test-user'),
       'ru',
+    );
+    expect(find.text('RU'), findsOneWidget);
+    await tester.tap(find.text('RU'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.widgetWithText(MenuItemButton, 'Русский'),
+        matching: find.byIcon(Icons.check_circle),
+      ),
+      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
   });
