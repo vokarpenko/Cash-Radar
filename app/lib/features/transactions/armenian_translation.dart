@@ -287,56 +287,39 @@ class _TranslatedOperationTitleState
               )
             : widget.original;
         final hasTranslation = translated != widget.original;
-        final complete = armenianPhrases(
-          widget.original,
-        ).every(controller.translations.containsKey);
-        return Column(
+        return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              showOriginal || !hasTranslation ? widget.original : translated,
-              style: widget.style,
-              maxLines: widget.maxLines,
-              overflow: widget.maxLines == null ? null : TextOverflow.ellipsis,
-            ),
-            if (hasTranslation && complete && !showOriginal)
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    child: Text(
-                      'Переведено · ${controller.language.toUpperCase()}',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ),
-                ),
+            Expanded(
+              child: Text(
+                showOriginal || !hasTranslation ? widget.original : translated,
+                style: widget.style,
+                maxLines: widget.maxLines,
+                overflow: widget.maxLines == null
+                    ? null
+                    : TextOverflow.ellipsis,
               ),
+            ),
             if (hasTranslation)
-              TextButton.icon(
+              IconButton(
                 onPressed: () => setState(() => showOriginal = !showOriginal),
+                tooltip: showOriginal
+                    ? 'Показать перевод'
+                    : 'Показать оригинал',
                 icon: Icon(
                   showOriginal ? Icons.translate : Icons.short_text,
-                  size: 16,
+                  size: 18,
                 ),
-                label: Text(
-                  showOriginal ? 'Показать перевод' : 'Показать оригинал',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
                 ),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(32, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
+                visualDensity: VisualDensity.compact,
               ),
           ],
         );

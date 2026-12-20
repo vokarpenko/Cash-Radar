@@ -55,12 +55,20 @@ void main() {
       ),
     );
     expect(find.text('Payment · SHOP'), findsOneWidget);
-    expect(find.text('Переведено · EN'), findsOneWidget);
-    await tester.tap(find.text('Показать оригинал'));
+    expect(find.text('Переведено · EN'), findsNothing);
+    expect(
+      tester.getSize(find.byType(TranslatedOperationTitle)).height,
+      lessThanOrEqualTo(32),
+    );
+    expect(
+      tester.getTopLeft(find.byTooltip('Показать оригинал')).dx,
+      greaterThan(tester.getTopLeft(find.text('Payment · SHOP')).dx),
+    );
+    await tester.tap(find.byTooltip('Показать оригинал'));
     await tester.pump();
     expect(find.text('Վճարում · SHOP'), findsOneWidget);
     expect(find.text('Переведено · EN'), findsNothing);
-    await tester.tap(find.text('Показать перевод'));
+    await tester.tap(find.byTooltip('Показать перевод'));
     await tester.pump();
     expect(find.text('Payment · SHOP'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
