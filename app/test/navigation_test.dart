@@ -191,7 +191,7 @@ void main() {
     expect(tester.getRect(bar), const Rect.fromLTWH(0, 0, 240, 600));
     expect(tester.getTopLeft(row('Обзор')), const Offset(16, 88));
     expect(tester.getSize(row('Обзор')).width, 208);
-    expect(tester.getBottomLeft(row('Тёмная тема')).dy, 580);
+    expect(tester.getBottomLeft(row('Настройки')).dy, 580);
     expect(background('Обзор').color, const Color(0xffffd600));
     expect(background('Счета').color, Colors.transparent);
     expect(
@@ -199,7 +199,7 @@ void main() {
       Colors.black.withValues(alpha: .04),
     );
     final buttons = find.descendant(of: bar, matching: find.byType(InkWell));
-    expect(buttons, findsNWidgets(7));
+    expect(buttons, findsNWidgets(6));
     for (final button in tester.widgetList<InkWell>(buttons)) {
       expect(button.mouseCursor, SystemMouseCursors.click);
     }
@@ -208,18 +208,10 @@ void main() {
     expect(item('CashRadar'), findsOneWidget);
     expect(item('CR'), findsOneWidget);
     expect(item('Настройки'), findsOneWidget);
-    expect(item('Тёмная тема'), findsOneWidget);
+    expect(item('Тёмная тема'), findsNothing);
     for (final tab in AppTab.values) {
       expect(item(tab.label), findsOneWidget);
     }
-    await tester.tap(item('Тёмная тема'));
-    await tester.pumpAndSettle();
-    expect(item('Светлая тема'), findsOneWidget);
-    expect(Theme.of(tester.element(bar)).brightness, Brightness.dark);
-    expect(
-      tester.widget<InkWell>(row('Счета')).hoverColor,
-      Colors.white.withValues(alpha: .06),
-    );
     expect(find.byType(DashboardScreen), findsOneWidget);
     await tester.tap(item('Операции'));
     await tester.pumpAndSettle();
@@ -231,6 +223,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Управление приложением и доступом'), findsOneWidget);
     expect(tester.widget<DesktopSidebar>(bar).selected, isNull);
+    await tester.tap(find.text('Тёмная тема'));
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(bar)).brightness, Brightness.dark);
+    expect(
+      tester.widget<InkWell>(row('Счета')).hoverColor,
+      Colors.white.withValues(alpha: .06),
+    );
     await tester.tap(item('Обзор'));
     await tester.pumpAndSettle();
     expect(find.byType(DashboardScreen), findsOneWidget);
@@ -454,15 +453,12 @@ void main() {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     final sidebar = find.byType(DesktopSidebar);
-    final theme = find.text('Тёмная тема');
-    expect(theme.hitTestable(), findsNothing);
+    final settings = find.text('Настройки');
+    expect(settings.hitTestable(), findsNothing);
     await tester.drag(sidebar, const Offset(0, -320));
     await tester.pumpAndSettle();
-    expect(theme.hitTestable(), findsOneWidget);
-    await tester.tap(theme);
-    await tester.pumpAndSettle();
-    expect(find.text('Светлая тема').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('Настройки'));
+    expect(settings.hitTestable(), findsOneWidget);
+    await tester.tap(settings);
     await tester.pumpAndSettle();
     expect(find.text('Управление приложением и доступом'), findsOneWidget);
   });
@@ -602,6 +598,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Управление приложением и доступом'), findsOneWidget);
     expect(find.byType(FloatingNavBar), findsNothing);
+    await tester.tap(find.text('Основные'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Тёмная тема'));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.text('Тёмная тема'))).brightness,
+      Brightness.dark,
+    );
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Категории и правила'));
     await tester.pumpAndSettle();
     expect(find.text('Правила категорий'), findsOneWidget);

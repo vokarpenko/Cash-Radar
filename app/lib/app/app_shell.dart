@@ -9,7 +9,6 @@ import 'auth_navigation.dart';
 import 'desktop_sidebar.dart';
 import 'floating_nav_bar.dart';
 import 'main_scroll_area.dart';
-import 'theme_preference.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.shell, required this.branches});
@@ -55,7 +54,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         !settings &&
         !statement &&
         MediaQuery.viewInsetsOf(context).bottom == 0;
-    final darkMode = ref.watch(appDarkModeProvider);
     void openSettings() {
       if (settings) {
         if (RulesSection.pageTitle(path) != null) context.go('/settings');
@@ -74,13 +72,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         tooltip: 'Настройки',
         icon: const Icon(Icons.settings_outlined),
         onPressed: openSettings,
-      ),
-      IconButton(
-        tooltip: darkMode ? 'Светлая тема' : 'Тёмная тема',
-        onPressed: () => ref.read(appDarkModeProvider.notifier).toggle(),
-        icon: Icon(
-          darkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-        ),
       ),
     ];
     final auth = ref.watch(authNavigationProvider);

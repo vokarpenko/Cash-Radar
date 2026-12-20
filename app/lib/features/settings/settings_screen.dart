@@ -1,6 +1,7 @@
 import '../../app/app_navigation.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../app/main_scroll_area.dart';
+import '../../app/theme_preference.dart';
 import '../../shared/mobile_refresh.dart';
 import '../../shared/loading_skeleton.dart';
 import '../../shared/adaptive_dialog.dart';
@@ -22,7 +23,7 @@ import 'categories_dialog.dart';
 import 'currency_repository.dart';
 
 enum SettingsSection {
-  general('Основные', 'Валюта сводки', Icons.tune),
+  general('Основные', 'Валюта сводки и тема', Icons.tune),
   categories(
     'Категории и правила',
     'Категории и автоматическая обработка',
@@ -427,6 +428,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               child: Column(
                 children: [
                   if (section == SettingsSection.general) ...[
+                    SwitchListTile(
+                      secondary: const Icon(Icons.dark_mode_outlined),
+                      title: const Text('Тёмная тема'),
+                      value: ref.watch(appDarkModeProvider),
+                      onChanged: (_) =>
+                          ref.read(appDarkModeProvider.notifier).toggle(),
+                    ),
+                    const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.currency_exchange),
                       title: const Text('Основная валюта'),

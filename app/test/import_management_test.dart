@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/app/desktop_sidebar.dart';
 import 'package:cash_radar/app/floating_nav_bar.dart';
+import 'package:cash_radar/app/theme_preference.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/imports/import_filters.dart';
 import 'package:cash_radar/features/imports/import_repository.dart';
@@ -462,7 +463,9 @@ void main() {
       );
       imports.prepared = true;
       await open(tester, mobile: true);
-      await tester.tap(find.byTooltip('Тёмная тема'));
+      await ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      ).read(appDarkModeProvider.notifier).toggle();
       await tester.pumpAndSettle();
       expect(
         Theme.of(tester.element(find.text('История'))).brightness,

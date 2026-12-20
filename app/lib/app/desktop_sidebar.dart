@@ -1,14 +1,12 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_navigation.dart';
-import 'theme_preference.dart';
 
 const _yellow = Color(0xffffd600);
 const _ink = Color(0xff1c1c1e);
 
-class DesktopSidebar extends ConsumerWidget {
+class DesktopSidebar extends StatelessWidget {
   const DesktopSidebar({
     super.key,
     required this.selected,
@@ -22,7 +20,7 @@ class DesktopSidebar extends ConsumerWidget {
   final VoidCallback onSettings;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final border = dark ? const Color(0xff2c2c2e) : const Color(0xffe5e5ea);
     return SizedBox(
@@ -65,15 +63,6 @@ class DesktopSidebar extends ConsumerWidget {
                           label: 'Настройки',
                           selected: selected == null,
                           onTap: onSettings,
-                        ),
-                        const SizedBox(height: 6),
-                        _SidebarItem(
-                          icon: dark
-                              ? CupertinoIcons.sun_max
-                              : CupertinoIcons.moon,
-                          label: dark ? 'Светлая тема' : 'Тёмная тема',
-                          onTap: () =>
-                              ref.read(appDarkModeProvider.notifier).toggle(),
                         ),
                       ],
                     ),
