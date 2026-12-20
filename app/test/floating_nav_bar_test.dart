@@ -122,6 +122,22 @@ void main() {
       );
       await tester.pumpAndSettle();
       checkSlots();
+      for (final label in labels) {
+        await tester.tap(find.byTooltip(label));
+        await tester.pumpAndSettle();
+        final outline = (decoration.shape as StadiumBorder).getOuterPath(
+          tester.getRect(pill),
+        );
+        final caption = tester.getRect(find.text(label));
+        for (final point in [
+          caption.topLeft,
+          caption.topRight,
+          caption.bottomLeft,
+          caption.bottomRight,
+        ]) {
+          expect(outline.contains(point), isTrue, reason: '$label at $width');
+        }
+      }
       expect(tester.takeException(), isNull);
     });
   }

@@ -170,21 +170,24 @@ class _NavItem extends StatelessWidget {
                 SizedBox(
                   width: double.infinity,
                   height: labelHeight,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      tab.label,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.visible,
-                      style: TextStyle(
-                        color: foreground,
-                        fontSize: fontSize,
-                        height: lineHeight,
-                        letterSpacing: -0.2,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        tab.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        style: TextStyle(
+                          color: foreground,
+                          fontSize: fontSize,
+                          height: lineHeight,
+                          letterSpacing: -0.2,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
