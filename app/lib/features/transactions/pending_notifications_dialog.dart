@@ -16,6 +16,7 @@ import '../accounts/money.dart';
 import 'notification_matches_repository.dart';
 import 'notification_transaction_form.dart';
 import 'transactions_repository.dart';
+import 'armenian_translation.dart';
 
 class PendingNotificationsDialog extends ConsumerStatefulWidget {
   const PendingNotificationsDialog({
@@ -462,8 +463,9 @@ class _PendingNotificationsDialogState
                     ),
                   ],
                   Expanded(
-                    child: Text(
-                      item.merchant,
+                    child: TranslatedOperationTitle(
+                      key: ValueKey(item.id),
+                      original: item.merchant,
                       style: theme.textTheme.titleSmall,
                     ),
                   ),

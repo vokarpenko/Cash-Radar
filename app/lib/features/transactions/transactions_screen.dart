@@ -18,6 +18,7 @@ import 'pending_notifications_dialog.dart';
 import 'notification_matches_repository.dart';
 import '../transfers/transfers_repository.dart';
 import 'transactions_repository.dart';
+import 'armenian_translation.dart';
 
 enum _TransactionAction { edit, delete, unlink }
 
@@ -442,8 +443,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final translations = ref.watch(armenianTranslationProvider);
+    translations.configure(_userId);
     final transactions = ref.watch(transactionsProvider);
     final pending = ref.watch(pendingNotificationsProvider(_userId ?? ''));
+    final allDescriptions = [
+      ...?transactions.asData?.value.map((item) => item.description),
+      ...?pending.asData?.value.map((item) => item.merchant),
+    ];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) translations.addTexts(allDescriptions);
+    });
     final pendingCount = pending.asData?.value.length ?? 0;
     final notificationLabel = pendingCount == 0 ? '' : ' ($pendingCount)';
     return MobileRefresh(
@@ -515,6 +525,36 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     label: const Text('Добавить операцию'),
                   ),
               ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: AnimatedBuilder(
+              animation: translations,
+              builder: (context, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Переводить с MyMemory'),
+                    subtitle: const Text(
+                      'Армянские фрагменты на английский · оригинал доступен',
+                    ),
+                    value: translations.enabled,
+                    onChanged: _userId == null
+                        ? null
+                        : (value) {
+                            translations.setEnabled(value);
+                            if (value) translations.addTexts(allDescriptions);
+                          },
+                  ),
+                  if (translations.failed && translations.enabled)
+                    TextButton.icon(
+                      onPressed: translations.retry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Не удалось перевести. Повторить'),
+                    ),
+                ],
+              ),
             ),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -954,10 +994,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                _description(item),
+                              TranslatedOperationTitle(
+                                key: ValueKey(item.id),
+                                original: _description(item),
                                 maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleMedium,
                               ),
                               if (!inlineAmount) ...[

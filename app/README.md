@@ -9,3 +9,5 @@ CashRadar ведёт счета, операции и бюджеты. Прило�
 - [Аналитика и бюджеты](../docs/analytics_and_budgets.md)
 - [Android-уведомления и их сопоставление с выпиской](../docs/android_notifications.md)
 - [Gmail-импорт](../docs/gmail_collector.md)
+
+Перевод армянских фрагментов названий операций выполняется через [MyMemory](https://mymemory.translated.net/).
