@@ -38,6 +38,7 @@ export function splitPhrase(phrase: string): string[] {
 export async function translatePhrase(
   phrase: string,
   email: string,
+  target: "en" | "ru" = "en",
   request: typeof fetch = fetch,
 ): Promise<string> {
   let translated = "";
@@ -48,7 +49,7 @@ export async function translatePhrase(
     }
     const params = new URLSearchParams({
       q: piece,
-      langpair: "hy|en",
+      langpair: `hy|${target}`,
       de: email,
     });
     const result = await request(

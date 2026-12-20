@@ -530,31 +530,20 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           SliverToBoxAdapter(
             child: AnimatedBuilder(
               animation: translations,
-              builder: (context, _) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Переводить с MyMemory'),
-                    subtitle: const Text(
-                      'Армянские фрагменты на английский · оригинал доступен',
-                    ),
-                    value: translations.enabled,
-                    onChanged: _userId == null
-                        ? null
-                        : (value) {
-                            translations.setEnabled(value);
-                            if (value) translations.addTexts(allDescriptions);
-                          },
-                  ),
-                  if (translations.failed && translations.enabled)
-                    TextButton.icon(
-                      onPressed: translations.retry,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Не удалось перевести. Повторить'),
-                    ),
-                ],
-              ),
+              builder: (context, _) {
+                if (translations.enabled) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) translations.addTexts(allDescriptions);
+                  });
+                }
+                return translations.failed && translations.enabled
+                    ? TextButton.icon(
+                        onPressed: translations.retry,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Не удалось перевести. Повторить'),
+                      )
+                    : const SizedBox.shrink();
+              },
             ),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 24)),

@@ -66,6 +66,10 @@ Deno.serve(async (req) => {
     if (!validPhrases(body?.phrases)) {
       return reply({ error: "Некорректные фразы." }, 400);
     }
+    const target = body.target_language ?? "en";
+    if (target !== "en" && target !== "ru") {
+      return reply({ error: "Язык перевода не поддерживается." }, 400);
+    }
     const phrases: string[] = body.phrases;
     const serviceHeaders = {
       apikey: service,
@@ -75,7 +79,7 @@ Deno.serve(async (req) => {
     // Process a small group concurrently. Successful results are saved even if
     // another phrase hits a provider quota or times out.
     const results = await Promise.allSettled(
-      phrases.map((phrase) => translatePhrase(phrase, email)),
+      phrases.map((phrase) => translatePhrase(phrase, email, target)),
     );
     const rows = results.flatMap((result, i) =>
       result.status === "fulfilled"
@@ -84,7 +88,11 @@ Deno.serve(async (req) => {
     );
     if (rows.length) {
       const saved = await fetch(
-        `${url}/rest/v1/armenian_translation_cache?on_conflict=user_id,original`,
+        `${url}/rest/v1/${
+          target === "ru"
+            ? "armenian_translation_cache_ru"
+            : "armenian_translation_cache"
+        }?on_conflict=user_id,original`,
         {
           method: "POST",
           headers: { ...serviceHeaders, Prefer: "resolution=merge-duplicates" },
@@ -101,6 +109,7 @@ Deno.serve(async (req) => {
         translated,
       })),
       incomplete: rows.length !== phrases.length,
+      target_language: target,
     });
   } catch {
     return reply({ error: "Не удалось перевести операции." }, 503);

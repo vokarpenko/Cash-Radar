@@ -112,6 +112,42 @@ void main() {
     child: CashRadarApp(auth: auth),
   );
 
+  testOrdinaryWidget('translation language can be changed in mobile settings', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountsRepositoryProvider.overrideWithValue(accounts),
+          currencyRepositoryProvider.overrideWithValue(FakeCurrency()),
+          transactionsRepositoryProvider.overrideWithValue(EmptyTransactions()),
+        ],
+        child: CashRadarApp(auth: auth, themePreferences: prefs),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Настройки'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Основные'));
+    await tester.pumpAndSettle();
+    expect(find.text('Перевод армянских описаний'), findsOneWidget);
+    await tester.tap(find.text('Английский'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Русский').last);
+    await tester.pumpAndSettle();
+    expect(
+      prefs.getString('cashradar.translate_armenian_language.test-user'),
+      'ru',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testOrdinaryWidget('startup waits for session before showing the app', (
     tester,
   ) async {

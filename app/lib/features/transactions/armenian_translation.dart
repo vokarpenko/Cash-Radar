@@ -33,11 +33,55 @@ final armenianTranslationProvider = Provider<ArmenianTranslationController>((
   return controller;
 }, dependencies: [themePreferencesProvider]);
 
+abstract interface class ArmenianTranslationBackend {
+  Future<Map<String, String>> load(String owner, String language);
+  Future<Map<String, dynamic>> translate(List<String> phrases, String language);
+}
+
+class SupabaseArmenianTranslationBackend implements ArmenianTranslationBackend {
+  @override
+  Future<Map<String, String>> load(String owner, String language) async {
+    final table = language == 'ru'
+        ? 'armenian_translation_cache_ru'
+        : 'armenian_translation_cache';
+    final query = Supabase.instance.client
+        .from(table)
+        .select('original,translated')
+        .eq('user_id', owner)
+        .order('original');
+    final rows = await readPostgrestPages(query.range);
+    return {
+      for (final row in rows)
+        row['original'] as String: row['translated'] as String,
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> translate(
+    List<String> phrases,
+    String language,
+  ) async {
+    final response = await Supabase.instance.client.functions.invoke(
+      'translate-armenian',
+      body: {'phrases': phrases, 'target_language': language},
+    );
+    if (response.status != 200 || response.data is! Map) {
+      throw StateError('Translation unavailable');
+    }
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+}
+
 class ArmenianTranslationController extends ChangeNotifier {
-  ArmenianTranslationController(this.preferences);
+  ArmenianTranslationController(
+    this.preferences, {
+    ArmenianTranslationBackend? backend,
+  }) : backend = backend ?? SupabaseArmenianTranslationBackend();
   final SharedPreferences? preferences;
+  final ArmenianTranslationBackend backend;
   String? _owner;
   bool enabled = false;
+  String language = 'en';
   bool loading = false;
   bool failed = false;
   bool _cacheLoaded = false;
@@ -53,6 +97,13 @@ class ArmenianTranslationController extends ChangeNotifier {
     enabled =
         owner != null &&
         (preferences?.getBool('cashradar.translate_armenian.$owner') ?? false);
+    language =
+        preferences?.getString(
+              'cashradar.translate_armenian_language.$owner',
+            ) ==
+            'ru'
+        ? 'ru'
+        : 'en';
     loading = false;
     failed = false;
     _cacheLoaded = false;
@@ -76,6 +127,31 @@ class ArmenianTranslationController extends ChangeNotifier {
       /* Keep the setting for this session. */
     }
     if (value) unawaited(_run());
+  }
+
+  Future<void> setLanguage(String value) async {
+    final owner = _owner;
+    if (owner == null ||
+        (value != 'en' && value != 'ru') ||
+        value == language) {
+      return;
+    }
+    _generation++;
+    language = value;
+    loading = false;
+    failed = false;
+    _cacheLoaded = false;
+    translations.clear();
+    notifyListeners();
+    try {
+      await preferences?.setString(
+        'cashradar.translate_armenian_language.$owner',
+        value,
+      );
+    } catch (_) {
+      // Keep the choice for this session when local storage is unavailable.
+    }
+    if (enabled && _owner == owner && language == value) unawaited(_run());
   }
 
   void addTexts(Iterable<String?> texts) {
@@ -102,20 +178,13 @@ class ArmenianTranslationController extends ChangeNotifier {
     if (loading || !enabled || _owner == null) return;
     final generation = _generation;
     final owner = _owner!;
+    final target = language;
     loading = true;
     try {
-      final client = Supabase.instance.client;
       if (!_cacheLoaded) {
-        final query = client
-            .from('armenian_translation_cache')
-            .select('original,translated')
-            .eq('user_id', owner)
-            .order('original');
-        final rows = await readPostgrestPages(query.range);
+        final rows = await backend.load(owner, target);
         if (_disposed || generation != _generation) return;
-        for (final row in rows) {
-          translations[row['original'] as String] = row['translated'] as String;
-        }
+        translations.addAll(rows);
         _cacheLoaded = true;
         notifyListeners();
       }
@@ -132,14 +201,9 @@ class ArmenianTranslationController extends ChangeNotifier {
           characters += phrase.runes.length;
         }
         if (batch.isEmpty) break;
-        final response = await client.functions.invoke(
-          'translate-armenian',
-          body: {'phrases': batch},
-        );
+        final data = await backend.translate(batch, target);
         if (_disposed || generation != _generation) return;
-        final data = response.data;
-        if (response.status != 200 ||
-            data is! Map ||
+        if (data['target_language'] != target ||
             data['translations'] is! List) {
           throw StateError('Translation unavailable');
         }
@@ -223,6 +287,9 @@ class _TranslatedOperationTitleState
               )
             : widget.original;
         final hasTranslation = translated != widget.original;
+        final complete = armenianPhrases(
+          widget.original,
+        ).every(controller.translations.containsKey);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -232,6 +299,30 @@ class _TranslatedOperationTitleState
               maxLines: widget.maxLines,
               overflow: widget.maxLines == null ? null : TextOverflow.ellipsis,
             ),
+            if (hasTranslation && complete && !showOriginal)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    child: Text(
+                      'Переведено · ${controller.language.toUpperCase()}',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (hasTranslation)
               TextButton.icon(
                 onPressed: () => setState(() => showOriginal = !showOriginal),

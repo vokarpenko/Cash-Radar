@@ -46,7 +46,7 @@ Deno.test("sends Armenian and contact email to MyMemory and returns the translat
     );
   };
   assertEquals(
-    await translatePhrase("Վճարում", "test@example.com", fakeFetch),
+    await translatePhrase("Վճարում", "test@example.com", "en", fakeFetch),
     "Payment",
   );
 });
@@ -74,6 +74,7 @@ Deno.test("rejects provider quota messages and unsuccessful responses even with 
       await translatePhrase(
         "Վճարում",
         "test@example.com",
+        "en",
         () => Promise.resolve(Response.json(data)),
       );
     } catch {
@@ -81,4 +82,20 @@ Deno.test("rejects provider quota messages and unsuccessful responses even with 
     }
     assertEquals(rejected, true);
   }
+});
+
+Deno.test("requests Russian when selected", async () => {
+  const fakeFetch: typeof fetch = (input) => {
+    assertEquals(new URL(String(input)).searchParams.get("langpair"), "hy|ru");
+    return Promise.resolve(
+      Response.json({
+        responseStatus: 200,
+        responseData: { translatedText: "Оплата" },
+      }),
+    );
+  };
+  assertEquals(
+    await translatePhrase("Վճարում", "test@example.com", "ru", fakeFetch),
+    "Оплата",
+  );
 });

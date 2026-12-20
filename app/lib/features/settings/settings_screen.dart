@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../config/app_config.dart';
 import '../notifications/notification_bridge.dart';
+import '../transactions/armenian_translation.dart';
 import '../auth/local_lock.dart';
 import '../auth/auth_service.dart';
 import '../auth/fast_login.dart';
@@ -23,7 +24,7 @@ import 'categories_dialog.dart';
 import 'currency_repository.dart';
 
 enum SettingsSection {
-  general('Основные', 'Валюта сводки и тема', Icons.tune),
+  general('Основные', 'Валюта, тема и перевод операций', Icons.tune),
   categories(
     'Категории и правила',
     'Категории и автоматическая обработка',
@@ -357,6 +358,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   Widget build(BuildContext context) {
     final currency = ref.watch(baseCurrencyProvider);
+    final translations = ref.watch(armenianTranslationProvider);
+    final translationOwner = ref.read(authNavigationProvider).userId;
+    translations.configure(translationOwner);
     final wide = MediaQuery.sizeOf(context).width >= desktopBreakpoint;
     final section = widget.section ?? (wide ? SettingsSection.general : null);
     return MobileRefresh(
@@ -434,6 +438,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       value: ref.watch(appDarkModeProvider),
                       onChanged: (_) =>
                           ref.read(appDarkModeProvider.notifier).toggle(),
+                    ),
+                    const Divider(height: 1),
+                    AnimatedBuilder(
+                      animation: translations,
+                      builder: (context, _) => Column(
+                        children: [
+                          SwitchListTile(
+                            secondary: const Icon(Icons.translate),
+                            title: const Text('Перевод армянских описаний'),
+                            subtitle: const Text(
+                              'Машинный перевод через MyMemory',
+                            ),
+                            value: translations.enabled,
+                            onChanged: translationOwner == null
+                                ? null
+                                : translations.setEnabled,
+                          ),
+                          ListTile(
+                            leading: const Icon(Icons.language),
+                            title: const Text('Язык перевода'),
+                            trailing: DropdownButton<String>(
+                              value: translations.language,
+                              underline: const SizedBox.shrink(),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'en',
+                                  child: Text('Английский'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'ru',
+                                  child: Text('Русский'),
+                                ),
+                              ],
+                              onChanged: translationOwner == null
+                                  ? null
+                                  : (value) {
+                                      if (value != null) {
+                                        translations.setLanguage(value);
+                                      }
+                                    },
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const Divider(height: 1),
                     ListTile(
