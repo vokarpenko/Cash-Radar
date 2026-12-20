@@ -14,7 +14,9 @@ begin
  perform public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('b',64),'occurred_at','2026-11-04T14:00:00Z'));
  perform public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('c',64),'merchant','Private Person'));
  perform public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('d',64),'source','alfa','kind','credit','currency','RUB','card_last4',''));
- if exists(select 1 from public.ai_notification_candidates()) then raise exception 'AI enabled by default'; end if;
+ if not (select notification_auto_ai from public.profiles where id=auth.uid()) then raise exception 'AI not enabled by default'; end if;
+ update public.profiles set notification_auto_ai=false where id=auth.uid();
+ if exists(select 1 from public.ai_notification_candidates()) then raise exception 'AI candidates available after disabling'; end if;
  update public.profiles set notification_auto_ai=true where id=auth.uid();
  if (select count(*) from public.ai_notification_candidates())<>2 then raise exception 'Unexpected candidates or failure to group by direction'; end if;
  select group_id into v_group from public.ai_notification_candidates() where merchant='SYNTHETICSHOP' and kind='expense' and item_count=2;
