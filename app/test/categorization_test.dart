@@ -1,5 +1,6 @@
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/app/desktop_sidebar.dart';
+import 'package:cash_radar/app/theme_preference.dart';
 import 'package:cash_radar/features/categorization/ai_rules_repository.dart';
 import 'package:cash_radar/features/categorization/rules_screen.dart';
 import 'package:cash_radar/features/categorization/rules_repository.dart';
@@ -187,6 +188,68 @@ Future<GoRouter> openRules(
 }
 
 void main() {
+  for (final dark in [false, true]) {
+    for (final (section, visibleItem, hiddenItem, filter) in [
+      ('suggestions', 'Cafe', 'Cafe', 'Доходы'),
+      ('matches', 'Coffee House', 'Coffee House', 'Выключенные'),
+      ('skipped', 'Incoming ABC', 'Incoming ABC', 'Расходы'),
+    ]) {
+      testWidgets('filter menu on $section in ${dark ? 'dark' : 'light'} theme', (
+        tester,
+      ) async {
+        await openRules(
+          tester,
+          FakeRules(),
+          FakeAi(),
+          path: '/settings/categories/rules/$section',
+          width: 320,
+        );
+        if (dark) {
+          await ProviderScope.containerOf(
+            tester.element(find.byType(AppShell)),
+          ).read(appDarkModeProvider.notifier).toggle();
+          await tester.pumpAndSettle();
+        }
+        expect(find.text(visibleItem), findsOneWidget);
+        final button = tester.widget<PopupMenuButton>(
+          find.byWidgetPredicate(
+            (widget) => widget is PopupMenuButton && widget.tooltip == 'Фильтр',
+          ),
+        );
+        final theme = Theme.of(tester.element(find.byTooltip('Фильтр')));
+        expect(button.color, theme.colorScheme.surface);
+        expect(button.position, PopupMenuPosition.under);
+        expect(
+          (button.shape! as RoundedRectangleBorder).borderRadius,
+          BorderRadius.circular(16),
+        );
+        await tester.tap(find.byTooltip('Фильтр'));
+        await tester.pumpAndSettle();
+        // Locate the item by its public widget type without referring to the private filter enum.
+        final selectedItem = find.ancestor(
+          of: find.text('Все'),
+          matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+        );
+        final check = find.descendant(
+          of: selectedItem,
+          matching: find.byIcon(Icons.check_rounded),
+        );
+        expect(check, findsOneWidget);
+        expect(tester.widget<Icon>(check).color, theme.colorScheme.primary);
+        expect(
+          find.text('Включённые'),
+          section == 'matches' ? findsOneWidget : findsNothing,
+        );
+        await tester.tap(find.text(filter));
+        await tester.pumpAndSettle();
+        expect(find.text(hiddenItem), findsNothing);
+        expect(find.text('Совпадений нет'), findsOneWidget);
+        await tester.tap(find.text('Сбросить фильтры'));
+        await tester.pumpAndSettle();
+        expect(find.text(visibleItem), findsOneWidget);
+      });
+    }
+  }
   testWidgets(
     'mobile settings opens a page and returns through the rules menu',
     (tester) async {

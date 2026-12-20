@@ -109,7 +109,15 @@ class _RulesListState<T> extends State<RulesList<T>> {
             ),
             PopupMenuButton<_Filter>(
               tooltip: 'Фильтр',
-              initialValue: _filter,
+              position: PopupMenuPosition.under,
+              offset: const Offset(0, 6),
+              elevation: 3,
+              color: theme.colorScheme.surface,
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              constraints: const BoxConstraints(minWidth: 200, maxWidth: 280),
               icon: Badge(
                 isLabelVisible: _filter != _Filter.all,
                 child: const Icon(Icons.tune_rounded),
@@ -119,10 +127,20 @@ class _RulesListState<T> extends State<RulesList<T>> {
                 for (final option in _Filter.values)
                   if (hasStatus ||
                       (option != _Filter.on && option != _Filter.off))
-                    CheckedPopupMenuItem(
+                    PopupMenuItem(
                       value: option,
-                      checked: _filter == option,
-                      child: Text(option.label),
+                      height: 48,
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(option.label)),
+                          if (_filter == option)
+                            Icon(
+                              Icons.check_rounded,
+                              size: 20,
+                              color: theme.colorScheme.primary,
+                            ),
+                        ],
+                      ),
                     ),
               ],
             ),
