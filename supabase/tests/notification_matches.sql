@@ -58,7 +58,7 @@ declare
   matches uuid[];
 begin
   event_id := (public.ingest_notification_event(token,event)->>'id')::uuid;
-  second_id := (public.ingest_notification_event(token,event || jsonb_build_object('event_key',repeat('b',64)))->>'id')::uuid;
+  second_id := (public.ingest_notification_event(token,event || jsonb_build_object('event_key',repeat('b',64),'occurred_at','2026-01-05T03:30:00Z'))->>'id')::uuid;
   perform set_config('test.notification_match_event',event_id::text,true);
   select array_agg(id), max(updated_at) filter (where id=posting)
     into matches,version from public.notification_match_candidates(event_id);

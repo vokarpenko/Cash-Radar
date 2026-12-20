@@ -16,10 +16,10 @@ begin
  token:=public.register_notification_device()->>'device_token';
  select id into expense from public.categories where user_id=auth.uid() and kind='expense' and name='Прочие расходы' limit 1;
  select id into income from public.categories where user_id=auth.uid() and kind='income' and name='Прочие доходы' limit 1;
- data:=jsonb_build_object('event_key',repeat('a',64),'source','wallet','kind','purchase','amount','100','currency','AMD','merchant','Synthetic Shop','card_last4','1111','occurred_at','2026-11-04T12:30:00Z','time_source','notification');
+ data:=jsonb_build_object('event_key',repeat('a',64),'source','wallet','kind','purchase','amount','100','currency','AMD','merchant','Synthetic Shop','card_last4','1111','occurred_at','2026-11-04T08:00:00Z','time_source','notification');
  first_event:=(public.ingest_notification_event(token,data)->>'id')::uuid;
- second_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('b',64)))->>'id')::uuid;
- third_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('c',64)))->>'id')::uuid;
+ second_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('b',64),'occurred_at','2026-11-04T12:00:00Z'))->>'id')::uuid;
+ third_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('c',64),'occurred_at','2026-11-04T16:00:00Z'))->>'id')::uuid;
  if public.notification_suggested_account(second_event) is not null then raise exception 'Unknown wallet card was guessed'; end if;
  credit_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('d',64),'source','alfa','kind','credit','currency','RUB','card_last4','','amount','200'))->>'id')::uuid;
  begin perform public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000012',expense); raise exception 'Wrong currency accepted'; exception when invalid_parameter_value then null; end;
@@ -27,6 +27,7 @@ begin
  begin perform public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000014',expense); raise exception 'Foreign account accepted'; exception when invalid_parameter_value then null; end;
  begin perform public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000011',income); raise exception 'Wrong category accepted'; exception when invalid_parameter_value then null; end;
  tx:=public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000011',expense);
+ if (public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('e',64),'occurred_at','2026-11-04T09:00:00Z'))->>'id')::uuid <> first_event then raise exception 'Duplicate of linked event reappeared'; end if;
  if public.notification_suggested_account(second_event) is distinct from 'ad000000-0000-4000-8000-000000000011'::uuid then raise exception 'Previously selected card account not suggested'; end if;
  perform set_config('test.notification_create_tx',tx::text,true);
  if not exists(select 1 from public.transaction_details where id=tx and source='notification' and amount::numeric=100 and raw_description='Synthetic Shop') then raise exception 'Transaction fields are incorrect'; end if;

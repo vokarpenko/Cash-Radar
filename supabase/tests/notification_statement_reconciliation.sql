@@ -18,7 +18,7 @@ begin
  event_id:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('2',64),'amount','21','occurred_at','2026-11-02T10:00:00Z'))->>'id')::uuid;
  perform set_config('test.recon_pending',event_id::text,true);
  perform public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('3',64),'amount','30','occurred_at','2026-11-03T10:00:00Z'));
- perform public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('4',64),'amount','30','occurred_at','2026-11-03T11:00:00Z'));
+ perform public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('4',64),'amount','30','occurred_at','2026-11-03T15:00:00Z'));
  perform public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('5',64),'amount','40','occurred_at','2026-11-04T10:00:00Z'));
  perform public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('6',64),'amount','50','occurred_at','2026-11-06T10:00:00Z'));
  perform public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('7',64),'source','acba','amount','60','occurred_at','2026-11-07T10:00:00Z'));
