@@ -17,9 +17,10 @@ begin
  select id into expense from public.categories where user_id=auth.uid() and kind='expense' and name='Прочие расходы' limit 1;
  select id into income from public.categories where user_id=auth.uid() and kind='income' and name='Прочие доходы' limit 1;
  data:=jsonb_build_object('event_key',repeat('a',64),'source','wallet','kind','purchase','amount','100','currency','AMD','merchant','Synthetic Shop','card_last4','1111','occurred_at','2026-11-04T08:00:00Z','time_source','notification');
+ -- Keep the three purchases distinct, and make the 09:00 retry match only 08:00.
  first_event:=(public.ingest_notification_event(token,data)->>'id')::uuid;
- second_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('b',64),'occurred_at','2026-11-04T12:00:00Z'))->>'id')::uuid;
- third_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('c',64),'occurred_at','2026-11-04T16:00:00Z'))->>'id')::uuid;
+ second_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('b',64),'occurred_at','2026-11-04T13:00:00Z'))->>'id')::uuid;
+ third_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('c',64),'occurred_at','2026-11-04T18:00:00Z'))->>'id')::uuid;
  if public.notification_suggested_account(second_event) is not null then raise exception 'Unknown wallet card was guessed'; end if;
  credit_event:=(public.ingest_notification_event(token,data||jsonb_build_object('event_key',repeat('d',64),'source','alfa','kind','credit','currency','RUB','card_last4','','amount','200'))->>'id')::uuid;
  begin perform public.create_notification_transaction(first_event,'ad000000-0000-4000-8000-000000000012',expense); raise exception 'Wrong currency accepted'; exception when invalid_parameter_value then null; end;
