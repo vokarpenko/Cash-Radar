@@ -2,19 +2,6 @@
 let handler: (request: Request) => Promise<Response>;
 const originalServe = Deno.serve;
 const originalFetch = globalThis.fetch;
-const names = [
-  "SUPABASE_URL",
-  "SUPABASE_ANON_KEY",
-  "SUPABASE_SERVICE_ROLE_KEY",
-  "GEMINI_API_KEY",
-];
-const previous = names.map((name) => Deno.env.get(name));
-for (const name of names) {
-  Deno.env.set(
-    name,
-    name === "SUPABASE_URL" ? "http://local.test" : "synthetic",
-  );
-}
 Object.defineProperty(Deno, "serve", {
   configurable: true,
   value: (fn: typeof handler) => {
@@ -26,6 +13,23 @@ Object.defineProperty(Deno, "serve", {
   configurable: true,
   value: originalServe,
 });
+
+async function invoke(request: Request): Promise<Response> {
+  const originalGet = Deno.env.get;
+  Object.defineProperty(Deno.env, "get", {
+    configurable: true,
+    value: (name: string) =>
+      name === "SUPABASE_URL" ? "http://local.test" : "synthetic",
+  });
+  try {
+    return await handler(request);
+  } finally {
+    Object.defineProperty(Deno.env, "get", {
+      configurable: true,
+      value: originalGet,
+    });
+  }
+}
 
 Deno.test("notification handler sends only server-selected names and stores validated result", async () => {
   const calls: Array<{ url: string; body: string }> = [];
@@ -76,7 +80,7 @@ Deno.test("notification handler sends only server-selected names and stores vali
       throw Error("Unexpected request");
     }) as typeof fetch;
   try {
-    const response = await handler(
+    const response = await invoke(
       new Request("http://local.test", {
         method: "POST",
         headers: { authorization: "Bearer synthetic" },
@@ -136,7 +140,7 @@ Deno.test("quota exhaustion releases the reservation without storing a result", 
     throw Error("Unexpected request");
   }) as typeof fetch;
   try {
-    const response = await handler(
+    const response = await invoke(
       new Request("http://local.test", {
         method: "POST",
         headers: { authorization: "Bearer synthetic" },
@@ -165,7 +169,7 @@ Deno.test("notification handler makes no model request when no candidates exist"
     throw Error("Unexpected request");
   }) as typeof fetch;
   try {
-    const response = await handler(
+    const response = await invoke(
       new Request("http://local.test", {
         method: "POST",
         headers: { authorization: "Bearer synthetic" },
@@ -177,10 +181,5 @@ Deno.test("notification handler makes no model request when no candidates exist"
     }
   } finally {
     globalThis.fetch = originalFetch;
-    names.forEach((name, index) =>
-      previous[index] === undefined
-        ? Deno.env.delete(name)
-        : Deno.env.set(name, previous[index]!)
-    );
   }
 });

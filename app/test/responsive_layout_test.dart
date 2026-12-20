@@ -12,6 +12,7 @@ import 'package:cash_radar/features/analytics/period_report.dart';
 import 'package:cash_radar/features/imports/import_repository.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
+import 'package:cash_radar/features/transactions/notification_matches_repository.dart';
 import 'package:cash_radar/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
@@ -23,7 +24,8 @@ import 'analytics_test.dart'
     show MemoryAnalytics, MemoryCurrency, MemoryPeriodReport;
 import 'import_management_test.dart' show ImportAccounts, MemoryImports;
 import 'support/fake_auth.dart';
-import 'transaction_management_test.dart' show MemoryTransactions;
+import 'transaction_management_test.dart'
+    show MemoryNotificationMatches, MemoryTransactions;
 
 class _LongAccounts extends ImportAccounts {
   @override
@@ -361,6 +363,9 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              notificationMatchesRepositoryProvider.overrideWithValue(
+                MemoryNotificationMatches(),
+              ),
               accountsRepositoryProvider.overrideWithValue(_LongAccounts()),
               analyticsRepositoryProvider.overrideWithValue(MemoryAnalytics()),
               periodReportRepositoryProvider.overrideWithValue(

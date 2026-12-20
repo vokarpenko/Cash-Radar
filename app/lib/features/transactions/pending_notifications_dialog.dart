@@ -61,13 +61,13 @@ class _PendingNotificationsDialogState
 
   Future<void> _categorizeWithAi() async {
     if (!_sameUser || _aiBusy) return;
-    final repository = ref.read(notificationMatchesRepositoryProvider);
     setState(() {
       _aiBusy = true;
       _aiError = null;
       _aiMessage = null;
     });
     try {
+      final repository = ref.read(notificationMatchesRepositoryProvider);
       if (!await repository.autoAiEnabled(widget.owner) ||
           !mounted ||
           !_sameUser) {
