@@ -127,6 +127,7 @@ final authNavigationProvider = Provider<AuthNavigation>(
     accountsProvider,
     monthlyAnalyticsProvider,
     periodReportProvider,
+    radarDataProvider,
     baseCurrencyProvider,
     transactionsProvider,
     pendingNotificationsProvider,
