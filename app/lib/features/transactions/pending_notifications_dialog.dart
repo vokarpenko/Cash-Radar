@@ -13,6 +13,7 @@ import '../../shared/adaptive_dialog.dart';
 import '../accounts/accounts_repository.dart';
 import '../accounts/bank_icon.dart';
 import '../accounts/money.dart';
+import '../dashboard/radar_insights_provider.dart';
 import 'notification_matches_repository.dart';
 import 'notification_transaction_form.dart';
 import 'transactions_repository.dart';
@@ -242,12 +243,13 @@ class _PendingNotificationsDialogState
     PendingNotification item,
     NotificationMatch? match,
   ) async {
-    await _change(
+    final changed = await _change(
       () => ref
           .read(notificationMatchesRepositoryProvider)
           .setMatch(item.id, match),
       'Не удалось сохранить связь. Попробуйте ещё раз.',
     );
+    if (changed && mounted && _sameUser) ref.invalidate(radarInsightsProvider);
   }
 
   Future<void> _create(PendingNotification item) async {

@@ -11,17 +11,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final today = DateTime.utc(2026, 12, 25);
-RadarExpense payment(
+RadarOperation payment(
   int day,
   int value, {
   String category = 'Еда',
   String merchant = '',
   int month = 12,
   String currency = 'AMD',
+  bool income = false,
+  bool fee = false,
+  DateTime? bankTime,
 }) {
   final amount = BigInt.from(value * 100);
-  return RadarExpense(
+  return RadarOperation(
     date: DateTime.utc(2026, month, day),
+    isIncome: income,
+    isFee: fee,
+    bankTime: bankTime,
     categoryId: category,
     category: category,
     merchant: merchant,
@@ -31,23 +37,23 @@ RadarExpense payment(
   );
 }
 
-RadarData chartFor(List<RadarExpense> rows) =>
+RadarData chartFor(List<RadarOperation> rows) =>
     RadarData.fromEvents(today, 'AMD', [
       for (final row in rows)
         {
           'category_id': row.categoryId,
           'category_name': row.category,
-          'transaction_type': 'expense',
+          'transaction_type': row.isIncome ? 'income' : 'expense',
           'transaction_date': dateKey(row.date),
           'amount': ExchangeRates.display(row.amount),
           'currency': 'AMD',
         },
     ]);
 
-List<RadarInsight> insights(List<RadarExpense> rows, {int? budget}) =>
+List<RadarInsight> insights(List<RadarOperation> rows, {int? budget}) =>
     buildRadarInsights(
       chart: chartFor(rows),
-      expenses: rows,
+      operations: rows,
       limits: {if (budget != null) 'Еда': BigInt.from(budget * 100)},
     );
 
@@ -73,7 +79,7 @@ void main() {
         InsightKind.recurring,
       ]);
       expect(cards.first.body, contains('90%'));
-      expect(cards.first.expenses, hasLength(6));
+      expect(cards.first.operations, hasLength(6));
       expect(insights(frequent).single.kind, InsightKind.frequent);
       expect(insights([]), isEmpty);
       expect(insights([payment(1, 9000)]), isEmpty);
@@ -101,7 +107,7 @@ void main() {
       ];
       final card = insights(rows).single;
       expect(card.kind, InsightKind.average);
-      expect(card.expenses, hasLength(15));
+      expect(card.operations, hasLength(15));
       expect(card.body, contains('100%'));
       expect(
         insights([
@@ -143,6 +149,147 @@ void main() {
       gap.map((c) => c.kind),
       containsAll([InsightKind.small, InsightKind.pause]),
     );
+  });
+
+  test(
+    'coffee, taxi and savings use calendar days and exclude income from spending',
+    () {
+      final cards = insights([
+        for (var d = 1; d <= 3; d++) payment(d, 1000, merchant: 'Coffee House'),
+        for (var d = 1; d <= 4; d++) payment(d, 3000, category: 'Такси'),
+        payment(4, 20000, category: 'Зарплата', income: true),
+        payment(4, 90000, month: 11, income: true),
+      ]);
+      expect(
+        cards.singleWhere((c) => c.kind == InsightKind.coffee).operations,
+        hasLength(3),
+      );
+      expect(
+        cards.singleWhere((c) => c.kind == InsightKind.taxi).body,
+        contains('480.00 AMD'),
+      );
+      final savings = cards.singleWhere((c) => c.kind == InsightKind.savings);
+      expect(savings.body, contains('25%'));
+      expect(savings.operations.where((row) => row.isIncome), hasLength(1));
+    },
+  );
+
+  test('favorite and new merchants need distinct visits and prior history', () {
+    final cards = insights([
+      for (var d = 1; d <= 12; d++)
+        payment(d, 1000, month: 10, merchant: 'Cafe'),
+      for (var d = 1; d <= 4; d++)
+        payment(d, 6000, merchant: 'Market', category: 'Продукты'),
+      for (var d = 5; d <= 7; d++) payment(d, 1000, merchant: 'Cafe'),
+      for (var d = 8; d <= 10; d++) payment(d, 1000, merchant: 'Other'),
+      payment(25, 2000, merchant: 'Bistro', category: 'Рестораны'),
+      payment(25, 3000, merchant: 'CAFE'),
+    ]);
+    expect(
+      cards.singleWhere((c) => c.kind == InsightKind.favorite).title,
+      'Market',
+    );
+    expect(
+      cards.singleWhere((c) => c.kind == InsightKind.newMerchant).body,
+      contains('Bistro'),
+    );
+  });
+
+  test('night requires unambiguous matched bank time on the same date', () {
+    final time = DateTime(2026, 12, 1, 5, 59);
+    final times = matchedBankTimes([
+      for (final id in ['a', 'a', 'b'])
+        {
+          'matched_transaction_id': id,
+          'occurred_at': time.toUtc().toIso8601String(),
+        },
+      {
+        'matched_transaction_id': 'b',
+        'occurred_at': time
+            .add(const Duration(hours: 10))
+            .toUtc()
+            .toIso8601String(),
+      },
+    ]);
+    expect(times, {'a': time});
+    final rows = [
+      payment(1, 3000, bankTime: times['a']),
+      payment(2, 3000, bankTime: time),
+      payment(1, 3000, bankTime: DateTime(2026, 12, 1, 6)),
+      payment(1, 1000),
+    ];
+    expect(insights(rows), isEmpty);
+    final night = insights([
+      ...rows,
+      payment(2, 3000, bankTime: DateTime(2026, 12, 2)),
+    ]).single;
+    expect(night.kind, InsightKind.night);
+    expect(night.operations, hasLength(2));
+  });
+
+  test(
+    'recurring total counts each service once and fees use a 365 day window',
+    () {
+      final cards = insights([
+        ...recurring,
+        for (final m in [10, 11, 12])
+          payment(7, 4000, month: m, merchant: 'Film', category: 'Кино'),
+        payment(25 - 364, 110, fee: true),
+        payment(25 - 365, 220, fee: true),
+        payment(12, 90, fee: true),
+      ]);
+      expect(cards.map((e) => e.kind), [
+        InsightKind.subscriptions,
+        InsightKind.fees,
+      ]);
+      expect(cards.first.operations, hasLength(2));
+      expect(cards.first.body, contains('6 500.00 AMD'));
+      expect(cards.last.body, contains('200.00 AMD'));
+    },
+  );
+
+  test('pace and record require complete comparison periods', () {
+    final rows = [
+      for (final d in [1, 3, 6, 9, 12, 15, 21, 24]) ...[
+        payment(d, 3000, month: 11),
+        payment(d, 5000),
+      ],
+    ];
+    final earlier = {
+      for (int m = 6; m <= 10; m++) DateTime.utc(2026, m): BigInt.from(3000000),
+    };
+    List<InsightKind> kinds() => buildRadarInsights(
+      chart: chartFor(rows),
+      operations: rows,
+      limits: {},
+      earlierMonths: earlier,
+    ).map((e) => e.kind).toList();
+    expect(kinds(), containsAll([InsightKind.record, InsightKind.pace]));
+    earlier.remove(DateTime.utc(2026, 6));
+    expect(kinds(), isNot(contains(InsightKind.record)));
+    rows.removeWhere((e) => e.date.month == 11 && e.date.day >= 24);
+    expect(kinds(), isNot(contains(InsightKind.pace)));
+  });
+
+  test('weekday and busy day compare equal windows without today', () {
+    final rows = [
+      for (var age = 1; age <= 56; age++)
+        payment(
+          25 - age,
+          today.subtract(Duration(days: age)).weekday == 6 ? 6000 : 3000,
+        ),
+      for (var i = 0; i < 7; i++) payment(25, 3000),
+    ];
+    final cards = insights(rows);
+    expect(
+      cards.singleWhere((e) => e.kind == InsightKind.weekday).body,
+      contains('субботам'),
+    );
+    expect(
+      cards.singleWhere((e) => e.kind == InsightKind.busyDay).operations,
+      hasLength(7),
+    );
+    expect(insights([for (var i = 0; i < 8; i++) payment(25, 3000)]), isEmpty);
   });
   testWidgets('swipe through insights, see matching operations and close', (
     tester,

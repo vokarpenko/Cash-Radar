@@ -212,6 +212,18 @@ class _InsightEmoji extends StatelessWidget {
       InsightKind.weekly => '🏆',
       InsightKind.pause => '🌿',
       InsightKind.delivery => '🍔',
+      InsightKind.coffee => '☕',
+      InsightKind.favorite => '👑',
+      InsightKind.weekday => '📅',
+      InsightKind.night => '🌙',
+      InsightKind.taxi => '🚕',
+      InsightKind.savings => '💰',
+      InsightKind.record => '🔥',
+      InsightKind.newMerchant => '🆕',
+      InsightKind.pace => '📈',
+      InsightKind.fees => '💳',
+      InsightKind.subscriptions => '🧛',
+      InsightKind.busyDay => '⚡',
     };
     return ExcludeSemantics(
       child: SizedBox.square(
@@ -291,7 +303,7 @@ class _InsightDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final rows = item.expenses;
+    final rows = item.operations;
     return SafeArea(
       top: false,
       child: Column(
@@ -347,15 +359,19 @@ class _InsightDetails extends StatelessWidget {
                   );
                 }
                 final row = rows[i - 1];
+                final time = row.bankTime;
+                final clock = item.kind == InsightKind.night && time != null
+                    ? ' · ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}'
+                    : '';
                 final date =
-                    '${row.date.day.toString().padLeft(2, '0')}.${row.date.month.toString().padLeft(2, '0')}.${row.date.year}';
+                    '${row.date.day.toString().padLeft(2, '0')}.${row.date.month.toString().padLeft(2, '0')}.${row.date.year}$clock';
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Row(
                     children: [
                       CategoryBadge.icon(
                         row.category,
-                        kind: 'expense',
+                        kind: row.isIncome ? 'income' : 'expense',
                         categoryId: row.categoryId,
                       ),
                       const SizedBox(width: 12),
@@ -374,7 +390,7 @@ class _InsightDetails extends StatelessWidget {
                                   style: theme.textTheme.titleSmall,
                                 ),
                                 Text(
-                                  '${analyticsAmount(row.original)} ${row.currency}',
+                                  '${row.isIncome ? '+' : ''}${analyticsAmount(row.original)} ${row.currency}',
                                   style: theme.textTheme.titleSmall,
                                 ),
                               ],

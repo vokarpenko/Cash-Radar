@@ -1,6 +1,8 @@
 import '../analytics/analytics_format.dart';
 import 'radar_data.dart';
 
+part 'radar_patterns.dart';
+
 enum InsightKind {
   budget,
   recurring,
@@ -12,10 +14,22 @@ enum InsightKind {
   weekly,
   pause,
   delivery,
+  coffee,
+  favorite,
+  weekday,
+  night,
+  taxi,
+  savings,
+  record,
+  newMerchant,
+  pace,
+  fees,
+  subscriptions,
+  busyDay,
 }
 
-class RadarExpense {
-  const RadarExpense({
+class RadarOperation {
+  const RadarOperation({
     required this.date,
     required this.categoryId,
     required this.category,
@@ -23,30 +37,35 @@ class RadarExpense {
     required this.amount,
     required this.original,
     required this.currency,
+    this.isIncome = false,
+    this.isFee = false,
+    this.bankTime,
   });
 
   final DateTime date;
+  final bool isIncome, isFee;
+  final DateTime? bankTime;
   final String categoryId, category, merchant, currency;
   final BigInt amount, original;
 }
 
 class RadarInsight {
-  const RadarInsight(this.kind, this.title, this.body, this.expenses);
+  const RadarInsight(this.kind, this.title, this.body, this.operations);
   final InsightKind kind;
   final String title, body;
-  final List<RadarExpense> expenses;
+  final List<RadarOperation> operations;
 }
 
 typedef _Candidate = ({RadarInsight card, double priority, Set<String> topics});
 
-BigInt _sum(Iterable<RadarExpense> items) =>
+BigInt _sum(Iterable<RadarOperation> items) =>
     items.fold(BigInt.zero, (sum, item) => sum + item.amount);
 
-Map<String, List<RadarExpense>> _groups(
-  Iterable<RadarExpense> items,
-  String Function(RadarExpense) key,
+Map<String, List<RadarOperation>> _groups(
+  Iterable<RadarOperation> items,
+  String Function(RadarOperation) key,
 ) {
-  final result = <String, List<RadarExpense>>{};
+  final result = <String, List<RadarOperation>>{};
   for (final item in items) {
     (result[key(item)] ??= []).add(item);
   }
@@ -69,9 +88,10 @@ String _percent(double change) => '${(change * 100).round()}%';
 /// All comparisons use calendar days in UTC, as in the spending chart.
 List<RadarInsight> buildRadarInsights({
   required RadarData chart,
-  required List<RadarExpense> expenses,
+  required List<RadarOperation> operations,
   required Map<String, BigInt> limits,
   bool approximate = false,
+  Map<DateTime, BigInt> earlierMonths = const {},
 }) {
   final start = chart.current.start;
   final today = DateTime.utc(
@@ -80,17 +100,14 @@ List<RadarInsight> buildRadarInsights({
     chart.current.daily.length,
   );
   final since = today.subtract(const Duration(days: 89));
-  final history =
-      expenses
-          .where(
-            (e) =>
-                !e.date.isBefore(since) &&
-                !e.date.isAfter(today) &&
-                e.amount > BigInt.zero,
-          )
+  final ledger =
+      operations
+          .where((e) => !e.date.isAfter(today) && e.amount > BigInt.zero)
           .toList()
         ..sort((a, b) => b.date.compareTo(a.date));
-  if (history.isEmpty) return const [];
+  final history = ledger
+      .where((e) => !e.isIncome && !e.date.isBefore(since))
+      .toList();
   final current = history.where((e) => !e.date.isBefore(start)).toList();
   final currency = chart.currency;
   String money(BigInt amount) =>
@@ -101,7 +118,7 @@ List<RadarInsight> buildRadarInsights({
     double priority,
     String title,
     String body,
-    List<RadarExpense> items, [
+    List<RadarOperation> items, [
     Set<String>? topics,
   ]) {
     candidates.add((
@@ -190,9 +207,10 @@ List<RadarInsight> buildRadarInsights({
   }
 
   final merchants = _groups(
-    history.where((e) => e.merchant.length >= 3 && e.merchant.length <= 64),
-    (e) => e.merchant.toLowerCase(),
+    history.where(_knownMerchant),
+    (e) => _merchantKey(e.merchant),
   );
+  final recurring = <List<RadarOperation>>[];
   for (final items in merchants.values) {
     final now = items.where((e) => !e.date.isBefore(start)).toList();
     if (now.isEmpty) continue;
@@ -218,15 +236,29 @@ List<RadarInsight> buildRadarInsights({
           latest.currency == e.currency &&
           latest.original == e.original;
     });
-    if (regular) {
-      add(
-        InsightKind.recurring,
-        88,
-        name,
-        'Похоже на подписку. Три месяца подряд списывается ${analyticsAmount(latest.original)} ${latest.currency}.',
-        recent,
-      );
-    }
+    if (regular) recurring.add(recent);
+  }
+  if (recurring.length == 1) {
+    final recent = recurring.single;
+    final latest = recent.first;
+    final name = latest.merchant;
+    add(
+      InsightKind.recurring,
+      88,
+      name,
+      'Похоже на подписку. Три месяца подряд списывается ${analyticsAmount(latest.original)} ${latest.currency}.',
+      recent,
+    );
+  } else if (recurring.length > 1) {
+    final charges = [for (final group in recurring) group.first]
+      ..sort((a, b) => b.date.compareTo(a.date));
+    add(
+      InsightKind.subscriptions,
+      89,
+      'Регулярные списания',
+      'За месяц — ${money(_sum(charges))}. У ${charges.length} продавцов суммы повторяются третий месяц подряд.',
+      charges,
+    );
   }
 
   if (history.length >= 10) {
@@ -282,7 +314,7 @@ List<RadarInsight> buildRadarInsights({
   }
 
   // Twelve complete seven-day windows, excluding today.
-  final weeks = List.generate(12, (_) => <RadarExpense>[]);
+  final weeks = List.generate(12, (_) => <RadarOperation>[]);
   for (final e in history) {
     final age = today.difference(e.date).inDays;
     if (age >= 1 && age <= 84) weeks[(age - 1) ~/ 7].add(e);
@@ -323,7 +355,21 @@ List<RadarInsight> buildRadarInsights({
     }
   }
 
-  candidates.sort((a, b) => b.priority.compareTo(a.priority));
+  _spendingPatterns(
+    today: today,
+    start: start,
+    ledger: ledger,
+    history: history,
+    current: current,
+    merchants: merchants,
+    earlierMonths: earlierMonths,
+    money: money,
+    add: add,
+  );
+  candidates.sort((a, b) {
+    final byScore = b.priority.compareTo(a.priority);
+    return byScore != 0 ? byScore : a.card.title.compareTo(b.card.title);
+  });
   final selected = <RadarInsight>[];
   final topics = <String>{};
   for (final candidate in candidates) {
