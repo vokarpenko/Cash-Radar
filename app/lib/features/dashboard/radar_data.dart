@@ -23,6 +23,13 @@ class ExpenseMonth {
   }
 }
 
+class CategoryChange {
+  CategoryChange(this.id, this.name, this.previous, this.current);
+  final String id, name;
+  final BigInt previous, current;
+  BigInt get delta => current - previous;
+}
+
 class RadarData {
   RadarData.fromEvents(
     DateTime today,
@@ -65,23 +72,28 @@ class RadarData {
       current.cumulative[commonDays - 1] - previous.cumulative[commonDays - 1];
   bool get hasHistory => previous.cumulative.last > BigInt.zero;
 
-  List<({String name, BigInt delta})> changes() {
-    final diff = <String, BigInt>{};
-    void add(ExpenseMonth month, int sign) {
+  List<CategoryChange> changes() {
+    Map<String, BigInt> totals(ExpenseMonth month) {
+      final result = <String, BigInt>{};
       for (final day in month.daily.take(commonDays)) {
         for (final e in day.entries) {
-          diff[e.key] =
-              (diff[e.key] ?? BigInt.zero) + (sign > 0 ? e.value : -e.value);
+          result[e.key] = (result[e.key] ?? BigInt.zero) + e.value;
         }
       }
+      return result;
     }
 
-    add(current, 1);
-    add(previous, -1);
-    return [
-      for (final e in diff.entries)
-        if (e.value != BigInt.zero) (name: names[e.key]!, delta: e.value),
-    ]..sort((a, b) => b.delta.abs().compareTo(a.delta.abs()));
+    final before = totals(previous);
+    final after = totals(current);
+    final rows = <CategoryChange>[];
+    for (final entry in names.entries) {
+      final oldAmount = before[entry.key] ?? BigInt.zero;
+      final newAmount = after[entry.key] ?? BigInt.zero;
+      if (newAmount != oldAmount) {
+        rows.add(CategoryChange(entry.key, entry.value, oldAmount, newAmount));
+      }
+    }
+    return rows..sort((a, b) => b.delta.abs().compareTo(a.delta.abs()));
   }
 }
 

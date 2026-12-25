@@ -32,6 +32,8 @@ IconData categoryIcon(String name, String kind) {
     return Icons.home_outlined;
   }
   if (value.contains('коммунальн')) return Icons.water_drop_outlined;
+  if (value.contains('подар')) return Icons.card_giftcard_outlined;
+  if (value.contains('одежд')) return Icons.checkroom_outlined;
   if (value.contains('покупк')) return Icons.shopping_bag_outlined;
   if (value.contains('питом') || value.contains('животн')) {
     return Icons.pets_outlined;

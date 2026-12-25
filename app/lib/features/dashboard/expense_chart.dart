@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_theme.dart';
 import '../analytics/analytics_format.dart';
+import 'expense_changes_sheet.dart';
 import 'radar_data.dart';
 
 const _months = [
@@ -23,9 +24,6 @@ const _months = [
 String _period(ExpenseMonth month, int day) =>
     '${day == 1 ? '1' : '1–$day'} ${_months[month.start.month - 1]}';
 
-String _signed(BigInt amount) =>
-    '${amount > BigInt.zero ? '+' : ''}${analyticsAmount(amount)}';
-
 class ExpenseChart extends StatefulWidget {
   const ExpenseChart({super.key, required this.data});
   final RadarData data;
@@ -38,58 +36,19 @@ class _ExpenseChartState extends State<ExpenseChart> {
   RadarData get data => widget.data;
 
   void _breakdown() {
-    final rows = data.changes();
     final days = data.commonDays;
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
+      useRootNavigator: true,
       useSafeArea: true,
       isScrollControlled: true,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * .75,
-      ),
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          children: [
-            Text(
-              'Что изменилось',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${_period(data.current, days)} и ${_period(data.previous, days)} · ${data.currency}',
-            ),
-            const Divider(height: 28),
-            if (rows.isEmpty) const Text('По категориям изменений нет.'),
-            for (final row in rows)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(row.name)),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          _signed(row.delta),
-                          textAlign: TextAlign.end,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const Divider(height: 28),
-            Text(
-              'Итого   ${_signed(data.delta)} ${data.currency}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ],
-        ),
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      constraints: const BoxConstraints(maxWidth: double.infinity),
+      builder: (_) => ExpenseChangesSheet(
+        data: data,
+        periods:
+            '${_period(data.previous, days)} → ${_period(data.current, days)}',
       ),
     );
   }
