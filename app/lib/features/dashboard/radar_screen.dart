@@ -15,6 +15,7 @@ import '../analytics/period_report.dart';
 import '../settings/currency_repository.dart';
 import 'active_balances.dart';
 import 'expense_chart.dart';
+import 'radar_carousel.dart';
 import 'radar_data.dart';
 
 class RadarScreen extends ConsumerStatefulWidget {
@@ -97,6 +98,10 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
         padding: EdgeInsets.only(bottom: MainScrollArea.bottomSpacing(context)),
         children: [
           chart,
+          if (owner != null && !currency.hasError) ...[
+            const SizedBox(height: 18),
+            RadarCarousel(owner: owner, today: today, currency: currency.value),
+          ],
           const SizedBox(height: 16),
           accounts.when(
             loading: () => balancesLoading,

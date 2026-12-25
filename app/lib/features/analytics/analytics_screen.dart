@@ -14,6 +14,7 @@ import '../../widgets/currency_selector.dart';
 import '../accounts/money.dart';
 import '../accounts/money_input_formatter.dart';
 import '../settings/currency_repository.dart';
+import '../dashboard/radar_insights_provider.dart';
 import '../transactions/transactions_repository.dart';
 import 'analytics_repository.dart';
 import 'analytics_format.dart';
@@ -78,6 +79,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       ),
     );
     if (mounted && changed == true && owner == _owner) {
+      ref.invalidate(radarInsightsProvider);
       ref.invalidate(
         monthlyAnalyticsProvider((owner, _monthKey(_month), currency)),
       );

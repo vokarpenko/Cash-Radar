@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:cash_radar/features/dashboard/expense_chart.dart';
 import 'package:cash_radar/features/dashboard/radar_data.dart';
+import 'package:cash_radar/features/dashboard/radar_insights_provider.dart';
+import 'package:cash_radar/features/dashboard/radar_insights.dart';
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/app/desktop_sidebar.dart';
 import 'package:cash_radar/app/floating_nav_bar.dart';
@@ -73,10 +75,32 @@ void main() {
           overrides: [
             accountsRepositoryProvider.overrideWithValue(_ManyAccounts()),
             currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+            radarInsightsLoaderProvider.overrideWithValue(
+              (_) async => const [
+                RadarInsight(
+                  InsightKind.budget,
+                  'Еда',
+                  'Потрачено 90% бюджета на месяц.',
+                  [],
+                ),
+                RadarInsight(
+                  InsightKind.small,
+                  'Мелкие расходы',
+                  'С начала месяца 12 операций.',
+                  [],
+                ),
+              ],
+            ),
             radarLoaderProvider.overrideWithValue((_, _) => request.future),
           ],
           child: CashRadarApp(auth: auth),
         ),
+      );
+      await tester.pumpAndSettle();
+      // The carousel pushes balances below the fold. Keep both in view.
+      await tester.drag(
+        find.byType(ExpenseChartSkeleton),
+        const Offset(0, -140),
       );
       await tester.pumpAndSettle();
       final skeleton = tester.getRect(find.byType(ExpenseChartSkeleton));
@@ -102,6 +126,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('1/2'), findsOneWidget);
       expect(tester.getRect(find.byType(ExpenseChart)), skeleton);
       expect(tester.getTopLeft(find.text('На счетах')), balances);
     });
@@ -263,6 +288,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            radarInsightsLoaderProvider.overrideWithValue(
+              (_) async => const [],
+            ),
             radarLoaderProvider.overrideWithValue(
               (_, currency) async =>
                   RadarData.fromEvents(DateTime.utc(2026, 12, 20), currency, [
