@@ -169,27 +169,64 @@ class _PagesState extends State<_Pages> {
     height: widget.height,
     count: widget.items.length,
     index: index,
-    child: PageView.builder(
-      controller: pages,
-      itemCount: widget.items.length,
-      onPageChanged: (page) => setState(() => index = page),
-      itemBuilder: (_, i) => _InsightCard(widget.items[i]),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        // Keep the resting card flush with the chart. Only the space
+        // between pages should be visible during a swipe.
+        const gap = 16.0;
+        final width = constraints.maxWidth + gap;
+        return ClipRect(
+          child: OverflowBox(
+            minWidth: width,
+            maxWidth: width,
+            child: PageView.builder(
+              controller: pages,
+              itemCount: widget.items.length,
+              onPageChanged: (page) => setState(() => index = page),
+              itemBuilder: (_, i) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: gap / 2),
+                child: _InsightCard(widget.items[i]),
+              ),
+            ),
+          ),
+        );
+      },
     ),
   );
 }
 
-IconData _symbol(InsightKind kind) => switch (kind) {
-  InsightKind.budget => Icons.donut_large_rounded,
-  InsightKind.recurring => Icons.autorenew_rounded,
-  InsightKind.large => Icons.receipt_long_outlined,
-  InsightKind.category => Icons.insights_rounded,
-  InsightKind.frequent => Icons.storefront_outlined,
-  InsightKind.average => Icons.calculate_outlined,
-  InsightKind.small => Icons.savings_outlined,
-  InsightKind.weekly => Icons.trending_down_rounded,
-  InsightKind.pause => Icons.event_available_outlined,
-  InsightKind.delivery => Icons.delivery_dining_outlined,
-};
+class _InsightEmoji extends StatelessWidget {
+  const _InsightEmoji(this.kind);
+  final InsightKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final emoji = switch (kind) {
+      InsightKind.budget => '🎯',
+      InsightKind.recurring => '🔄',
+      InsightKind.large => '💸',
+      InsightKind.category => '📊',
+      InsightKind.frequent => '🛍️',
+      InsightKind.average => '🧾',
+      InsightKind.small => '🪙',
+      InsightKind.weekly => '🏆',
+      InsightKind.pause => '🌿',
+      InsightKind.delivery => '🍔',
+    };
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: 32,
+        child: Center(
+          child: Text(
+            emoji,
+            textScaler: TextScaler.noScaling,
+            style: const TextStyle(fontSize: 26, height: 1),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _InsightCard extends StatelessWidget {
   const _InsightCard(this.item);
@@ -219,20 +256,7 @@ class _InsightCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.yellow.withValues(alpha: .15),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Icon(
-                        _symbol(item.kind),
-                        size: 20,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  ),
+                  _InsightEmoji(item.kind),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -298,7 +322,18 @@ class _InsightDetails extends StatelessWidget {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(item.title, style: theme.textTheme.titleMedium),
+                      Row(
+                        children: [
+                          _InsightEmoji(item.kind),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 6),
                       Text(item.body),
                       if (rows.isNotEmpty) ...[

@@ -178,9 +178,30 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('1/2'), findsOneWidget);
-    await tester.drag(find.byType(PageView), const Offset(-275, 0));
+    final cards = find.descendant(
+      of: find.byType(PageView),
+      matching: find.byType(Card),
+    );
+    expect(find.text('🔄'), findsOneWidget);
+    final first = tester.getRect(cards);
+    expect(first.left, 20);
+    expect(first.right, 340);
+    final swipe = await tester.startGesture(first.center);
+    await swipe.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    await swipe.moveBy(const Offset(-145, 0));
+    await tester.pump();
+    expect(cards, findsNWidgets(2));
+    expect(
+      tester.getRect(cards.last).left - tester.getRect(cards.first).right,
+      closeTo(16, .01),
+    );
+    await swipe.moveBy(const Offset(-80, 0));
+    await swipe.up();
     await tester.pumpAndSettle();
     expect(find.text('2/2'), findsOneWidget);
+    expect(find.text('🛍️'), findsOneWidget);
+    expect(tester.getRect(cards), first);
     await tester.tap(find.text('Glovo'));
     await tester.pumpAndSettle();
     expect(find.text('Операции · 6'), findsOneWidget);
