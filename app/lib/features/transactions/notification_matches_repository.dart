@@ -94,9 +94,7 @@ class NotificationMatchesRepository {
     if (userId.isEmpty) return [];
     final query = client
         .from('notification_event_details')
-        .select(
-          'id,source,kind,amount,currency,merchant,card_last4,occurred_at,time_source,matched_date,matched_description',
-        )
+        .select()
         .eq('user_id', userId)
         .isFilter('dismissed_at', null)
         .not('matched_transaction_id', 'is', null)

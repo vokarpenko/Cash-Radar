@@ -89,6 +89,28 @@ class RateQuoteCache {
   }
 }
 
+BigInt periodAmount(
+  Map<String, dynamic> event,
+  String currency,
+  ExchangeRates? rates,
+) {
+  final source = event['currency'] as String;
+  if (source != currency &&
+      (event['account_currency'] == currency || source == 'CNY')) {
+    // ACBA's analytics feed has no yuan quote. Convert the account debit
+    // instead, retaining the original CNY amount in the breakdown.
+    final debit = ExchangeRates.cents(event['account_amount'] as String);
+    final account = event['account_currency'] as String;
+    return account == currency || debit == BigInt.zero
+        ? debit
+        : rates!.convert(debit, account, currency);
+  }
+  final amount = ExchangeRates.cents(event['amount'] as String);
+  return source == currency || amount == BigInt.zero
+      ? amount
+      : rates!.convert(amount, source, currency);
+}
+
 class AnalyticsRow {
   AnalyticsRow({
     required this.categoryId,
@@ -172,22 +194,9 @@ class SupabaseAnalyticsRepository implements AnalyticsRepository {
     final types = <String, String>{};
     for (final row in activity) {
       final id = row['category_id'] as String;
-      final originalCurrency = row['currency'] as String;
-      final accountCurrency = row['account_currency'] as String;
       final type = row['transaction_type'] as String;
       final key = '$type:$id';
-      final BigInt amount;
-      if (originalCurrency == currency) {
-        amount = ExchangeRates.cents(row['amount'] as String);
-      } else if (accountCurrency == currency) {
-        amount = ExchangeRates.cents(row['account_amount'] as String);
-      } else {
-        amount = rates!.convert(
-          ExchangeRates.cents(row['amount'] as String),
-          originalCurrency,
-          currency,
-        );
-      }
+      final amount = periodAmount(row, currency, rates);
       amounts[key] = (amounts[key] ?? BigInt.zero) + amount;
       counts[key] =
           (counts[key] ?? 0) + (row['operation_count'] as num).toInt();

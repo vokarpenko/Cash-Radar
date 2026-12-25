@@ -109,6 +109,10 @@ class NotificationCollectorService : NotificationListenerService() {
                 .put("currency",parsed.currency).put("merchant",parsed.merchant).put("card_last4",parsed.cardLast4 ?: "")
                 .put("occurred_at",NotificationParser.iso(parsed.occurredAtMillis)).put("time_source",parsed.timeSource)
             if (parsed.targetLast4 != null) event.put("target_last4",parsed.targetLast4)
+            if (parsed.equivalentAmount != null) {
+                event.put("equivalent_amount", parsed.equivalentAmount)
+                    .put("equivalent_currency", parsed.equivalentCurrency)
+            }
             if(!NotificationStore.append(ctx,event,owner,installation))return null
             if (scheduleUpload) schedule(ctx)
             return eventKey

@@ -21,9 +21,11 @@ object NotificationParser {
     private val bankDate = "([0-9]{2}\\.[0-9]{2}\\.[0-9]{4} [0-9]{2}:[0-9]{2})"
     private val wallet = Regex("(?i)^$currency\\s+$money\\s+with\\s+(.{0,120}?)[•·*]{1,4}\\s*([0-9]{4})$")
     private val nonPurchase = Regex("(?iu)(\\bdeclined\\b|\\bfailed\\b|\\brejected\\b|\\brefund(?:ed)?\\b|\\breversal\\b|\\bcancell?ed\\b|отклон|отказ|возврат|отмен[аё]|не прош[её]л)")
-    private val ameria = Regex("(?i)^(PRE-PURCHASE|PURCHASE|CREDIT ACCOUNT)\\s*\\|\\s*$money\\s+$currency\\s*\\|\\s*$maskedCard\\s*\\|\\s*(.{2,120}?)\\s*\\|\\s*$bankDate(?:\\s*\\|\\s*BALANCE:.*)?$")
-    private val acba = Regex("(?i)^(PRE-PURCHASE COMPLETION|PRE-PURCHASE)\\s+$money\\s+$currency\\s+$maskedCard\\s+(.{2,120}?)\\s+$bankDate$")
-    private val acbaPurchase = Regex("(?i)^PURCHASE\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
+    private val cardMoney = """([0-9]{1,3}(?: [0-9]{3})+(?:\.[0-9]{1,2})?|[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?|[0-9]{1,16}(?:\.[0-9]{1,2})?)"""
+    private val cardAmount = """$cardMoney\s+(AMD|RUB|USD|EUR|CNY)(?:\s*\(\s*$cardMoney\s+$currency\s*\))?"""
+    private val ameria = Regex("""(?i)^(PRE-PURCHASE|PURCHASE|CREDIT ACCOUNT)\s*\|\s*$cardAmount\s*\|\s*$maskedCard\s*\|\s*(.{2,120}?)\s*\|\s*$bankDate(?:\s*\|\s*BALANCE:.*)?$""")
+    private val acba = Regex("""(?i)^(PRE-PURCHASE COMPLETION|PRE-PURCHASE)\s+$cardAmount\s+$maskedCard\s+(.{2,120}?)\s+$bankDate$""")
+    private val acbaPurchase = Regex("""(?i)^(PURCHASE)\s+$cardAmount\s+[0-9]{4}\*{3,12}([0-9]{4})\s+(.{2,120}?)\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$""")
     private val acbaTransfer = Regex("(?i)^(C2C|DEBIT ACCOUNT|CREDIT ACCOUNT)\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
     private val sberTitle = Regex("(?iu)^Перевод по СБП от .{2,120}$")
     private val sberBody = Regex("(?iu)^\\+\\s*([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\s*[—-]\\s*.{1,100}?(?:[•·*]\\s*){1,4}([0-9]{4})(?:\\s+.{0,200})?$")
@@ -52,7 +54,22 @@ object NotificationParser {
             else -> false
         }
     }
-    data class Event(val source:String, val kind:String, val amount:String, val currency:String, val merchant:String, val cardLast4:String?, val occurredAtMillis:Long, val timeSource:String, val targetLast4:String? = null)
+    data class Event(val source:String, val kind:String, val amount:String, val currency:String, val merchant:String, val cardLast4:String?, val occurredAtMillis:Long, val timeSource:String, val targetLast4:String? = null,
+        val equivalentAmount:String? = null, val equivalentCurrency:String? = null)
+
+    private fun cardEvent(source: String, kind: String, match: MatchResult, posted: Long? = null): Event? {
+        val values = match.groupValues
+        val code = values[3].uppercase(Locale.ROOT)
+        val original = amount(values[2].replace(" ", "")) ?: return null
+        val equivalent = if (values[4].isEmpty()) null else amount(values[4].replace(" ", "")) ?: return null
+        val target = values[5].uppercase(Locale.ROOT).ifEmpty { null }
+        if (code == target && equivalent != original) return null
+        return Event(source, kind, original, code, merchant(values[7]) ?: return null, values[6],
+            posted ?: date(values[8]) ?: return null, if (posted == null) "bank" else "notification",
+            equivalentAmount = equivalent.takeUnless { target == code },
+            equivalentCurrency = target.takeUnless { target == code })
+    }
+
     private fun amount(value:String):String? {
         val plain = value.replace(",", "")
         return try {
@@ -73,7 +90,7 @@ object NotificationParser {
     fun parse(packageName:String, title:String?, body:String?, postedAtMillis:Long, sbpRecipientMask:String? = null, sbpPhoneHash:String? = null):Event? {
         if(!acceptsTitle(packageName, title) || title == null || body == null || body.length>2000) return null
         if(sensitive.containsMatchIn(title) || sensitive.containsMatchIn(body)) return null
-        val t=title.trim(); val text=body.trim().replace(Regex("\\s+")," ")
+        val t=title.trim(); val text=body.trim().replace('\u00a0', ' ').replace('\u202f', ' ').replace(Regex("\\s+")," ")
         if(postedAtMillis<=0) return null
         // Sber notifications may also be relayed by the bank app that sent the transfer.
         if (packageName in setOf(SBER, ALFA, RAIFFEISEN) && sberTitle.matches(t)) {
@@ -106,7 +123,7 @@ object NotificationParser {
                 if(!t.equals("АРКА транзакции",true) && !t.equals("ARKA transactions",true)) return null
                 val m=ameria.matchEntire(text) ?: return null
                 val kind = when(m.groupValues[1].uppercase(Locale.ROOT)) { "PURCHASE" -> "purchase"; "PRE-PURCHASE" -> "pre_purchase"; else -> "credit" }
-                Event("ameria",kind,amount(m.groupValues[2]) ?: return null,m.groupValues[3].uppercase(Locale.ROOT),merchant(m.groupValues[5]) ?: return null,m.groupValues[4],date(m.groupValues[6]) ?: return null,"bank")
+                cardEvent("ameria", kind, m)
             }
             ACBA -> {
                 if(!t.equals("ACBA BANK",true)) return null
@@ -122,11 +139,11 @@ object NotificationParser {
                 val purchase=acbaPurchase.matchEntire(text)
                 if (purchase != null) {
                     val format=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).apply { isLenient=false }
-                    try { format.parse(purchase.groupValues[5]) ?: return null } catch (_:Exception) { return null }
-                    return Event("acba","purchase",amount(purchase.groupValues[1].replace(" ","")) ?: return null,purchase.groupValues[2].uppercase(Locale.ROOT),merchant(purchase.groupValues[4]) ?: return null,purchase.groupValues[3],postedAtMillis,"notification")
+                    try { format.parse(purchase.groupValues[8]) ?: return null } catch (_:Exception) { return null }
+                    return cardEvent("acba", "purchase", purchase, postedAtMillis)
                 }
                 val m=acba.matchEntire(text) ?: return null
-                Event("acba",if(m.groupValues[1].equals("PRE-PURCHASE",true)) "pre_purchase" else "pre_purchase_completion",amount(m.groupValues[2]) ?: return null,m.groupValues[3].uppercase(Locale.ROOT),merchant(m.groupValues[5]) ?: return null,m.groupValues[4],date(m.groupValues[6]) ?: return null,"bank")
+                cardEvent("acba", if (m.groupValues[1].equals("PRE-PURCHASE", true)) "pre_purchase" else "pre_purchase_completion", m)
             }
             ALFA -> {
                 val accountsTitle = alfaAccountsTitle.matchEntire(t)

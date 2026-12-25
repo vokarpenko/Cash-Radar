@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/cached_ledger_query.dart';
 import 'analytics_repository.dart';
 
+export 'analytics_repository.dart' show periodAmount;
+
 String dateKey(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 DateTime calendarDay(DateTime date) =>
@@ -97,21 +99,6 @@ Future<List<Map<String, dynamic>>> loadPeriodActivity(
     rows.addAll(batch);
     if (batch.length < size) return rows;
   }
-}
-
-BigInt periodAmount(
-  Map<String, dynamic> event,
-  String currency,
-  ExchangeRates? rates,
-) {
-  final source = event['currency'] as String;
-  if (source != currency && event['account_currency'] == currency) {
-    return ExchangeRates.cents(event['account_amount'] as String);
-  }
-  final amount = ExchangeRates.cents(event['amount'] as String);
-  return source == currency || amount == BigInt.zero
-      ? amount
-      : rates!.convert(amount, source, currency);
 }
 
 class SupabasePeriodReportRepository implements PeriodReportRepository {

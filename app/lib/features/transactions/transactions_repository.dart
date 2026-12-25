@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/cached_ledger_query.dart';
 import '../../shared/postgrest_pages.dart';
+import '../accounts/money.dart';
 
 const fallbackCategoryNames = ['Прочие расходы', 'Прочие доходы'];
 const categoryReviewFilter = 'fallback';
@@ -147,6 +148,9 @@ class PendingNotification {
     required this.cardLast4,
     required this.occurredAt,
     required this.timeSource,
+    this.equivalentAmount,
+    this.equivalentCurrency,
+    this.rateBank,
     this.matchedDate,
     this.matchedDescription,
   });
@@ -160,6 +164,25 @@ class PendingNotification {
       timeSource;
   final String? cardLast4;
   final String? matchedDate, matchedDescription;
+  final String? equivalentAmount, equivalentCurrency, rateBank;
+
+  bool acceptsCurrency(String code) =>
+      code == (equivalentCurrency ?? currency) ||
+      (rateBank != null && code == currency);
+
+  String get amountLabel {
+    final original = '${Money.formatStored(amount)} $currency';
+    if (equivalentAmount == null || equivalentCurrency == null) return original;
+    final prefix = rateBank == null ? '' : '≈ ';
+    return '$original ($prefix${Money.formatStored(equivalentAmount!)} $equivalentCurrency)';
+  }
+
+  String? get rateLabel => switch (rateBank) {
+    'ameria' => 'Оценка по курсу Ameriabank на Rate.am',
+    'acba' => 'Оценка по курсу ACBA на Rate.am',
+    _ => null,
+  };
+
   factory PendingNotification.fromJson(Map<String, dynamic> row) =>
       PendingNotification(
         id: row['id'] as String,
@@ -171,6 +194,9 @@ class PendingNotification {
         cardLast4: row['card_last4'] as String?,
         occurredAt: row['occurred_at'] as String,
         timeSource: row['time_source'] as String,
+        equivalentAmount: row['equivalent_amount'] as String?,
+        equivalentCurrency: row['equivalent_currency'] as String?,
+        rateBank: row['rate_bank'] as String?,
         matchedDate: row['matched_date'] as String?,
         matchedDescription: row['matched_description'] as String?,
       );
@@ -199,9 +225,7 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
     Future<PostgrestList> load({required bool onlyUnmatched}) {
       final query = client
           .from('notification_event_details')
-          .select(
-            'id,source,kind,amount,currency,merchant,card_last4,occurred_at,time_source',
-          )
+          .select()
           .eq('user_id', userId)
           .isFilter('dismissed_at', null);
       final filtered = onlyUnmatched

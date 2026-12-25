@@ -1018,6 +1018,46 @@ void main() {
     expect(repository.pending, isEmpty);
   });
 
+  testWidgets(
+    'foreign notification shows both amounts and allows the AMD card',
+    (tester) async {
+      final item = PendingNotification.fromJson({
+        'id': 'foreign',
+        'source': 'acba',
+        'kind': 'purchase',
+        'amount': '478.95',
+        'currency': 'CNY',
+        'equivalent_amount': '26200.36',
+        'equivalent_currency': 'AMD',
+        'merchant': 'Synthetic Shop',
+        'card_last4': '1111',
+        'occurred_at': '2026-11-17T12:00:00Z',
+        'time_source': 'notification',
+      });
+      expect(item.acceptsCurrency('AMD'), isTrue);
+      expect(item.acceptsCurrency('RUB'), isFalse);
+      repository.pending.add(item);
+      await open(
+        tester,
+        size: const Size(390, 800),
+        accounts: NotificationTestAccounts(),
+      );
+      await tester.tap(find.byTooltip('Предварительные уведомления (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('478.95 CNY (26\u00a0200.36 AMD)'), findsOneWidget);
+      await tester.tap(find.byTooltip('Создать операцию'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Расход · 478.95 CNY (26\u00a0200.36 AMD)'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      await tester.pumpAndSettle();
+      expect(find.text('AMD счёт · AMD'), findsWidgets);
+      expect(find.text('RUB счёт · RUB'), findsNothing);
+    },
+  );
+
   testWidgets('opens pending notifications on a narrow screen', (tester) async {
     repository.pending.add(
       const PendingNotification(

@@ -360,12 +360,17 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               menuMaxHeight: 320,
               icon: const Icon(Icons.keyboard_arrow_down_rounded),
               key: ValueKey('currency-$_currency'),
-              initialValue: supportedCurrencies.contains(_currency)
+              initialValue:
+                  (supportedCurrencies.contains(_currency) ||
+                      _currency == 'CNY')
                   ? _currency
                   : null,
               decoration: const InputDecoration(labelText: 'Валюта операции'),
               items: [
-                for (final currency in supportedCurrencies)
+                for (final currency in [
+                  ...supportedCurrencies,
+                  if (widget.transaction?.currency == 'CNY') 'CNY',
+                ])
                   DropdownMenuItem(value: currency, child: Text(currency)),
               ],
               validator: (v) => v == null ? 'Выберите валюту' : null,

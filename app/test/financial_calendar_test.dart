@@ -32,6 +32,36 @@ TransactionEntry operation({
 );
 
 void main() {
+  test('CNY uses the recorded AMD debit in AMD and RUB reports', () {
+    const event = {
+      'transaction_type': 'expense',
+      'transaction_date': '2024-03-01',
+      'category_id': 'c',
+      'category_name': 'Еда',
+      'amount': '478.95',
+      'currency': 'CNY',
+      'account_amount': '26200.36',
+      'account_currency': 'AMD',
+    };
+    final date = DateTime.utc(2024, 3, 1);
+    final rates = ExchangeRates(values: {'AMD': '1', 'RUB': '4'}, asOf: date);
+    final entry = TransactionEntry.fromJson({
+      ...event,
+      'id': 'id',
+      'account_id': 'a',
+      'account_active': true,
+      'account_name': 'Карта',
+    });
+    for (final (code, expected) in [('AMD', 2620036), ('RUB', 655009)]) {
+      final report = RadarData.fromEvents(date, code, [event], rates: rates);
+      expect(report.current.cumulative.single, BigInt.from(expected));
+      expect(
+        DayActivity([entry], code, rates).totals.expense,
+        BigInt.from(expected),
+      );
+    }
+  });
+
   test('calendar ranks equal days together and limits outlier impact', () {
     expect(expenseLevels([0, 1, 2, 2, 3, 100000].map(BigInt.from).toList()), [
       0,

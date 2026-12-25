@@ -118,6 +118,17 @@ object NotificationStore {
             if(arr.length()==0)null else Pair(JSONObject(c.toString()),JSONObject(arr.getJSONObject(0).toString()))
         } catch (_:Exception) { null }
     }
+    /** Freeze the first successful quote before sending or retrying this delivery. */
+    fun saveQuote(ctx: Context, deviceId: String, event: JSONObject): Boolean = synchronized(lock) {
+        val data = read(ctx)
+        val config = data.optJSONObject("config") ?: return@synchronized false
+        if (!config.optBoolean("enabled") || config.optString("device_id") != deviceId) return@synchronized false
+        val queue = data.optJSONArray("events") ?: return@synchronized false
+        if (queue.optJSONObject(0)?.optString("event_key") != event.getString("event_key")) return@synchronized false
+        queue.put(0, event)
+        write(ctx, data)
+        true
+    }
     fun remove(ctx: Context, deviceId: String, eventKey: String, rejected: Boolean = false): Boolean = synchronized(lock) {
         try {
             val data = read(ctx)

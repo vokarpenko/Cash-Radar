@@ -8,7 +8,6 @@ import '../../shared/adaptive_dialog.dart';
 import '../../shared/loading_skeleton.dart';
 import '../accounts/accounts_repository.dart';
 import '../accounts/bank_icon.dart';
-import '../accounts/money.dart';
 import 'notification_matches_repository.dart';
 import 'transactions_repository.dart';
 
@@ -197,7 +196,7 @@ class _NotificationTransactionFormState
             .where(
               (a) =>
                   a.isActive &&
-                  a.currency == item.currency &&
+                  item.acceptsCurrency(a.currency) &&
                   (!internalTransfer ||
                       (item.kind == 'own_accounts'
                           ? isBankAccountType(a.type)
@@ -275,8 +274,15 @@ class _NotificationTransactionFormState
                 ? 'Со счёта на счёт'
                 : internalTransfer
                 ? (income ? 'Со счёта на карту' : 'С карты на счёт')
-                : (income ? 'Доход' : 'Расход')} · ${Money.formatStored(item.amount)} ${item.currency}',
+                : (income ? 'Доход' : 'Расход')} · ${item.amountLabel}',
           ),
+          if (item.rateLabel case final label?)
+            Text(
+              card?.currency == item.currency
+                  ? 'Счёт в валюте операции. Пересчёт не нужен.'
+                  : '$label. Проверьте сумму перед сохранением.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           if (item.kind == 'pre_purchase' ||
               item.kind == 'pre_purchase_completion')
             const Padding(
@@ -294,7 +300,9 @@ class _NotificationTransactionFormState
             ),
             data: (_) => availableAccounts.isEmpty
                 ? Text(
-                    'Нет активных счетов в валюте ${item.currency}. Создайте подходящий счёт в разделе «Счета».',
+                    item.currency == 'CNY' && item.equivalentCurrency == null
+                        ? 'Курс недоступен. Если уведомление ещё в шторке, добавьте его повторно через настройки.'
+                        : 'Нет активных счетов в валюте ${item.equivalentCurrency ?? item.currency}. Создайте подходящий счёт в разделе «Счета».',
                   )
                 : DropdownButtonFormField<String>(
                     key: ValueKey(account),

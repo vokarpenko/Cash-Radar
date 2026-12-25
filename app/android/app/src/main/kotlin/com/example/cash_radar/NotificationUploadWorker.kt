@@ -23,6 +23,10 @@ class NotificationUploadWorker(context: Context, parameters: WorkerParameters) :
             }
 
             val outcome = try {
+                // A rate outage must not discard the original or stall unrelated notifications.
+                val quoted = try { NotificationRates.enrich(event) } catch (_: Exception) { false }
+                if (quoted && !NotificationStore.saveQuote(context, deviceId, event)) return Result.retry()
+                if (isStopped || !NotificationAccess.isGranted(context)) return Result.success()
                 upload(config.getString("url"), publicKey, token, event)
             } catch (_: Exception) {
                 UploadResult.RETRY

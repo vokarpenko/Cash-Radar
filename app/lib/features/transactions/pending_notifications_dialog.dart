@@ -360,7 +360,7 @@ class _PendingNotificationsDialogState
               ? Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '${selected.merchant} · ${Money.formatStored(selected.amount)} ${selected.currency}\n'
+                    '${selected.merchant} · ${selected.amountLabel}\n'
                     'Выберите существующую операцию за близкую дату.',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
@@ -526,7 +526,7 @@ class _PendingNotificationsDialogState
         ? item.occurredAt
         : '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year} · '
               '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-    final amount = '${Money.formatStored(item.amount)} ${item.currency}';
+    final amount = item.amountLabel;
     final bankName = switch (item.source) {
       'acba' => 'ACBA Bank',
       'ameria' => 'Ameria Bank',
@@ -608,6 +608,8 @@ class _PendingNotificationsDialogState
                   ),
                 ],
               ),
+              if (item.rateLabel case final label?)
+                Text(label, style: theme.textTheme.bodySmall),
               if (item.matchedDate != null) ...[
                 const SizedBox(height: 6),
                 Text(

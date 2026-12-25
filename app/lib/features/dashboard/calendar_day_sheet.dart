@@ -29,7 +29,10 @@ class DayActivity {
           item.accountCurrency,
         );
         foreign[key] =
-            (foreign[key] ?? BigInt.zero) + ExchangeRates.cents(item.amount);
+            (foreign[key] ?? BigInt.zero) +
+            ExchangeRates.cents(
+              item.currency == 'CNY' ? item.accountAmount : item.amount,
+            );
         totals.count++;
         estimated.add(item.type);
       }
@@ -37,7 +40,11 @@ class DayActivity {
     for (final entry in foreign.entries) {
       totals.add(
         entry.key.$1,
-        rates!.convert(entry.value, entry.key.$4, currency),
+        rates!.convert(
+          entry.value,
+          entry.key.$4 == 'CNY' ? entry.key.$5 : entry.key.$4,
+          currency,
+        ),
         0,
       );
     }
