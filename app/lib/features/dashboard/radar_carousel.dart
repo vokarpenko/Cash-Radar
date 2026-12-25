@@ -96,47 +96,65 @@ class _Panel extends StatelessWidget {
   const _Panel({
     required this.child,
     required this.height,
+    this.all = const [],
     this.count = 0,
     this.index = 0,
   });
   final Widget child;
   final double height;
   final int count, index;
+  final List<RadarInsight> all;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'На радаре',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (count > 1) ...[
-                for (var i = 0; i < count; i++)
-                  Container(
-                    width: i == index ? 16 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.only(left: 4),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(6),
-                      color: i == index
-                          ? AppColors.yellow
-                          : theme.colorScheme.outlineVariant,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'На радаре',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                const SizedBox(width: 10),
-                Text('${index + 1}/$count', style: theme.textTheme.labelMedium),
+                ),
+                if (count > 1) ...[
+                  if (MediaQuery.textScalerOf(context).scale(16) <= 17 &&
+                      MediaQuery.sizeOf(context).width >= 380)
+                    for (var i = 0; i < count; i++)
+                      Container(
+                        width: i == index ? 16 : 6,
+                        height: 6,
+                        margin: const EdgeInsets.only(right: 4),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          color: i == index
+                              ? AppColors.yellow
+                              : theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${index + 1}/$count',
+                    style: theme.textTheme.labelMedium,
+                  ),
+                ],
+                if (all.length > 1) ...[
+                  const SizedBox(width: 6),
+                  TextButton(
+                    onPressed: () =>
+                        _showInsightSheet(context, _AllInsights(all)),
+                    child: Text('Все (${all.length})'),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         SizedBox(height: height, width: double.infinity, child: child),
@@ -156,6 +174,7 @@ class _Pages extends StatefulWidget {
 
 class _PagesState extends State<_Pages> {
   final pages = PageController(keepPage: false);
+  late final featured = featuredRadarInsights(widget.items);
   int index = 0;
 
   @override
@@ -167,7 +186,8 @@ class _PagesState extends State<_Pages> {
   @override
   Widget build(BuildContext context) => _Panel(
     height: widget.height,
-    count: widget.items.length,
+    all: widget.items,
+    count: featured.length,
     index: index,
     child: LayoutBuilder(
       builder: (context, constraints) {
@@ -181,11 +201,11 @@ class _PagesState extends State<_Pages> {
             maxWidth: width,
             child: PageView.builder(
               controller: pages,
-              itemCount: widget.items.length,
+              itemCount: featured.length,
               onPageChanged: (page) => setState(() => index = page),
               itemBuilder: (_, i) => Padding(
                 padding: const EdgeInsets.symmetric(horizontal: gap / 2),
-                child: _InsightCard(widget.items[i]),
+                child: _InsightCard(featured[i]),
               ),
             ),
           ),
@@ -241,7 +261,8 @@ class _InsightEmoji extends StatelessWidget {
 }
 
 class _InsightCard extends StatelessWidget {
-  const _InsightCard(this.item);
+  const _InsightCard(this.item, {this.compact = true});
+  final bool compact;
   final RadarInsight item;
 
   @override
@@ -250,16 +271,7 @@ class _InsightCard extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       child: InkWell(
-        onTap: () => showModalBottomSheet<void>(
-          context: context,
-          useRootNavigator: true,
-          useSafeArea: true,
-          isScrollControlled: true,
-          showDragHandle: true,
-          backgroundColor: theme.colorScheme.surface,
-          constraints: const BoxConstraints(maxWidth: double.infinity),
-          builder: (_) => _InsightDetails(item),
-        ),
+        onTap: () => _showInsightSheet(context, _InsightDetails(item)),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Column(
@@ -273,8 +285,10 @@ class _InsightCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: compact ? 1 : null,
+                      overflow: compact
+                          ? TextOverflow.ellipsis
+                          : TextOverflow.visible,
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
@@ -284,8 +298,10 @@ class _InsightCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 item.body,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+                maxLines: compact ? 3 : null,
+                overflow: compact
+                    ? TextOverflow.ellipsis
+                    : TextOverflow.visible,
                 style: theme.textTheme.bodyMedium,
               ),
             ],
@@ -304,6 +320,130 @@ class _InsightDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final rows = item.operations;
+    return _InsightSheet(
+      title: 'На радаре',
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        shrinkWrap: true,
+        itemCount: 1 + rows.length,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _InsightEmoji(item.kind),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        item.title,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(item.body),
+                if (rows.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    'Операции · ${rows.length}',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ],
+              ],
+            );
+          }
+          final row = rows[i - 1];
+          final time = row.bankTime;
+          final clock = item.kind == InsightKind.night && time != null
+              ? ' · ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}'
+              : '';
+          final date =
+              '${row.date.day.toString().padLeft(2, '0')}.${row.date.month.toString().padLeft(2, '0')}.${row.date.year}$clock';
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                CategoryBadge.icon(
+                  row.category,
+                  kind: row.isIncome ? 'income' : 'expense',
+                  categoryId: row.categoryId,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        alignment: WrapAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            row.merchant.isEmpty ? row.category : row.merchant,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            '${row.isIncome ? '+' : ''}${analyticsAmount(row.original)} ${row.currency}',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        row.merchant.isEmpty ? date : '$date · ${row.category}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+void _showInsightSheet(BuildContext context, Widget content) {
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    useSafeArea: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
+    builder: (_) => content,
+  );
+}
+
+class _AllInsights extends StatelessWidget {
+  const _AllInsights(this.items);
+  final List<RadarInsight> items;
+
+  @override
+  Widget build(BuildContext context) => _InsightSheet(
+    title: 'Все наблюдения · ${items.length}',
+    child: ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+      shrinkWrap: true,
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (_, i) => _InsightCard(items[i], compact: false),
+    ),
+  );
+}
+
+class _InsightSheet extends StatelessWidget {
+  const _InsightSheet({required this.title, required this.child});
+  final String title;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SafeArea(
       top: false,
       child: Column(
@@ -313,9 +453,7 @@ class _InsightDetails extends StatelessWidget {
             padding: const EdgeInsets.only(left: 20, right: 10),
             child: Row(
               children: [
-                Expanded(
-                  child: Text('На радаре', style: theme.textTheme.titleLarge),
-                ),
+                Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
                 IconButton(
                   tooltip: 'Закрыть',
                   onPressed: () => Navigator.pop(context),
@@ -324,93 +462,7 @@ class _InsightDetails extends StatelessWidget {
               ],
             ),
           ),
-          Flexible(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-              shrinkWrap: true,
-              itemCount: 1 + rows.length,
-              itemBuilder: (context, i) {
-                if (i == 0) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          _InsightEmoji(item.kind),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              item.title,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(item.body),
-                      if (rows.isNotEmpty) ...[
-                        const SizedBox(height: 20),
-                        Text(
-                          'Операции · ${rows.length}',
-                          style: theme.textTheme.titleSmall,
-                        ),
-                      ],
-                    ],
-                  );
-                }
-                final row = rows[i - 1];
-                final time = row.bankTime;
-                final clock = item.kind == InsightKind.night && time != null
-                    ? ' · ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}'
-                    : '';
-                final date =
-                    '${row.date.day.toString().padLeft(2, '0')}.${row.date.month.toString().padLeft(2, '0')}.${row.date.year}$clock';
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      CategoryBadge.icon(
-                        row.category,
-                        kind: row.isIncome ? 'income' : 'expense',
-                        categoryId: row.categoryId,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              alignment: WrapAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  row.merchant.isEmpty
-                                      ? row.category
-                                      : row.merchant,
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                                Text(
-                                  '${row.isIncome ? '+' : ''}${analyticsAmount(row.original)} ${row.currency}',
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              row.merchant.isEmpty
-                                  ? date
-                                  : '$date · ${row.category}',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
+          Flexible(child: child),
         ],
       ),
     );

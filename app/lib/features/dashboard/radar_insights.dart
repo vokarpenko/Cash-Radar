@@ -50,13 +50,20 @@ class RadarOperation {
 }
 
 class RadarInsight {
-  const RadarInsight(this.kind, this.title, this.body, this.operations);
+  const RadarInsight(
+    this.kind,
+    this.title,
+    this.body,
+    this.operations, {
+    this.topics = const {},
+  });
+  final Set<String> topics;
   final InsightKind kind;
   final String title, body;
   final List<RadarOperation> operations;
 }
 
-typedef _Candidate = ({RadarInsight card, double priority, Set<String> topics});
+typedef _Candidate = ({RadarInsight card, double priority});
 
 BigInt _sum(Iterable<RadarOperation> items) =>
     items.fold(BigInt.zero, (sum, item) => sum + item.amount);
@@ -122,9 +129,14 @@ List<RadarInsight> buildRadarInsights({
     Set<String>? topics,
   ]) {
     candidates.add((
-      card: RadarInsight(kind, title, body, items),
+      card: RadarInsight(
+        kind,
+        title,
+        body,
+        items,
+        topics: topics ?? {for (final e in items) e.categoryId},
+      ),
       priority: priority,
-      topics: topics ?? {for (final e in items) e.categoryId},
     ));
   }
 
@@ -370,15 +382,20 @@ List<RadarInsight> buildRadarInsights({
     final byScore = b.priority.compareTo(a.priority);
     return byScore != 0 ? byScore : a.card.title.compareTo(b.card.title);
   });
+  return [for (final candidate in candidates) candidate.card];
+}
+
+/// Keep the carousel varied without discarding lower-ranked observations.
+List<RadarInsight> featuredRadarInsights(List<RadarInsight> ranked) {
   final selected = <RadarInsight>[];
   final topics = <String>{};
-  for (final candidate in candidates) {
-    if (candidate.topics.any(topics.contains) ||
-        selected.any((s) => s.kind == candidate.card.kind)) {
+  for (final card in ranked) {
+    if (card.topics.any(topics.contains) ||
+        selected.any((s) => s.kind == card.kind)) {
       continue;
     }
-    selected.add(candidate.card);
-    topics.addAll(candidate.topics);
+    selected.add(card);
+    topics.addAll(card.topics);
     if (selected.length == 5) break;
   }
   return selected;

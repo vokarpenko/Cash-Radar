@@ -50,12 +50,15 @@ RadarData chartFor(List<RadarOperation> rows) =>
         },
     ]);
 
-List<RadarInsight> insights(List<RadarOperation> rows, {int? budget}) =>
+List<RadarInsight> allInsights(List<RadarOperation> rows, {int? budget}) =>
     buildRadarInsights(
       chart: chartFor(rows),
       operations: rows,
       limits: {if (budget != null) 'Еда': BigInt.from(budget * 100)},
     );
+
+List<RadarInsight> insights(List<RadarOperation> rows, {int? budget}) =>
+    featuredRadarInsights(allInsights(rows, budget: budget));
 
 void main() {
   final recurring = [
@@ -131,7 +134,11 @@ void main() {
       for (int d = 1; d <= 3; d++) payment(d, 6000, category: 'Доставка еды'),
       for (int d = 1; d <= 2; d++) payment(d, 2000, category: 'Продукты'),
     ];
-    final cards = insights(rows, budget: 20000);
+    final all = allInsights(rows, budget: 20000);
+    final cards = featuredRadarInsights(all);
+    expect(all.length, greaterThan(5));
+    expect(all, containsAll(cards));
+    expect(all.map((card) => card.kind), contains(InsightKind.frequent));
     expect(cards, hasLength(5));
     expect(
       cards.map((c) => c.kind),
@@ -291,6 +298,72 @@ void main() {
     );
     expect(insights([for (var i = 0; i < 8; i++) payment(25, 3000)]), isEmpty);
   });
+  testWidgets(
+    'all insights includes repeated topics and opens a card beyond five',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final rows = [
+        for (var i = 1; i <= 9; i++) payment(1, 3000, category: 'Категория $i'),
+      ];
+      final chart = chartFor(rows);
+      final all = buildRadarInsights(
+        chart: chart,
+        operations: rows,
+        limits: {for (final row in rows) row.categoryId: row.amount},
+      );
+      expect(all, hasLength(9));
+      expect(featuredRadarInsights(all), hasLength(1));
+      var loads = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            categoryColorsProvider.overrideWithValue(CategoryColors([])),
+            radarLoaderProvider.overrideWithValue((_, _) async => chart),
+            radarInsightsLoaderProvider.overrideWithValue((_) async {
+              loads++;
+              return all;
+            }),
+          ],
+          child: MaterialApp(
+            theme: buildAppTheme(Brightness.dark),
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(20),
+                child: RadarCarousel(
+                  owner: 'user',
+                  today: today,
+                  currency: 'AMD',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Категория 9'), findsNothing);
+      await tester.tap(find.text('Все (9)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Все наблюдения · 9'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      final last = find.text('Категория 9');
+      final position = tester.getTopLeft(last);
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+      expect(find.text('Операции · 1'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(last), position);
+      await tester.tap(find.byTooltip('Закрыть'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(loads, 1);
+    },
+  );
+
   testWidgets('swipe through insights, see matching operations and close', (
     tester,
   ) async {
@@ -305,7 +378,7 @@ void main() {
           categoryColorsProvider.overrideWithValue(CategoryColors([])),
           radarLoaderProvider.overrideWithValue((_, _) async => chartFor(rows)),
           radarInsightsLoaderProvider.overrideWithValue(
-            (_) async => insights(rows),
+            (_) async => allInsights(rows),
           ),
         ],
         child: MaterialApp(
