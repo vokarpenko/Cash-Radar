@@ -19,6 +19,26 @@ import 'notification_transaction_form.dart';
 import 'transactions_repository.dart';
 import 'armenian_translation.dart';
 
+Future<void> openPendingNotifications(
+  BuildContext context,
+  WidgetRef ref,
+  String owner,
+) async {
+  ref.invalidate(pendingNotificationsProvider(owner));
+  if (isNativeMobile) {
+    await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PendingNotificationsDialog(owner: owner, asPage: true),
+      ),
+    );
+  } else {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => PendingNotificationsDialog(owner: owner),
+    );
+  }
+}
+
 class PendingNotificationsDialog extends ConsumerStatefulWidget {
   const PendingNotificationsDialog({
     required this.owner,

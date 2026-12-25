@@ -16,6 +16,8 @@ import '../settings/currency_repository.dart';
 import 'active_balances.dart';
 import 'expense_chart.dart';
 import 'financial_calendar.dart';
+import 'radar_attention.dart';
+import 'radar_attention_data.dart';
 import 'radar_carousel.dart';
 import 'radar_data.dart';
 
@@ -28,9 +30,14 @@ class RadarScreen extends ConsumerStatefulWidget {
 
 class _RadarScreenState extends ConsumerState<RadarScreen> {
   late Timer _midnight;
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.invalidate(radarAttentionProvider),
+    );
     _scheduleRollover();
   }
 
@@ -46,6 +53,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _midnight.cancel();
     super.dispose();
   }
@@ -54,6 +62,11 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
   Widget build(BuildContext context) {
     final owner = ref.watch(authNavigationProvider).userId;
     final today = calendarDay(DateTime.now());
+    // Release the counts while another tab is active. Returning to Radar
+    // must reflect edits, imports and notification matches made elsewhere.
+    final attention = owner != null && TickerMode.valuesOf(context).enabled
+        ? ref.watch(radarAttentionProvider((owner, today)))
+        : const AsyncLoading<RadarAttentionData>();
     final currency = ref.watch(baseCurrencyProvider);
     final accounts = ref.watch(accountsProvider);
     final theme = Theme.of(context);
@@ -89,6 +102,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
         ref.invalidate(monthlyAnalyticsProvider);
         await waitForRefresh([
           ref.refresh(accountsProvider.future),
+          if (owner != null)
+            ref.refresh(radarAttentionProvider((owner, today)).future),
           ref.refresh(baseCurrencyProvider.future),
           if (owner != null && code != null)
             ref.read(radarDataProvider((owner, today, code)).future),
@@ -103,6 +118,12 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
           if (owner != null && !currency.hasError) ...[
             const SizedBox(height: 18),
             RadarCarousel(owner: owner, today: today, currency: currency.value),
+          ],
+          if (owner != null) ...[
+            const SizedBox(height: 16),
+            RadarAttention(owner: owner, today: today, state: attention),
+          ],
+          if (owner != null && !currency.hasError) ...[
             const SizedBox(height: 8),
             FinancialCalendar(
               key: ValueKey(owner),

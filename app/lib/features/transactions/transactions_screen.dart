@@ -230,20 +230,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   void _openNotifications() {
     final owner = _userId;
     if (owner == null) return;
-    ref.invalidate(pendingNotificationsProvider(owner));
-    if (isNativeMobile) {
-      Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              PendingNotificationsDialog(owner: owner, asPage: true),
-        ),
-      );
-    } else {
-      showDialog<void>(
-        context: context,
-        builder: (_) => PendingNotificationsDialog(owner: owner),
-      );
-    }
+    openPendingNotifications(context, ref, owner);
   }
 
   Future<void> _selectDates() async {
@@ -483,7 +470,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Все операции',
+                      _filters.category == categoryReviewFilter
+                          ? 'Уточнить категории'
+                          : 'Все операции',
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                   ],
@@ -574,6 +563,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 for (final t in items) t.accountId: t.accountName,
               };
               final categories = <String, String>{
+                if (_filters.category == categoryReviewFilter)
+                  categoryReviewFilter: 'Уточнить категории',
                 if (_filters.category.isNotEmpty &&
                     _filters.category == widget.initialFilters['category'] &&
                     widget.initialFilters['categoryName'] != null)
@@ -610,7 +601,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         (selectedAccount.isEmpty ||
                             t.accountId == selectedAccount) &&
                         (selectedCategory.isEmpty ||
-                            t.categoryId == selectedCategory) &&
+                            (selectedCategory == categoryReviewFilter
+                                ? t.needsCategoryReview
+                                : t.categoryId == selectedCategory)) &&
                         (selectedCurrency.isEmpty ||
                             t.currency == selectedCurrency) &&
                         (from == null ||

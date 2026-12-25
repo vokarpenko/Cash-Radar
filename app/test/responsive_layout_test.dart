@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cash_radar/features/dashboard/expense_chart.dart';
+import 'package:cash_radar/features/dashboard/radar_attention_data.dart';
 import 'package:cash_radar/features/dashboard/radar_data.dart';
 import 'package:cash_radar/features/dashboard/radar_insights_provider.dart';
 import 'package:cash_radar/features/dashboard/radar_insights.dart';
@@ -70,6 +71,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final request = Completer<RadarData>();
+      final attention = Completer<RadarAttentionData>();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -92,6 +94,9 @@ void main() {
               ],
             ),
             radarLoaderProvider.overrideWithValue((_, _) => request.future),
+            radarAttentionLoaderProvider.overrideWithValue(
+              (_, _) => attention.future,
+            ),
           ],
           child: CashRadarApp(auth: auth),
         ),
@@ -105,6 +110,13 @@ void main() {
       await tester.pumpAndSettle();
       final skeleton = tester.getRect(find.byType(ExpenseChartSkeleton));
       final balances = tester.getTopLeft(find.text('На счетах'));
+      attention.complete(
+        const RadarAttentionData(
+          notifications: 12,
+          categories: 2,
+          statements: [],
+        ),
+      );
       request.complete(
         RadarData.fromEvents(
           DateTime.utc(2026, 12, 25),

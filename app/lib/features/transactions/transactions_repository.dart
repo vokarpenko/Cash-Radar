@@ -4,6 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/cached_ledger_query.dart';
 import '../../shared/postgrest_pages.dart';
 
+const fallbackCategoryNames = ['Прочие расходы', 'Прочие доходы'];
+const categoryReviewFilter = 'fallback';
+
 class TransactionEntry {
   const TransactionEntry({
     required this.id,
@@ -27,6 +30,7 @@ class TransactionEntry {
     this.bankOperationCode,
     this.originalAmountKnown = true,
     this.isInternalTransferCategory = false,
+    this.needsCategoryReview = false,
   });
   final String id,
       accountId,
@@ -39,7 +43,7 @@ class TransactionEntry {
       currency,
       accountAmount,
       accountCurrency;
-  final bool accountActive;
+  final bool accountActive, needsCategoryReview;
   final String? description,
       merchantName,
       transferGroupId,
@@ -56,6 +60,12 @@ class TransactionEntry {
         accountId: row['account_id'] as String,
         accountName: row['account_name'] as String,
         accountActive: row['account_active'] as bool,
+        needsCategoryReview:
+            row['status'] == 'confirmed' &&
+            row['categorization_source'] == 'fallback' &&
+            fallbackCategoryNames.contains(row['category_name']) &&
+            row['transfer_group_id'] == null &&
+            row['is_internal_transfer'] == false,
         categoryId: row['category_id'] as String,
         categoryName: row['category_name'] as String,
         type: row['transaction_type'] as String,
