@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../features/accounts/accounts_repository.dart';
 import '../features/analytics/analytics_repository.dart';
 import '../features/analytics/period_report.dart';
+import '../features/dashboard/radar_data.dart';
 import '../features/auth/auth_service.dart';
 import '../features/auth/fast_login.dart';
 import '../features/categorization/ai_rules_repository.dart';
@@ -101,6 +102,7 @@ final authNavigationProvider = Provider<AuthNavigation>(
         ref.invalidate(accountsProvider, asReload: true);
         ref.invalidate(monthlyAnalyticsProvider, asReload: true);
         ref.invalidate(periodReportProvider, asReload: true);
+        ref.invalidate(radarDataProvider, asReload: true);
         ref.invalidate(baseCurrencyProvider, asReload: true);
         ref.invalidate(transactionsProvider, asReload: true);
         ref.invalidate(pendingNotificationsProvider);

@@ -639,7 +639,7 @@ void main() {
     addTearDown(
       () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
     );
-    await tester.tap(find.byTooltip('Обзор'));
+    await tester.tap(find.byTooltip('Радар'));
     await tester.pumpAndSettle();
     expect(clicks, 1);
     await tester.tap(find.byTooltip('Операции'));

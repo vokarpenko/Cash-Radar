@@ -147,13 +147,13 @@ class _NavItem extends StatelessWidget {
             .clamp(12.0, 20.0);
 
     return Semantics(
-      label: tab.label,
+      label: tab.mobileLabel,
       button: true,
       selected: selected,
       onTap: onTap,
       excludeSemantics: true,
       child: Tooltip(
-        message: tab.label,
+        message: tab.mobileLabel,
         child: InkWell(
           onTap: onTap,
           customBorder: const StadiumBorder(),
@@ -165,7 +165,7 @@ class _NavItem extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(tab.icon, size: 22, color: foreground),
+                Icon(tab.mobileIcon, size: 22, color: foreground),
                 const SizedBox(height: 3),
                 SizedBox(
                   width: double.infinity,
@@ -175,7 +175,7 @@ class _NavItem extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        tab.label,
+                        tab.mobileLabel,
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.visible,

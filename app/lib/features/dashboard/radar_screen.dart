@@ -1,0 +1,151 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/auth_navigation.dart';
+import '../../app/main_scroll_area.dart';
+import '../../shared/loading_skeleton.dart';
+import '../../shared/mobile_refresh.dart';
+import '../accounts/accounts_repository.dart';
+import '../analytics/analytics_format.dart';
+import '../analytics/analytics_repository.dart';
+import '../analytics/period_report.dart';
+import '../settings/currency_repository.dart';
+import 'active_balances.dart';
+import 'expense_chart.dart';
+import 'radar_data.dart';
+
+class RadarScreen extends ConsumerStatefulWidget {
+  const RadarScreen({super.key});
+
+  @override
+  ConsumerState<RadarScreen> createState() => _RadarScreenState();
+}
+
+class _RadarScreenState extends ConsumerState<RadarScreen> {
+  late Timer _midnight;
+  @override
+  void initState() {
+    super.initState();
+    _scheduleRollover();
+  }
+
+  void _scheduleRollover() {
+    final now = DateTime.now();
+    _midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      () {
+        setState(_scheduleRollover);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _midnight.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final owner = ref.watch(authNavigationProvider).userId;
+    final today = calendarDay(DateTime.now());
+    final currency = ref.watch(baseCurrencyProvider);
+    final accounts = ref.watch(accountsProvider);
+    final theme = Theme.of(context);
+    const loading = Padding(
+      padding: EdgeInsets.symmetric(vertical: 24),
+      child: SkeletonLine(height: 20),
+    );
+    Widget retry(VoidCallback onRetry) => TextButton(
+      onPressed: onRetry,
+      child: const Text('Не удалось загрузить. Повторить'),
+    );
+    final chart = currency.when(
+      loading: () => loading,
+      error: (_, _) => retry(() => ref.invalidate(baseCurrencyProvider)),
+      data: (code) {
+        if (owner == null) return const SizedBox.shrink();
+        final query = radarDataProvider((owner, today, code));
+        return ref
+            .watch(query)
+            .when(
+              loading: () => loading,
+              error: (_, _) => retry(() => ref.invalidate(query)),
+              data: (data) => ExpenseChart(key: ObjectKey(data), data: data),
+            );
+      },
+    );
+
+    return MobileRefresh(
+      onRefresh: () async {
+        final code = ref.read(baseCurrencyProvider).asData?.value;
+        ref.invalidate(periodReportProvider);
+        ref.invalidate(monthlyAnalyticsProvider);
+        await waitForRefresh([
+          ref.refresh(accountsProvider.future),
+          ref.refresh(baseCurrencyProvider.future),
+          if (owner != null && code != null)
+            ref.refresh(radarDataProvider((owner, today, code)).future),
+        ]);
+      },
+      child: ListView(
+        key: const PageStorageKey('radar'),
+        controller: MainScrollArea.controllerOf(context),
+        padding: EdgeInsets.only(bottom: MainScrollArea.bottomSpacing(context)),
+        children: [
+          chart,
+          const SizedBox(height: 16),
+          accounts.when(
+            loading: () => loading,
+            error: (_, _) => retry(() => ref.invalidate(accountsProvider)),
+            data: (items) {
+              final totals = activeBalances(items);
+              final codes = totals.keys.toList()..sort();
+              return InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => context.go('/accounts'),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'На счетах',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right, size: 20),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      if (totals.isEmpty)
+                        const Text('Добавьте активный счёт')
+                      else
+                        Wrap(
+                          spacing: 18,
+                          runSpacing: 6,
+                          children: [
+                            for (final code in codes)
+                              Text(
+                                '${analyticsAmount(totals[code]!)} $code',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -79,28 +79,44 @@ abstract interface class PeriodReportRepository {
   Future<PeriodReport> load(DateTime start, DateTime end, String currency);
 }
 
+Future<List<Map<String, dynamic>>> loadPeriodActivity(
+  SupabaseClient client,
+  DateTime start,
+  DateTime end,
+) async {
+  final rows = <Map<String, dynamic>>[];
+  const size = 500;
+  for (var offset = 0; ; offset += size) {
+    final page = await client
+        .rpc(
+          'period_analytics_activity',
+          params: {'p_start': dateKey(start), 'p_end': dateKey(end)},
+        )
+        .range(offset, offset + size - 1);
+    final batch = (page as List).cast<Map<String, dynamic>>();
+    rows.addAll(batch);
+    if (batch.length < size) return rows;
+  }
+}
+
+BigInt periodAmount(
+  Map<String, dynamic> event,
+  String currency,
+  ExchangeRates? rates,
+) {
+  final source = event['currency'] as String;
+  if (source != currency && event['account_currency'] == currency) {
+    return ExchangeRates.cents(event['account_amount'] as String);
+  }
+  final amount = ExchangeRates.cents(event['amount'] as String);
+  return source == currency || amount == BigInt.zero
+      ? amount
+      : rates!.convert(amount, source, currency);
+}
+
 class SupabasePeriodReportRepository implements PeriodReportRepository {
   SupabasePeriodReportRepository(this.client);
   final SupabaseClient client;
-  Future<List<Map<String, dynamic>>> _activity(
-    DateTime start,
-    DateTime end,
-  ) async {
-    final rows = <Map<String, dynamic>>[];
-    const size = 500;
-    for (var offset = 0; ; offset += size) {
-      final page = await client
-          .rpc(
-            'period_analytics_activity',
-            params: {'p_start': dateKey(start), 'p_end': dateKey(end)},
-          )
-          .range(offset, offset + size - 1);
-      final batch = (page as List).cast<Map<String, dynamic>>();
-      rows.addAll(batch);
-      if (batch.length < size) return rows;
-    }
-  }
-
   Future<List<Map<String, dynamic>>> _accounts() async {
     final rows = <Map<String, dynamic>>[];
     const size = 500;
@@ -136,7 +152,10 @@ class SupabasePeriodReportRepository implements PeriodReportRepository {
     var from = start.isBefore(safeTrendStart) ? start : safeTrendStart;
     if (hasPrevious && previousStart.isBefore(from)) from = previousStart;
     final to = end.isAfter(trendEnd) ? end : trendEnd;
-    final results = await Future.wait([_activity(from, to), _accounts()]);
+    final results = await Future.wait([
+      loadPeriodActivity(client, from, to),
+      _accounts(),
+    ]);
     final events = results[0], rawAccounts = results[1];
     final needsRates =
         events.any(
@@ -212,14 +231,9 @@ PeriodReport assemblePeriodReport({
       DateTime.parse(event['transaction_date'] as String),
     );
     final type = event['transaction_type'] as String,
-        source = event['currency'] as String,
-        accountCurrency = event['account_currency'] as String;
+        source = event['currency'] as String;
     final original = ExchangeRates.cents(event['amount'] as String);
-    final converted = source == currency
-        ? original
-        : accountCurrency == currency
-        ? ExchangeRates.cents(event['account_amount'] as String)
-        : convert(original, source);
+    final converted = periodAmount(event, currency, rates);
     final count = (event['operation_count'] as num).toInt();
     trend[dateKey(DateTime.utc(date.year, date.month, 1))]?.add(
       type,

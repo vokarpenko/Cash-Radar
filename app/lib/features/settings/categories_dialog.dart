@@ -8,6 +8,7 @@ import '../../shared/loading_skeleton.dart';
 import '../../shared/mobile_refresh.dart';
 import '../analytics/analytics_repository.dart';
 import '../analytics/period_report.dart';
+import '../dashboard/radar_data.dart';
 import '../imports/import_repository.dart';
 import '../transactions/transactions_repository.dart';
 import 'categories_repository.dart';
@@ -75,6 +76,7 @@ class _CategoriesDialogState extends ConsumerState<CategoriesDialog> {
       ref.invalidate(transactionsProvider);
       ref.invalidate(monthlyAnalyticsProvider);
       ref.invalidate(periodReportProvider);
+      ref.invalidate(radarDataProvider);
       ref.invalidate(importDetailProvider);
     } catch (_) {
       if (mounted && _nav.userId == _owner) {

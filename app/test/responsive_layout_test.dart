@@ -1,3 +1,4 @@
+import 'package:cash_radar/features/dashboard/radar_data.dart';
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/app/desktop_sidebar.dart';
 import 'package:cash_radar/app/floating_nav_bar.dart';
@@ -209,6 +210,20 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            radarLoaderProvider.overrideWithValue(
+              (_, currency) async =>
+                  RadarData.fromEvents(DateTime.utc(2026, 12, 20), currency, [
+                    for (final month in [11, 12])
+                      {
+                        'transaction_date': '2026-$month-01',
+                        'transaction_type': 'expense',
+                        'category_id': 'a',
+                        'category_name': 'Еда',
+                        'currency': currency,
+                        'amount': '100.00',
+                      },
+                  ]),
+            ),
             accountsRepositoryProvider.overrideWithValue(_ManyAccounts()),
             analyticsRepositoryProvider.overrideWithValue(MemoryAnalytics()),
             periodReportRepositoryProvider.overrideWithValue(

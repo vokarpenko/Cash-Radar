@@ -1,22 +1,28 @@
-import '../../app/main_scroll_area.dart';
-import '../../shared/mobile_refresh.dart';
-import '../../shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_navigation.dart';
 import '../../app/auth_navigation.dart';
+import '../../app/main_scroll_area.dart';
+import '../../shared/loading_skeleton.dart';
+import '../../shared/mobile_refresh.dart';
 import '../accounts/accounts_repository.dart';
 import '../analytics/analytics_format.dart';
 import '../analytics/analytics_repository.dart';
 import '../analytics/period_report.dart';
 import '../settings/currency_repository.dart';
+import 'active_balances.dart';
+import 'radar_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (MediaQuery.sizeOf(context).width < desktopBreakpoint) {
+      return const RadarScreen();
+    }
     final theme = Theme.of(context);
     final now = DateTime.now();
     final month = DateTime(now.year, now.month);
@@ -77,17 +83,7 @@ class DashboardScreen extends ConsumerWidget {
               error: (_, _) =>
                   _Retry(onPressed: () => ref.invalidate(accountsProvider)),
               data: (items) {
-                final totals = <String, BigInt>{};
-                for (final account in items.where(
-                  (account) => account.isActive,
-                )) {
-                  totals.update(
-                    account.currency,
-                    (balance) =>
-                        balance + ExchangeRates.cents(account.currentBalance),
-                    ifAbsent: () => ExchangeRates.cents(account.currentBalance),
-                  );
-                }
+                final totals = activeBalances(items);
                 if (totals.isEmpty) {
                   return const Text('Добавьте активный счёт.');
                 }

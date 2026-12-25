@@ -38,12 +38,12 @@ void main() {
       );
       final glass = find.byType(BackdropFilter);
       expect(tester.getRect(glass), Rect.fromLTWH(16, 688, width - 32, 66));
-      const labels = ['Обзор', 'Счета', 'Операции', 'Аналитика', 'Импорт'];
+      const labels = ['Радар', 'Счета', 'Операции', 'Аналитика', 'Импорт'];
       final slotWidth = (width - 40) / labels.length;
       final icons = tester.widgetList<Icon>(find.byType(Icon)).toList();
       expect(
         icons.map((icon) => icon.icon),
-        AppTab.values.map((tab) => tab.icon),
+        AppTab.values.map((tab) => tab.mobileIcon),
       );
       final initialCenters = [
         for (final icon in icons) tester.getCenter(find.byIcon(icon.icon!)),
@@ -100,7 +100,7 @@ void main() {
         'Операции',
         'Импорт',
         'Счета',
-        'Обзор',
+        'Радар',
         'Аналитика',
       ]) {
         final from = tester.getCenter(pill).dx;
@@ -108,7 +108,7 @@ void main() {
         await tester.tap(find.byTooltip(label));
         await tester.pump();
         expect(tester.getCenter(pill).dx, closeTo(from, .001));
-        expect(selected.label, label);
+        expect(selected.mobileLabel, label);
         checkSlots();
         await tester.pump(const Duration(milliseconds: 90));
         final progress = (tester.getCenter(pill).dx - from) / (target - from);
