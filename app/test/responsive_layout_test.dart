@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cash_radar/features/dashboard/expense_chart.dart';
 import 'package:cash_radar/features/dashboard/radar_data.dart';
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/app/desktop_sidebar.dart';
@@ -54,6 +57,56 @@ class _ManyAccounts extends ImportAccounts {
 }
 
 void main() {
+  for (final width in [360.0, 390.0]) {
+    testWidgets('Radar balances stay in place after loading at $width', (
+      tester,
+    ) async {
+      final auth = FakeAuth()..active = true;
+      addTearDown(auth.controller.close);
+      tester.view.physicalSize = Size(width, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final request = Completer<RadarData>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            accountsRepositoryProvider.overrideWithValue(_ManyAccounts()),
+            currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
+            radarLoaderProvider.overrideWithValue((_, _) => request.future),
+          ],
+          child: CashRadarApp(auth: auth),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final skeleton = tester.getRect(find.byType(ExpenseChartSkeleton));
+      final balances = tester.getTopLeft(find.text('На счетах'));
+      request.complete(
+        RadarData.fromEvents(
+          DateTime.utc(2026, 12, 25),
+          'AMD',
+          [
+            for (final month in [11, 12])
+              {
+                'transaction_date': '2026-$month-01',
+                'transaction_type': 'expense',
+                'category_id': 'a',
+                'category_name': 'Еда',
+                'currency': 'AMD',
+                'amount': month == 11 ? '199000.00' : '153679.38',
+              },
+          ],
+          rates: width == 360
+              ? ExchangeRates(values: {'AMD': '1'}, asOf: DateTime.utc(2026))
+              : null,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(ExpenseChart)), skeleton);
+      expect(tester.getTopLeft(find.text('На счетах')), balances);
+    });
+  }
+
   testWidgets(
     'wide tabs restore independent offsets after cached data expires',
     (tester) async {

@@ -55,7 +55,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     final currency = ref.watch(baseCurrencyProvider);
     final accounts = ref.watch(accountsProvider);
     final theme = Theme.of(context);
-    const loading = Padding(
+    const balancesLoading = Padding(
       padding: EdgeInsets.symmetric(vertical: 24),
       child: SkeletonLine(height: 20),
     );
@@ -64,7 +64,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
       child: const Text('Не удалось загрузить. Повторить'),
     );
     final chart = currency.when(
-      loading: () => loading,
+      loading: () => const ExpenseChartSkeleton(),
       error: (_, _) => retry(() => ref.invalidate(baseCurrencyProvider)),
       data: (code) {
         if (owner == null) return const SizedBox.shrink();
@@ -72,7 +72,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
         return ref
             .watch(query)
             .when(
-              loading: () => loading,
+              loading: () => const ExpenseChartSkeleton(),
               error: (_, _) => retry(() => ref.invalidate(query)),
               data: (data) => ExpenseChart(key: ObjectKey(data), data: data),
             );
@@ -99,7 +99,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
           chart,
           const SizedBox(height: 16),
           accounts.when(
-            loading: () => loading,
+            loading: () => balancesLoading,
             error: (_, _) => retry(() => ref.invalidate(accountsProvider)),
             data: (items) {
               final totals = activeBalances(items);
