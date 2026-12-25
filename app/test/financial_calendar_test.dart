@@ -130,6 +130,13 @@ void main() {
         tester.getCenter(cell('2024-03-01')).dx,
         closeTo(tester.getCenter(find.text('Пт')).dx, 1),
       );
+      expect(find.text('Меньше'), findsNothing);
+      await tap(find.byTooltip('Цвета календаря'));
+      expect(find.text('Меньше'), findsOneWidget);
+      expect(find.text('Больше'), findsOneWidget);
+      expect(find.textContaining('Четыре оттенка'), findsOneWidget);
+      await tap(find.byTooltip('Закрыть'));
+      expect(find.text('Меньше'), findsNothing);
       await tap(cell('2024-03-03'));
       expect(days, isEmpty);
       await tap(cell('2024-03-01'));

@@ -71,18 +71,32 @@ class _FinancialCalendarState extends ConsumerState<FinancialCalendar>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-          child: Text(
-            'Календарь расходов',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+          padding: const EdgeInsets.only(left: 4),
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  'Календарь расходов',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Цвета календаря',
+                icon: const Icon(Icons.info_outline_rounded),
+                iconSize: 20,
+                color: theme.colorScheme.onSurfaceVariant,
+                onPressed: () =>
+                    _showCalendarSheet(context, const _CalendarLegend()),
+              ),
+            ],
           ),
         ),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 16),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
             child: Column(
               children: [
                 Row(
@@ -144,22 +158,7 @@ class _MonthGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final colors = dark
-        ? [
-            scheme.surfaceContainerHighest,
-            const Color(0xff514921),
-            const Color(0xff766416),
-            const Color(0xffc7a512),
-            AppColors.yellow,
-          ]
-        : [
-            scheme.surfaceContainerHighest,
-            const Color(0xfffff1bd),
-            const Color(0xffffe478),
-            AppColors.yellow,
-            const Color(0xffb58b00),
-          ];
+    final colors = _calendarColors(theme);
     final data = report;
     final source = month == data?.current.start
         ? data?.current
@@ -193,15 +192,9 @@ class _MonthGrid extends StatelessWidget {
       final radius = BorderRadius.circular(9);
       void openDay() {
         if (data == null) return;
-        showModalBottomSheet<void>(
-          context: context,
-          useRootNavigator: true,
-          useSafeArea: true,
-          isScrollControlled: true,
-          constraints: const BoxConstraints(maxWidth: double.infinity),
-          showDragHandle: true,
-          backgroundColor: scheme.surface,
-          builder: (_) => CalendarDaySheet(
+        _showCalendarSheet(
+          context,
+          CalendarDaySheet(
             date: date,
             currency: data.currency,
             rates: data.rates,
@@ -282,32 +275,6 @@ class _MonthGrid extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            Text('Меньше', style: theme.textTheme.bodySmall),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final color in colors)
-                  Container(
-                    width: 13,
-                    height: 13,
-                    margin: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-              ],
-            ),
-            Text('Больше', style: theme.textTheme.bodySmall),
-          ],
-        ),
       ],
     );
   }
@@ -326,4 +293,106 @@ class _MonthGrid extends StatelessWidget {
           ),
         )
       : const SizedBox.shrink();
+}
+
+void _showCalendarSheet(BuildContext context, Widget content) {
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    useSafeArea: true,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: double.infinity),
+    showDragHandle: true,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    builder: (_) => content,
+  );
+}
+
+List<Color> _calendarColors(ThemeData theme) {
+  final dark = theme.brightness == Brightness.dark;
+  return dark
+      ? [
+          theme.colorScheme.surfaceContainerHighest,
+          const Color(0xff514921),
+          const Color(0xff766416),
+          const Color(0xffc7a512),
+          AppColors.yellow,
+        ]
+      : [
+          theme.colorScheme.surfaceContainerHighest,
+          const Color(0xfffff1bd),
+          const Color(0xffffe478),
+          AppColors.yellow,
+          const Color(0xffb58b00),
+        ];
+}
+
+class _CalendarLegend extends StatelessWidget {
+  const _CalendarLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Цвета календаря',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Закрыть',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text('Меньше', style: theme.textTheme.bodySmall),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final color in _calendarColors(theme))
+                      Container(
+                        width: 18,
+                        height: 18,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                  ],
+                ),
+                Text('Больше', style: theme.textTheme.bodySmall),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Серым отмечены дни без расходов. Четыре оттенка жёлтого показывают уровень трат по сравнению с другими днями выбранного месяца.',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Сегодняшний день обведён рамкой. Будущие даты остаются без заливки.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

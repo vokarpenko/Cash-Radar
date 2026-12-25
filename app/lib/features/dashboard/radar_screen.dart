@@ -103,7 +103,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
           if (owner != null && !currency.hasError) ...[
             const SizedBox(height: 18),
             RadarCarousel(owner: owner, today: today, currency: currency.value),
-            const SizedBox(height: 18),
+            const SizedBox(height: 8),
             FinancialCalendar(
               key: ValueKey(owner),
               owner: owner,
