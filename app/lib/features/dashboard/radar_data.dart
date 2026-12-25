@@ -35,13 +35,12 @@ class RadarData {
     DateTime today,
     this.currency,
     Iterable<Map<String, dynamic>> events, {
-    ExchangeRates? rates,
+    this.rates,
   }) : current = ExpenseMonth(DateTime.utc(today.year, today.month), today.day),
        previous = ExpenseMonth(
          DateTime.utc(today.year, today.month - 1),
          DateTime.utc(today.year, today.month, 0).day,
-       ),
-       ratesAsOf = rates?.asOf {
+       ) {
     final end = calendarDay(today);
     for (final event in events) {
       if (event['transaction_type'] != 'expense') continue;
@@ -65,7 +64,8 @@ class RadarData {
 
   final ExpenseMonth current, previous;
   final String currency;
-  final DateTime? ratesAsOf;
+  final ExchangeRates? rates;
+  DateTime? get ratesAsOf => rates?.asOf;
   final names = <String, String>{};
   int get commonDays => math.min(current.daily.length, previous.daily.length);
   BigInt get delta =>
@@ -101,7 +101,9 @@ Future<RadarData> loadRadar(DateTime today, String currency) async {
   final client = Supabase.instance.client;
   final rows = await loadPeriodActivity(
     client,
-    DateTime.utc(today.year, today.month - 1),
+    today.year == 1900 && today.month == 1
+        ? DateTime.utc(1900)
+        : DateTime.utc(today.year, today.month - 1),
     today,
   );
   final expenses = rows.where((e) => e['transaction_type'] == 'expense');

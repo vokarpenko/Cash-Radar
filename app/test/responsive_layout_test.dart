@@ -97,10 +97,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // The carousel pushes balances below the fold. Keep both in view.
+      // Scroll past the chart to measure balances below the calendar.
       await tester.drag(
         find.byType(ExpenseChartSkeleton),
-        const Offset(0, -140),
+        const Offset(0, -510),
       );
       await tester.pumpAndSettle();
       final skeleton = tester.getRect(find.byType(ExpenseChartSkeleton));

@@ -15,6 +15,7 @@ import '../analytics/period_report.dart';
 import '../settings/currency_repository.dart';
 import 'active_balances.dart';
 import 'expense_chart.dart';
+import 'financial_calendar.dart';
 import 'radar_carousel.dart';
 import 'radar_data.dart';
 
@@ -83,13 +84,14 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     return MobileRefresh(
       onRefresh: () async {
         final code = ref.read(baseCurrencyProvider).asData?.value;
+        ref.invalidate(radarDataProvider);
         ref.invalidate(periodReportProvider);
         ref.invalidate(monthlyAnalyticsProvider);
         await waitForRefresh([
           ref.refresh(accountsProvider.future),
           ref.refresh(baseCurrencyProvider.future),
           if (owner != null && code != null)
-            ref.refresh(radarDataProvider((owner, today, code)).future),
+            ref.read(radarDataProvider((owner, today, code)).future),
         ]);
       },
       child: ListView(
@@ -101,6 +103,13 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
           if (owner != null && !currency.hasError) ...[
             const SizedBox(height: 18),
             RadarCarousel(owner: owner, today: today, currency: currency.value),
+            const SizedBox(height: 18),
+            FinancialCalendar(
+              key: ValueKey(owner),
+              owner: owner,
+              today: today,
+              currency: currency.value,
+            ),
           ],
           const SizedBox(height: 16),
           accounts.when(
