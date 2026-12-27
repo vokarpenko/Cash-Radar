@@ -29,7 +29,11 @@ begin
   (2,'expense','deposit','Списание'),
   (3,'income','card','Прочие операции SBERBANK ONL@IN VKLAD-KARTA. Операция по счету ****1234'),
   (4,'expense','card','SBERBANK ONL@IN KARTA-VKLAD'),
-  (5,'expense','card','Оплата по QR-коду СБП LISSKINS. Операция по карте ****1234')
+  (5,'expense','card','Оплата по QR-коду СБП LISSKINS. Операция по карте ****1234'),
+  (6,'income','deposit','Зачисление процентов'),
+  (7,'income','deposit','Капитализация'),
+  (8,'income','deposit','ВЫПЛАТА ПРОЦЕНТОВ ПО ВКЛАДУ'),
+  (9,'income','deposit','Начисление %')
  ) v(n,kind,statement_kind,description)
  join public.categories c on c.user_id=owner_id and c.kind=v.kind
    and c.name=case v.kind when 'income' then 'Прочие доходы' else 'Прочие расходы' end;
@@ -39,7 +43,8 @@ begin
  if (select count(*) from public.import_items i join public.categories c on c.id=i.category_id
      where i.batch_id=batch and c.kind=i.transaction_type and
      ((i.row_number<=5 and c.is_internal_transfer and i.categorization_source='bank')
-       or (i.row_number=6 and not c.is_internal_transfer)))<>5 then
+       or (i.row_number=6 and not c.is_internal_transfer)
+       or (i.row_number>=7 and not c.is_internal_transfer and c.name='Проценты по вкладам')))<>9 then
   raise exception 'Incorrect Sber transfer preview';
  end if;
  perform public.set_import_item_category((select id from public.import_items where batch_id=batch and row_number=2),
@@ -49,6 +54,23 @@ begin
      where t.import_batch_id=batch and c.is_internal_transfer)<>3
     or not exists(select 1 from public.transactions where import_batch_id=batch and amount=1 and categorization_source='manual') then
   raise exception 'Sber confirmation lost manual or automatic category';
+ end if;
+ -- A card debit of the same amount on the same day must not hide interest.
+ insert into public.accounts(id,user_id,name,account_type,bank_id,currency,initial_balance)
+ select '83000000-0000-4000-8000-000000000003',owner_id,'Card','card',id,'RUB',100
+ from public.banks where code='sber_ru';
+ result:=public.register_statement_import(owner_id,'83000000-0000-4000-8000-000000000003',
+   'RUB','card.pdf',repeat('c',64),jsonb_build_array(jsonb_build_object(
+     'row_number',2,'transaction_date','2026-12-06','transaction_type','expense',
+     'amount','6','currency','RUB','account_amount','6',
+     'category_id',(select id from public.categories where user_id=owner_id and name='Прочие расходы' limit 1),
+     'raw_description','SBERBANK ONL@IN KARTA-VKLAD','raw_data',jsonb_build_object('statement_kind','card')
+   )),'[]'::jsonb,0,'sber_pdf_v1');
+ perform public.confirm_statement_import((result->>'id')::uuid);
+ if (select count(*) from public.categories where user_id=owner_id and name='Проценты по вкладам')<>1
+    or (select sum(account_amount::numeric) from public.period_analytics_activity('2026-12-06','2026-12-06')
+        where transaction_type='income' and category_name='Проценты по вкладам') is distinct from 30 then
+  raise exception 'Sber interest missing from income analytics';
  end if;
 end $$;
 rollback;
