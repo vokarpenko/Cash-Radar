@@ -783,6 +783,33 @@ void main() {
       isNotNull,
     );
   });
+  testWidgets('Raiffeisen skips can be confirmed or kept explicitly', (
+    tester,
+  ) async {
+    imports.format = 'raiffeisen_csv_v1';
+    imports.hasCandidate = true;
+    imports.reviewDecision = 'skip';
+    await open(tester);
+    await prepare(tester);
+    expect(find.textContaining('до 6 часов'), findsOneWidget);
+    expect(find.text('Пропущены (1)'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Подтвердить импорт'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    final keep = find.text('Импортировать строку');
+    await Scrollable.ensureVisible(tester.element(keep), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(keep);
+    await tester.pumpAndSettle();
+    expect(imports.reviewDecision, 'keep');
+    expect(find.text('Новые (1)'), findsOneWidget);
+  });
+
   testWidgets('keeps duplicate preview visible while the decision refreshes', (
     tester,
   ) async {
@@ -908,7 +935,7 @@ void main() {
     expect(find.text('Итоги импорта'), findsOneWidget);
     expect(find.text('Покупка'), findsOneWidget);
     expect(find.textContaining('после обновления сервера'), findsOneWidget);
-    expect(find.text('Строка пропущена вручную'), findsNothing);
+    expect(find.text('Дубль пропущен'), findsNothing);
     expect(find.textContaining('Требуют проверки'), findsNothing);
   });
 

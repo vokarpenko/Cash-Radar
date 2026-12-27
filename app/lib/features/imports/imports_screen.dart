@@ -279,7 +279,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         content: Text(
           cancel
               ? 'Подготовленные строки будут удалены. Оригинал останется в закрытом хранилище.'
-              : 'Будет добавлено операций: ${batch.rowCount - skipped - existing + fees}, из них комиссий: $fees. Уже есть в операциях: $existing. Пропущено вручную: $skipped.',
+              : 'Будет добавлено операций: ${batch.rowCount - skipped - existing + fees}, из них комиссий: $fees. Уже есть в операциях: $existing. Пропущено строк: $skipped.',
         ),
         actions: [
           TextButton(
@@ -570,6 +570,12 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                 if (batch.status == 'invalid')
                   Text(
                     'Строк: ${batch.rowCount} · Ошибок: ${batch.errorCount}',
+                  ),
+                if (batch.format == 'raiffeisen_csv_v1' &&
+                    batch.status == 'ready' &&
+                    groups[StatementOutcome.skipped]?.isNotEmpty == true)
+                  const Text(
+                    'Дубли за тот же день с той же суммой и разницей до 6 часов включительно пропускаются автоматически. В разделе «Пропущены» можно вернуть строку в импорт.',
                   ),
                 if (batch.format == 'alfa_xlsx_v1')
                   const Text(
@@ -948,7 +954,7 @@ class _StatementResult extends StatelessWidget {
     final label = switch (match?.type) {
       'transaction' => 'Совпадение с существующей операцией из уведомления',
       'notification' => 'Добавлена операция и связана с уведомлением',
-      _ when row.duplicateDecision == 'skip' => 'Строка пропущена вручную',
+      _ when row.duplicateDecision == 'skip' => 'Дубль пропущен',
       _ when row.duplicateDecision == 'keep' => 'Добавлена по вашему решению',
       _ => 'Добавлена новая операция',
     };

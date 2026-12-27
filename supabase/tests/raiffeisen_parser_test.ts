@@ -25,6 +25,7 @@ Deno.test("Raiffeisen parses direction, amounts in both currencies and quoted CS
   const [a, b] = result.items;
   if (
     a.transaction_type !== "income" || a.amount !== "1200.50" ||
+    a.raw_data.operation_time !== "15:52" ||
     a.raw_data.posting_date !== "2026-09-03" ||
     a.raw_description !== "Тест; перевод" ||
     a.raw_data.bank_operation_code !== ""
@@ -40,6 +41,7 @@ Deno.test("Raiffeisen blocks malformed and inconsistent amounts", () => {
     const row of [
       credit.replace("1 200,50", "0,00"),
       credit.replace('"RUB";"Тест', '"USD";"Тест'),
+      credit.replace("15:52", "24:00"),
       credit.replace("02.09.2026", "31.02.2026"),
       credit.replace('"";"RUB";"Тест', '"1,00";"RUB";"Тест'),
     ]

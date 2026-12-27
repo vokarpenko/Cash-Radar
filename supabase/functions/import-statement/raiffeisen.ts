@@ -141,6 +141,7 @@ export function parseRaiffeisenCsv(
       category_id: matching[0].id,
       raw_description: description.trim(),
       raw_data: {
+        operation_time: operationDate.trim().slice(-5),
         posting_date: posting!,
         bank_operation_code: documentNumber.trim(),
       },
