@@ -17,4 +17,38 @@ begin
  if (result->>'imported_count')::integer<>1 then raise exception 'Import not confirmed'; end if;
  if (select current_balance::numeric from public.account_balances where id='83000000-0000-4000-8000-000000000002')<>120 then raise exception 'Incorrect Sber balance'; end if;
 end $$;
+do $$
+declare owner_id uuid:='83000000-0000-4000-8000-000000000001'; batch uuid; rows_json jsonb; result jsonb;
+begin
+ select jsonb_agg(jsonb_build_object(
+   'row_number',v.n+1,'transaction_date','2026-12-06','transaction_type',v.kind,
+   'amount',v.n::text,'account_amount',v.n::text,'currency','RUB','category_id',c.id,
+   'raw_description',v.description,'raw_data',jsonb_build_object('statement_kind',v.statement_kind)
+ )) into rows_json from (values
+  (1,'income','deposit','Зачисление'),
+  (2,'expense','deposit','Списание'),
+  (3,'income','card','Прочие операции SBERBANK ONL@IN VKLAD-KARTA. Операция по счету ****1234'),
+  (4,'expense','card','SBERBANK ONL@IN KARTA-VKLAD'),
+  (5,'expense','card','Оплата по QR-коду СБП LISSKINS. Операция по карте ****1234')
+ ) v(n,kind,statement_kind,description)
+ join public.categories c on c.user_id=owner_id and c.kind=v.kind
+   and c.name=case v.kind when 'income' then 'Прочие доходы' else 'Прочие расходы' end;
+ result:=public.register_statement_import(owner_id,'83000000-0000-4000-8000-000000000002',
+   'RUB','own.pdf',repeat('b',64),rows_json,'[]'::jsonb,0,'sber_pdf_v1');
+ batch:=(result->>'id')::uuid;
+ if (select count(*) from public.import_items i join public.categories c on c.id=i.category_id
+     where i.batch_id=batch and c.kind=i.transaction_type and
+     ((i.row_number<=5 and c.is_internal_transfer and i.categorization_source='bank')
+       or (i.row_number=6 and not c.is_internal_transfer)))<>5 then
+  raise exception 'Incorrect Sber transfer preview';
+ end if;
+ perform public.set_import_item_category((select id from public.import_items where batch_id=batch and row_number=2),
+   (select id from public.categories where user_id=owner_id and name='Прочие доходы' and kind='income' limit 1));
+ perform public.confirm_statement_import(batch);
+ if (select count(*) from public.transactions t join public.categories c on c.id=t.category_id
+     where t.import_batch_id=batch and c.is_internal_transfer)<>3
+    or not exists(select 1 from public.transactions where import_batch_id=batch and amount=1 and categorization_source='manual') then
+  raise exception 'Sber confirmation lost manual or automatic category';
+ end if;
+end $$;
 rollback;
