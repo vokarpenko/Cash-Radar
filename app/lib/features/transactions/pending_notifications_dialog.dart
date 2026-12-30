@@ -505,6 +505,7 @@ class _PendingNotificationsDialogState
       'pre_purchase_completion' => 'Завершение холда',
       'credit' => 'Зачисление или перевод',
       'card_transfer' => 'Перевод с карты',
+      'cash_withdrawal' => 'Снятие наличных',
       'own_transfer' => 'Перевод собственных средств',
       'own_accounts' => 'Перевод между своими счетами',
       'account_debit' =>

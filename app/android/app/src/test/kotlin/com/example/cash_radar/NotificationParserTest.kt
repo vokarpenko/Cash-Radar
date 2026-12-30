@@ -80,6 +80,18 @@ class NotificationParserTest {
         assertEquals("SYNTHETIC SHOP, ESP",event.merchant);assertEquals("notification",event.timeSource);assertEquals(time,event.occurredAtMillis)
         assertNull(NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK","PURCHASE 11 041.20 AMD 4355********1234 CODE 123456 2026-12-04 11:35:15",time))
     }
+    @Test fun acbaParsesIsoHoldAndAtmWithdrawalButRejectsReversal() {
+        val hold = NotificationParser.parse(NotificationParser.ACBA, "ACBA BANK", "PRE PURCHASE\n55 699.90 AMD\n4355********1234\nSYNTHETIC DELIVERY, ARM\n2026-12-30 17:43:17", time)!!
+        assertEquals("pre_purchase", hold.kind)
+        assertEquals("55699.90", hold.amount)
+        assertEquals("bank", hold.timeSource)
+        assertEquals("2026-12-30T13:43:17.000Z", NotificationParser.iso(hold.occurredAtMillis))
+        val cash = NotificationParser.parse(NotificationParser.ACBA, "ACBA BANK", "ATM CASH\n300 000.00 AMD\n4355********1234\nSYNTHETIC ATM, ARM\n2026-12-30 18:23:54", time)!!
+        assertEquals("cash_withdrawal", cash.kind)
+        assertEquals("300000.00", cash.amount)
+        assertEquals("notification", cash.timeSource)
+        assertNull(NotificationParser.parse(NotificationParser.ACBA, "ACBA BANK", "ATM CASH REVERSAL\n300 000.00 AMD\n4355********1234\nSYNTHETIC ATM, ARM\n2026-12-30 18:23:54", time))
+    }
     @Test fun acbaParsesCardTransferAndAccountMovements() {
         for ((label, kind) in listOf("C2C" to "card_transfer", "DEBIT ACCOUNT" to "account_debit", "CREDIT ACCOUNT" to "account_credit")) {
             val event=NotificationParser.parse(NotificationParser.ACBA,"ACBA BANK", "$label\n1 001.00 AMD\n4355********1234\nACBA BANK, AM\n2026-12-06 14:09:10",time)!!

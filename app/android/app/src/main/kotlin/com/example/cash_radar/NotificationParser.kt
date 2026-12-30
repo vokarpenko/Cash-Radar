@@ -25,7 +25,7 @@ object NotificationParser {
     private val cardAmount = """$cardMoney\s+(AMD|RUB|USD|EUR|CNY)(?:\s*\(\s*$cardMoney\s+$currency\s*\))?"""
     private val ameria = Regex("""(?i)^(PRE-PURCHASE|PURCHASE|CREDIT ACCOUNT)\s*\|\s*$cardAmount\s*\|\s*$maskedCard\s*\|\s*(.{2,120}?)\s*\|\s*$bankDate(?:\s*\|\s*BALANCE:.*)?$""")
     private val acba = Regex("""(?i)^(PRE-PURCHASE COMPLETION|PRE-PURCHASE)\s+$cardAmount\s+$maskedCard\s+(.{2,120}?)\s+$bankDate$""")
-    private val acbaPurchase = Regex("""(?i)^(PURCHASE)\s+$cardAmount\s+[0-9]{4}\*{3,12}([0-9]{4})\s+(.{2,120}?)\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$""")
+    private val acbaPurchase = Regex("""(?i)^(PURCHASE|PRE PURCHASE|ATM CASH)\s+$cardAmount\s+[0-9]{4}\*{3,12}([0-9]{4})\s+(.{2,120}?)\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$""")
     private val acbaTransfer = Regex("(?i)^(C2C|DEBIT ACCOUNT|CREDIT ACCOUNT)\\s+([0-9]{1,3}(?: [0-9]{3})+(?:\\.[0-9]{1,2})?|[0-9]{1,16}(?:\\.[0-9]{1,2})?)\\s+$currency\\s+[0-9]{4}\\*{3,12}([0-9]{4})\\s+(.{2,120}?)\\s+([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})$")
     private val sberTitle = Regex("(?iu)^Перевод по СБП от .{2,120}$")
     private val sberBody = Regex("(?iu)^\\+\\s*([0-9 ]+(?:[.,][0-9]{1,2})?)\\s*₽\\s*[—-]\\s*.{1,100}?(?:[•·*]\\s*){1,4}([0-9]{4})(?:\\s+.{0,200})?$")
@@ -140,7 +140,18 @@ object NotificationParser {
                 if (purchase != null) {
                     val format=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).apply { isLenient=false }
                     try { format.parse(purchase.groupValues[8]) ?: return null } catch (_:Exception) { return null }
-                    return cardEvent("acba", "purchase", purchase, postedAtMillis)
+                    val kind = when (purchase.groupValues[1].uppercase(Locale.ROOT)) {
+                        "PRE PURCHASE" -> "pre_purchase"
+                        "ATM CASH" -> "cash_withdrawal"
+                        else -> "purchase"
+                    }
+                    if (kind == "pre_purchase") {
+                        // ACBA's ISO timestamp is local Armenian time and carries no offset.
+                        format.timeZone = TimeZone.getTimeZone("Asia/Yerevan")
+                        val bankTime = format.parse(purchase.groupValues[8])?.time ?: return null
+                        return cardEvent("acba", kind, purchase, bankTime)?.copy(timeSource = "bank")
+                    }
+                    return cardEvent("acba", kind, purchase, postedAtMillis)
                 }
                 val m=acba.matchEntire(text) ?: return null
                 cardEvent("acba", if (m.groupValues[1].equals("PRE-PURCHASE", true)) "pre_purchase" else "pre_purchase_completion", m)
