@@ -177,7 +177,9 @@ class MemoryNotificationMatches implements NotificationMatchesRepository {
       pendingCandidates == null ? available : await pendingCandidates!.future;
 
   @override
-  Future<List<PendingNotification>> loadMatched(String userId) async => [];
+  Future<List<PendingNotification>> loadMatched(String userId) async =>
+      matched();
+  List<PendingNotification> Function() matched = () => [];
 
   @override
   Future<void> setMatch(String eventId, NotificationMatch? match) async {
@@ -235,6 +237,10 @@ class MemoryTransactions implements TransactionsRepository {
     const TransactionCategory(id: 'food', name: 'Еда', kind: 'expense'),
     const TransactionCategory(id: 'salary', name: 'Зарплата', kind: 'income'),
   ];
+  @override
+  Future<TransactionEntry?> loadTransaction(String id) async =>
+      entries.where((item) => item.id == id).firstOrNull;
+
   @override
   Future<List<TransactionEntry>> loadTransactions() async {
     transactionLoads++;
@@ -852,6 +858,130 @@ void main() {
     expect(rules.matchType, 'merchant_contains');
     expect(rules.input!.categoryId, 'pet');
   });
+  Future<void> openMatched(WidgetTester tester) async {
+    matches.matched = () => [
+      PendingNotification.fromJson({
+        'id': 'event',
+        'source': 'acba',
+        'kind': 'pre_purchase',
+        'amount': '12',
+        'currency': 'AMD',
+        'merchant': 'Store notification',
+        'occurred_at': '2026-11-17T12:00:00Z',
+        'time_source': 'bank',
+        'matched_transaction_id': 'linked',
+        'matched_date': '2026-11-17',
+        'matched_description': repository.entries
+            .where((entry) => entry.id == 'linked')
+            .firstOrNull
+            ?.description,
+      }),
+    ];
+    await open(tester, size: const Size(360, 800));
+    await tester.tap(find.byTooltip('Предварительные уведомления'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Связанные'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('edits the matched operation by ID and refreshes the card', (
+    tester,
+  ) async {
+    const input = TransactionInput(
+      accountId: 'a1',
+      categoryId: 'food',
+      type: 'expense',
+      date: '2026-11-17',
+      amount: '12',
+      currency: 'AMD',
+      accountAmount: '12',
+      accountCurrency: 'AMD',
+      description: 'Original',
+    );
+    repository.entries.addAll([
+      repository.entry('other', input),
+      repository.entry('linked', input),
+    ]);
+    await openMatched(tester);
+    await tester.tap(find.text('Store notification'));
+    await tester.pumpAndSettle();
+    expect(find.text('Редактировать операцию'), findsOneWidget);
+    final description = find.widgetWithText(
+      TextFormField,
+      'Описание (необязательно)',
+    );
+    expect(
+      tester.widget<TextFormField>(description).controller!.text,
+      'Original',
+    );
+    await tester.ensureVisible(description);
+    await tester.enterText(description, 'Edited');
+    await tester.ensureVisible(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(repository.entries.map((entry) => entry.description), [
+      'Original',
+      'Edited',
+    ]);
+    expect(find.text('Операция: 2026-11-17 · Edited'), findsOneWidget);
+    expect(matches.savedEvent, isNull);
+
+    await tester.tap(find.text('Изменить'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextFormField>(description).controller!.text,
+      'Edited',
+    );
+    await tester.ensureVisible(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Отвязать'));
+    await tester.pumpAndSettle();
+    expect(matches.savedEvent, 'event');
+    expect(matches.savedMatch, isNull);
+    expect(find.text('Редактировать операцию'), findsNothing);
+  });
+
+  testWidgets('does not create an operation when the match disappeared', (
+    tester,
+  ) async {
+    await openMatched(tester);
+    await tester.tap(find.text('Изменить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Операция больше недоступна.'), findsOneWidget);
+    expect(find.text('Новая операция'), findsNothing);
+    expect(repository.entries, isEmpty);
+  });
+
+  testWidgets('shows a grouped transfer without allowing direct edits', (
+    tester,
+  ) async {
+    repository.entries.add(
+      const TransactionEntry(
+        id: 'linked',
+        accountId: 'a1',
+        accountName: 'Cash',
+        accountActive: true,
+        categoryId: 'transfer',
+        categoryName: 'Перевод',
+        type: 'expense',
+        date: '2026-11-17',
+        amount: '12',
+        currency: 'AMD',
+        accountAmount: '12',
+        accountCurrency: 'AMD',
+        transferGroupId: 'group',
+      ),
+    );
+    await openMatched(tester);
+    await tester.tap(find.text('Store notification'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('сначала разъедините перевод'), findsOneWidget);
+    expect(find.text('Сохранить'), findsNothing);
+  });
+
   testWidgets(
     'shows a pending notification without creating a confirmed operation',
     (tester) async {

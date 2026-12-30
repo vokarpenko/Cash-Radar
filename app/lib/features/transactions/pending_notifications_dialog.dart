@@ -16,6 +16,7 @@ import '../accounts/money.dart';
 import '../dashboard/radar_insights_provider.dart';
 import 'notification_matches_repository.dart';
 import 'notification_transaction_form.dart';
+import 'transaction_form.dart';
 import 'transactions_repository.dart';
 import 'armenian_translation.dart';
 
@@ -272,6 +273,42 @@ class _PendingNotificationsDialogState
     if (changed && mounted && _sameUser) ref.invalidate(radarInsightsProvider);
   }
 
+  Future<void> _editMatched(String id) async {
+    if (_busy || !_sameUser) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final TransactionEntry? transaction;
+    try {
+      transaction = await ref
+          .read(transactionsRepositoryProvider)
+          .loadTransaction(id);
+    } catch (_) {
+      if (mounted && _sameUser) {
+        setState(
+          () => _error = 'Не удалось открыть операцию. Попробуйте ещё раз.',
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted || !_sameUser || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    if (transaction == null) {
+      _refresh();
+      setState(() => _error = 'Операция больше недоступна.');
+      return;
+    }
+    final saved = await showAdaptiveAction<bool>(
+      context: context,
+      builder: (_) => TransactionForm(transaction: transaction),
+    );
+    if (saved == true && mounted && _sameUser) _refresh();
+  }
+
   Future<void> _create(PendingNotification item) async {
     if (_busy || !_sameUser) return;
     final result = await showAdaptiveAction<NotificationCreateResult>(
@@ -395,7 +432,10 @@ class _PendingNotificationsDialogState
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
-        const Divider(height: 1),
+        if (_busy && _showMatched)
+          const LinearProgressIndicator(minHeight: 2)
+        else
+          const Divider(height: 1),
         Expanded(
           child: MobileRefresh(
             onRefresh: _pullToRefresh,
@@ -473,7 +513,7 @@ class _PendingNotificationsDialogState
         ? ref.watch(matchedNotificationsProvider(widget.owner))
         : ref.watch(pendingNotificationsProvider(widget.owner));
     return list.when(
-      skipLoadingOnRefresh: false,
+      skipLoadingOnRefresh: _showMatched,
       loading: () => const _DialogState(child: SkeletonList(card: false)),
       error: (_, _) => _retry(),
       data: (items) => items.isEmpty
@@ -554,11 +594,19 @@ class _PendingNotificationsDialogState
         ),
       ),
     );
+    final transactionId = item.matchedTransactionId;
+    final VoidCallback? edit = _busy || transactionId == null
+        ? null
+        : () => _editMatched(transactionId);
     final card = Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: _busy || _showMatched ? null : () => _select(item),
+        onTap: _showMatched
+            ? edit
+            : _busy
+            ? null
+            : () => _select(item),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
           child: Column(
@@ -623,6 +671,12 @@ class _PendingNotificationsDialogState
                 spacing: 2,
                 children: _showMatched
                     ? [
+                        action(
+                          'Изменить операцию',
+                          'Изменить',
+                          Icons.edit_outlined,
+                          edit,
+                        ),
                         action(
                           'Разорвать связь',
                           'Отвязать',

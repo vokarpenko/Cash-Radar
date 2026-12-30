@@ -1111,10 +1111,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   Future<void> _showDetails(TransactionEntry item) async {
     final owner = _userId;
     if (owner == null) return;
-    final canEdit =
-        !_busy.contains(item.id) &&
-        item.transferGroupId == null &&
-        item.transferFeeGroupId == null;
+    final canEdit = !_busy.contains(item.id) && item.canEdit;
     final groupId = item.transferGroupId ?? item.transferFeeGroupId;
     final related = groupId == null
         ? <TransactionEntry>[]

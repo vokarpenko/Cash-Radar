@@ -53,6 +53,7 @@ class TransactionEntry {
       postingDate,
       bankOperationCode;
   final bool originalAmountKnown, isInternalTransferCategory;
+  bool get canEdit => transferGroupId == null && transferFeeGroupId == null;
   bool get isTransfer => transferGroupId != null || isInternalTransferCategory;
 
   factory TransactionEntry.fromJson(Map<String, dynamic> row) =>
@@ -151,6 +152,7 @@ class PendingNotification {
     this.equivalentAmount,
     this.equivalentCurrency,
     this.rateBank,
+    this.matchedTransactionId,
     this.matchedDate,
     this.matchedDescription,
   });
@@ -163,7 +165,7 @@ class PendingNotification {
       occurredAt,
       timeSource;
   final String? cardLast4;
-  final String? matchedDate, matchedDescription;
+  final String? matchedTransactionId, matchedDate, matchedDescription;
   final String? equivalentAmount, equivalentCurrency, rateBank;
 
   bool acceptsCurrency(String code) =>
@@ -197,6 +199,7 @@ class PendingNotification {
         equivalentAmount: row['equivalent_amount'] as String?,
         equivalentCurrency: row['equivalent_currency'] as String?,
         rateBank: row['rate_bank'] as String?,
+        matchedTransactionId: row['matched_transaction_id'] as String?,
         matchedDate: row['matched_date'] as String?,
         matchedDescription: row['matched_description'] as String?,
       );
@@ -204,6 +207,7 @@ class PendingNotification {
 
 abstract interface class TransactionsRepository {
   Future<List<TransactionEntry>> loadTransactions();
+  Future<TransactionEntry?> loadTransaction(String id);
   Future<List<PendingNotification>> loadPendingNotifications(String userId);
   Future<String> dismissNotification(String id);
   Future<void> restoreNotification(String id, String token);
@@ -264,6 +268,16 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
       params: {'p_id': id, 'p_token': token},
     );
     if (!restored) throw StateError('Notification changed');
+  }
+
+  @override
+  Future<TransactionEntry?> loadTransaction(String id) async {
+    final row = await client
+        .from('transaction_details')
+        .select()
+        .eq('id', id)
+        .maybeSingle();
+    return row == null ? null : TransactionEntry.fromJson(row);
   }
 
   @override

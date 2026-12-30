@@ -176,6 +176,29 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
 
   @override
   Widget build(BuildContext context) {
+    final item = widget.transaction;
+    if (item != null && !item.canEdit) {
+      return AdaptiveFormDialog(
+        title: Text(
+          item.transferFeeGroupId == null
+              ? 'Внутренний перевод'
+              : 'Комиссия перевода',
+        ),
+        width: 460,
+        body: Text(
+          '${item.description ?? item.categoryName}\n'
+          '${item.date} · ${item.accountName}\n'
+          '${Money.formatStored(item.amount)} ${item.currency}\n\n'
+          'Чтобы изменить операцию, сначала разъедините перевод в разделе «Операции».',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Закрыть'),
+          ),
+        ],
+      );
+    }
     final accounts = ref.watch(accountsProvider);
     final categories = ref.watch(transactionCategoriesProvider);
     final availableAccounts =

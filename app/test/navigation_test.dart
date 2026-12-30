@@ -67,6 +67,8 @@ class EmptyTransactions implements TransactionsRepository {
   @override
   Future<List<TransactionEntry>> loadTransactions() async => [];
   @override
+  Future<TransactionEntry?> loadTransaction(String id) async => null;
+  @override
   Future<List<TransactionCategory>> loadCategories() async => [];
   @override
   Future<void> createTransaction(TransactionInput input) async {}
