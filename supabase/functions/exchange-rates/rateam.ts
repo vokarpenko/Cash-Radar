@@ -1,5 +1,6 @@
-/** Extract only ACBA's non-cash buy quotes from Rate.am's public page. */
-export function parseRateAm(html: string): { asOf: string; rates: Record<string, string> } {
+/** The default response remains the ACBA snapshot used by analytics. */
+type TransferBank = "acba_am" | "ameria_am";
+export function parseRateAm(html: string, transferBank?: TransferBank): { asOf: string; rates: Record<string, string> } {
   const chunks: string[] = [];
   const re = /self\.__next_f\.push\((\[1,"(?:\\.|[^"\\])*"])\)/g;
   for (const match of html.matchAll(re)) {
@@ -17,13 +18,14 @@ export function parseRateAm(html: string): { asOf: string; rates: Record<string,
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid Rate.am data");
     return value as Record<string, unknown>;
   }
-  const bankMap = [...records.values()].find((x) => x && typeof x === "object" && !Array.isArray(x) && "acba-bank" in x);
-  const bank = object(object(bankMap)["acba-bank"]);
+  const key = transferBank === "ameria_am" ? "ameriabank" : "acba-bank";
+  const bankMap = [...records.values()].find((x) => x && typeof x === "object" && !Array.isArray(x) && key in x);
+  const bank = object(object(bankMap)[key]);
   const rates = object(bank.rates);
   const updated = bank.lastUpdated;
   if (typeof updated !== "number" || !Number.isFinite(updated) || updated < 946684800000 || updated > Date.now() + 86400000) throw new Error("Invalid quote date");
   const result: Record<string, string> = { AMD: "1" };
-  for (const [local, code] of [["USD", "USD"], ["EUR", "EUR"], ["RUB", "RUR"]]) {
+  for (const [local, code] of transferBank ? [["RUB", "RUR"]] : [["USD", "USD"], ["EUR", "EUR"], ["RUB", "RUR"]]) {
     const quote = object(object(rates[code]).CLEARING).buy;
     if (typeof quote !== "string" || !/^\d{1,8}(?:\.\d{1,8})?$/.test(quote) || Number(quote) <= 0) throw new Error("Missing quote");
     result[local] = quote;

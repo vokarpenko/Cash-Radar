@@ -20,6 +20,22 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == TransferReminder.ACTION) {
+            flutterEngine?.navigationChannel?.pushRouteInformation("/dashboard")
+        }
+    }
+
+    private val reminderPermission = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val callback = afterPermission
+        afterPermission = null
+        callback?.invoke(granted)
+    }
+    private var afterPermission: ((Boolean) -> Unit)? = null
+
     override fun configureFlutterEngine(flutterEngine:FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         FastLoginKeys(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -62,8 +78,30 @@ class MainActivity : FlutterFragmentActivity() {
                         val config=JSONObject().put("user_id",user).put("device_id",device).put("device_token",token).put("url",base.trimEnd('/')).put("public_key",publicKey).put("enabled",true)
                         NotificationStore.activate(this,config);NotificationCollectorService.schedule(this);result.success(null)
                     }
+                    "remindTransfer" -> {
+                        val owner = call.argument<String>("owner") ?: error("owner")
+                        val id = call.argument<String>("id") ?: error("id")
+                        val bank = call.argument<String>("bank") ?: error("bank")
+                        val delay = call.argument<Number>("delay")?.toLong() ?: error("delay")
+                        val schedule = {
+                            TransferReminder.schedule(this, owner, id, bank, delay)
+                        }
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            if (afterPermission != null) return@setMethodCallHandler result.success(false)
+                            afterPermission = { granted ->
+                                result.success(granted && runCatching { schedule() }.getOrDefault(false))
+                            }
+                            reminderPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        } else result.success(schedule())
+                    }
+                    "cancelTransfer" -> {
+                        TransferReminder.cancel(this, call.argument<String>("id") ?: error("id"))
+                        result.success(null)
+                    }
                     "syncOwner" -> {
                         val owner=call.argument<String>("userId")
+                        TransferReminder.syncOwner(this, owner)
                         if(NotificationStore.owner(this)!=null && NotificationStore.owner(this)!=owner) { NotificationStore.clear(this);WorkManager.getInstance(this).cancelUniqueWork("cashradar-notification-upload") }
                         result.success(null)
                     }

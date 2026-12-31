@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cash_radar/features/transfers/armenian_transfers.dart';
 import 'package:cash_radar/features/dashboard/expense_chart.dart';
 import 'package:cash_radar/features/dashboard/radar_attention_data.dart';
 import 'package:cash_radar/features/dashboard/radar_data.dart';
@@ -75,6 +76,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            pendingTransfersProvider(
+              'test-user',
+            ).overrideWith((ref) async => []),
             accountsRepositoryProvider.overrideWithValue(_ManyAccounts()),
             currencyRepositoryProvider.overrideWithValue(MemoryCurrency()),
             radarInsightsLoaderProvider.overrideWithValue(

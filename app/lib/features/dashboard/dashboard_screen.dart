@@ -12,6 +12,8 @@ import '../analytics/analytics_format.dart';
 import '../analytics/analytics_repository.dart';
 import '../analytics/period_report.dart';
 import '../settings/currency_repository.dart';
+import '../transfers/pending_transfer_cards.dart';
+import '../transfers/armenian_transfers.dart';
 import 'active_balances.dart';
 import 'radar_screen.dart';
 
@@ -52,6 +54,7 @@ class DashboardScreen extends ConsumerWidget {
       onRefresh: () async {
         final owner = ref.read(authNavigationProvider).userId;
         final currency = ref.read(baseCurrencyProvider).asData?.value;
+        ref.invalidate(pendingTransfersProvider);
         ref.invalidate(periodReportProvider);
         await waitForRefresh([
           ref.refresh(accountsProvider.future),
@@ -73,6 +76,7 @@ class DashboardScreen extends ConsumerWidget {
         children: [
           Text('Обзор', style: theme.textTheme.headlineMedium),
           const SizedBox(height: 24),
+          if (owner != null) PendingTransferCards(owner),
           _OverviewCard(
             title: 'Остатки на активных счетах',
             action: 'Все счета',

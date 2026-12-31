@@ -10,3 +10,15 @@ Deno.test("rejects malformed or incomplete quotes", () => {
   assertThrows(() => parseRateAm(page('a:{"acba-bank":"$b"}\nb:{"lastUpdated":0,"rates":{}}\n')));
   assertThrows(() => parseRateAm("<html>no data</html>"));
 });
+
+Deno.test("transfer uses the selected bank's clearing buy only, with no cross-bank fallback", () => {
+  const t = Date.now();
+  const data = page(`a:{"acba-bank":"$b","ameriabank":"$c"}
+b:{"lastUpdated":${t},"rates":{"RUR":{"CLEARING":{"buy":"4.21"}}}}
+c:{"lastUpdated":${t},"rates":{"RUR":{"CARD":{"buy":"9"},"CLEARING":{"buy":"4.22","sell":"5"}}}}
+`);
+  assertEquals(parseRateAm(data,"acba_am").rates, { AMD:"1", RUB:"4.21" });
+  assertEquals(parseRateAm(data,"ameria_am").rates, { AMD:"1", RUB:"4.22" });
+  assertThrows(() => parseRateAm(data.replace("4.22","0"), "ameria_am"));
+  assertThrows(() => parseRateAm(data.replace("4.21",""), "acba_am"));
+});

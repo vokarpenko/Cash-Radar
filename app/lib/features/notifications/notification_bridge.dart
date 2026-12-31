@@ -74,6 +74,35 @@ class NotificationBridge {
     );
   }
 
+  static Future<bool> remindTransfer(
+    String owner,
+    String id,
+    String bank,
+    Duration delay,
+  ) async {
+    if (!supported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('remindTransfer', {
+            'owner': owner,
+            'id': id,
+            'bank': bank,
+            'delay': delay.inMilliseconds,
+          }) ??
+          false;
+    } on Exception {
+      return false; // The transfer itself was saved independently.
+    }
+  }
+
+  static Future<void> cancelTransfer(String id) async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod<void>('cancelTransfer', {'id': id});
+    } on Exception {
+      // A delayed local reminder must not roll back a confirmed posting.
+    }
+  }
+
   static Future<void> openSettings() async {
     if (supported) await _channel.invokeMethod<void>('openSettings');
   }

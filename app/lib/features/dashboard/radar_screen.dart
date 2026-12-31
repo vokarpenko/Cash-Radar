@@ -13,6 +13,8 @@ import '../analytics/analytics_format.dart';
 import '../analytics/analytics_repository.dart';
 import '../analytics/period_report.dart';
 import '../settings/currency_repository.dart';
+import '../transfers/pending_transfer_cards.dart';
+import '../transfers/armenian_transfers.dart';
 import 'active_balances.dart';
 import 'expense_chart.dart';
 import 'financial_calendar.dart';
@@ -36,7 +38,10 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.invalidate(radarAttentionProvider),
+      onResume: () {
+        ref.invalidate(radarAttentionProvider);
+        ref.invalidate(pendingTransfersProvider);
+      },
     );
     _scheduleRollover();
   }
@@ -98,6 +103,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
       onRefresh: () async {
         final code = ref.read(baseCurrencyProvider).asData?.value;
         ref.invalidate(radarDataProvider);
+        ref.invalidate(pendingTransfersProvider);
         ref.invalidate(periodReportProvider);
         ref.invalidate(monthlyAnalyticsProvider);
         await waitForRefresh([
@@ -114,6 +120,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
         controller: MainScrollArea.controllerOf(context),
         padding: EdgeInsets.only(bottom: MainScrollArea.bottomSpacing(context)),
         children: [
+          if (owner != null) PendingTransferCards(owner),
           chart,
           if (owner != null && !currency.hasError) ...[
             const SizedBox(height: 18),

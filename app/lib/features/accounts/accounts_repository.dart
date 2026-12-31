@@ -14,6 +14,7 @@ class AccountSummary {
     required this.currency,
     this.bankId,
     this.bankName,
+    this.bankCode,
     this.statementLast4,
     this.initialBalance = '0',
     this.currentBalance = '0',
@@ -25,7 +26,7 @@ class AccountSummary {
   final String type;
   final String currency;
   final String? bankId;
-  final String? bankName;
+  final String? bankName, bankCode;
   final String? statementLast4;
   final String initialBalance;
   final String currentBalance;
@@ -39,6 +40,7 @@ class AccountSummary {
     currency: json['currency'] as String,
     bankId: json['bank_id'] as String?,
     bankName: json['bank_name'] as String?,
+    bankCode: json['bank_code'] as String?,
     statementLast4: json['statement_last4'] as String?,
     initialBalance: json['initial_balance'] as String,
     currentBalance: json['current_balance'] as String,
