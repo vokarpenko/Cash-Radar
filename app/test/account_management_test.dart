@@ -6,6 +6,7 @@ import 'package:cash_radar/app/desktop_sidebar.dart';
 import 'package:cash_radar/app/floating_nav_bar.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/accounts/accounts_screen.dart';
+import 'package:cash_radar/features/imports/import_repository.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'import_management_test.dart' show MemoryImports, TestPicker;
 import 'support/fake_auth.dart';
 import 'transaction_management_test.dart' show MemoryTransactions;
 
@@ -107,6 +109,7 @@ void main() {
     WidgetTester tester, {
     Future<List<Bank>>? banks,
     MemoryTransactions? transactions,
+    MemoryImports? imports,
   }) async {
     tester.view.physicalSize = const Size(1000, 900);
     tester.view.devicePixelRatio = 1;
@@ -117,6 +120,10 @@ void main() {
         overrides: [
           accountsRepositoryProvider.overrideWithValue(accounts),
           currencyRepositoryProvider.overrideWithValue(currency),
+          if (imports != null) ...[
+            importsRepositoryProvider.overrideWithValue(imports),
+            statementFilePickerProvider.overrideWithValue(TestPicker()),
+          ],
           if (transactions != null)
             transactionsRepositoryProvider.overrideWithValue(transactions),
           if (banks != null) banksProvider.overrideWith((ref) => banks),
@@ -128,6 +135,50 @@ void main() {
     GoRouter.of(tester.element(find.byType(AppShell))).go('/accounts');
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'account shortcuts prefill a new transaction and submit the selected statement account',
+    (tester) async {
+      accounts.items.addAll(const [
+        AccountSummary(
+          id: 'wallet',
+          name: 'Кошелёк',
+          type: 'cash',
+          currency: 'RUB',
+        ),
+        AccountSummary(id: 'a1', name: 'Карта', type: 'card', currency: 'AMD'),
+      ]);
+      final imports = MemoryImports();
+      await openAccounts(
+        tester,
+        transactions: MemoryTransactions(),
+        imports: imports,
+      );
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.pumpAndSettle();
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byTooltip('Добавить операцию').first);
+      expect(find.byKey(const ValueKey('account-wallet')), findsOneWidget);
+      expect(find.byKey(const ValueKey('currency-RUB')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tap(find.byTooltip('Загрузить выписку'));
+      expect(find.byKey(const ValueKey('import-account-a1')), findsOneWidget);
+      await tap(find.text('Выбрать файл'));
+      await tap(find.text('Перейти к сверке'));
+      expect(imports.submittedAccount, 'a1');
+      expect(find.text('Сверка выписки'), findsOneWidget);
+      expect(imports.confirms, 0);
+      await tap(find.byTooltip('Назад'));
+      expect(find.byType(AccountsScreen), findsOneWidget);
+    },
+  );
 
   for (final mobile in [true, false]) {
     testWidgets(
@@ -199,6 +250,20 @@ void main() {
         expect(find.text('Покупка a2'), findsOneWidget);
         expect(find.text('Покупка a1'), findsNothing);
         expect(find.text('Все операции'), findsNothing);
+        Future<void> checkNew(String? id, String? currency) async {
+          await tester.tap(
+            mobile
+                ? find.byTooltip('Добавить операцию')
+                : find.text('Добавить операцию'),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byKey(ValueKey('account-$id')), findsOneWidget);
+          expect(find.byKey(ValueKey('currency-$currency')), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
+
+        await checkNew('a2', 'AMD');
         router.pop();
         await tester.pumpAndSettle();
         expect(selectedTab(), AppTab.accounts);
@@ -211,6 +276,7 @@ void main() {
         expect(selectedTab(), AppTab.transactions);
         expect(find.text('Архив'), findsWidgets);
         expect(find.text('История операций · 0'), findsOneWidget);
+        await checkNew(null, null);
         expect(find.text('Покупка a1'), findsNothing);
         if (mobile) {
           await tester.tap(find.byTooltip('Счета'));

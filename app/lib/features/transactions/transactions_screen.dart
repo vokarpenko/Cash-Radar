@@ -121,7 +121,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   Future<void> _edit([TransactionEntry? item]) async {
     await showAdaptiveAction<bool>(
       context: context,
-      builder: (_) => TransactionForm(transaction: item),
+      builder: (_) => TransactionForm(
+        transaction: item,
+        initialAccountId: item == null && _filters.account.isNotEmpty
+            ? _filters.account
+            : null,
+      ),
     );
   }
 

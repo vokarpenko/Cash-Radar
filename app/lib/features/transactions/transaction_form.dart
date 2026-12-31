@@ -26,7 +26,8 @@ String? _validateAmount(String? value) {
 }
 
 class TransactionForm extends ConsumerStatefulWidget {
-  const TransactionForm({super.key, this.transaction});
+  const TransactionForm({super.key, this.transaction, this.initialAccountId});
+  final String? initialAccountId;
   final TransactionEntry? transaction;
   @override
   ConsumerState<TransactionForm> createState() => _TransactionFormState();
@@ -53,7 +54,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     final item = widget.transaction;
     _type = item?.type ?? 'expense';
     _date = item?.date ?? _isoDate(DateTime.now());
-    _accountId = item?.accountId;
+    _accountId = item?.accountId ?? widget.initialAccountId;
     _categoryId = item?.categoryId;
     _currency = item?.currency;
     _amount = TextEditingController(
@@ -104,11 +105,11 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     if (selected != null && mounted) setState(() => _date = _isoDate(selected));
   }
 
-  Future<void> _save(AccountSummary? account) async {
+  Future<void> _save(AccountSummary? account, String? currency) async {
     if (!_form.currentState!.validate() ||
         account == null ||
         _categoryId == null ||
-        _currency == null) {
+        currency == null) {
       return;
     }
     if (!_navigation.hasSession ||
@@ -123,9 +124,9 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
       type: _type,
       date: _date,
       amount: Money.tryParse(_amount.text)!.value,
-      currency: _currency!,
+      currency: currency,
       accountAmount: Money.tryParse(
-        _currency == account.currency ? _amount.text : _accountAmount.text,
+        currency == account.currency ? _amount.text : _accountAmount.text,
       )!.value,
       accountCurrency: account.currency,
       description: _description.text,
@@ -209,6 +210,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     final account = availableAccounts
         .where((a) => a.id == _accountId)
         .firstOrNull;
+    final currency = _currency ?? account?.currency;
     final availableCategories =
         categories.asData?.value.where((c) => c.kind == _type).toList() ?? [];
     final selectedCategory = availableCategories.any((c) => c.id == _categoryId)
@@ -259,6 +261,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                 menuMaxHeight: 320,
                 icon: const Icon(Icons.keyboard_arrow_down_rounded),
                 isExpanded: true,
+                key: ValueKey('account-${account?.id}'),
                 initialValue: account?.id,
                 decoration: const InputDecoration(labelText: 'Счёт'),
                 items: [
@@ -277,14 +280,8 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                 onChanged: _saving
                     ? null
                     : (v) => setState(() {
-                        final old = account;
-                        final next = availableAccounts.firstWhere(
-                          (a) => a.id == v,
-                        );
+                        if (_currency == account?.currency) _currency = null;
                         _accountId = v;
-                        if (_currency == null || _currency == old?.currency) {
-                          _currency = next.currency;
-                        }
                       }),
               ),
             ),
@@ -382,11 +379,11 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               dropdownColor: Theme.of(context).colorScheme.surface,
               menuMaxHeight: 320,
               icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              key: ValueKey('currency-$_currency'),
+              key: ValueKey('currency-$currency'),
               initialValue:
-                  (supportedCurrencies.contains(_currency) ||
-                      transactionOnlyCurrencies.contains(_currency))
-                  ? _currency
+                  (supportedCurrencies.contains(currency) ||
+                      transactionOnlyCurrencies.contains(currency))
+                  ? currency
                   : null,
               decoration: const InputDecoration(labelText: 'Валюта операции'),
               items: [
@@ -417,8 +414,8 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               validator: _validateAmount,
             ),
             if (account != null &&
-                _currency != null &&
-                _currency != account.currency) ...[
+                currency != null &&
+                currency != account.currency) ...[
               const SizedBox(height: 20),
               TextFormField(
                 controller: _accountAmount,
@@ -476,7 +473,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
         FilledButton(
           onPressed: _saving || !accounts.hasValue || !categories.hasValue
               ? null
-              : () => _save(account),
+              : () => _save(account, currency),
           child: Text(_saving ? 'Сохранение…' : 'Сохранить'),
         ),
       ],

@@ -8,8 +8,43 @@ import '../accounts/bank_icon.dart';
 import 'import_panel.dart';
 import 'import_repository.dart';
 
+Future<PrepareResult?> showNewImport(
+  BuildContext context, {
+  String? initialAccountId,
+}) {
+  return showImportPanel<PrepareResult>(
+    context,
+    title: 'Новый импорт',
+    child: Builder(
+      builder: (context) => ImportForm(
+        inPanel: true,
+        initialAccountId: initialAccountId,
+        onPrepared: (result) => Navigator.pop(context, result),
+      ),
+    ),
+  );
+}
+
+void showDuplicateNotice(BuildContext context, PrepareResult result) {
+  if (result.duplicate) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Этот файл уже подготовлен или импортирован. Открыт существующий импорт.',
+        ),
+      ),
+    );
+  }
+}
+
 class ImportForm extends ConsumerStatefulWidget {
-  const ImportForm({super.key, required this.onPrepared, this.inPanel = false});
+  const ImportForm({
+    super.key,
+    required this.onPrepared,
+    this.inPanel = false,
+    this.initialAccountId,
+  });
+  final String? initialAccountId;
   final ValueChanged<PrepareResult> onPrepared;
   final bool inPanel;
 
@@ -19,7 +54,8 @@ class ImportForm extends ConsumerStatefulWidget {
 
 class _ImportFormState extends ConsumerState<ImportForm> {
   final _password = TextEditingController();
-  String? _accountId, _error;
+  late String? _accountId = widget.initialAccountId;
+  String? _error;
   SelectedStatement? _file;
   bool _busy = false;
 

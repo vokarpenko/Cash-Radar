@@ -10,6 +10,9 @@ import '../../app/auth_navigation.dart';
 import '../../app/ledger_updates.dart';
 import '../../app/tab_storage.dart';
 import '../../shared/section_state.dart';
+import '../imports/import_form.dart';
+import '../imports/import_repository.dart';
+import '../transactions/transaction_form.dart';
 import 'account_form.dart';
 import 'accounts_repository.dart';
 import 'bank_icon.dart';
@@ -36,6 +39,22 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         queryParameters: {'account': account.id},
       ).toString(),
     );
+  }
+
+  Future<void> _importStatement(AccountSummary account) async {
+    final auth = ref.read(authNavigationProvider);
+    final owner = auth.userId;
+    if (owner == null || !auth.hasSession) return;
+    final result = await showNewImport(context, initialAccountId: account.id);
+    if (!mounted ||
+        result == null ||
+        owner != auth.userId ||
+        !auth.hasSession) {
+      return;
+    }
+    ref.invalidate(importDetailProvider(result.id));
+    showDuplicateNotice(context, result);
+    context.openDetail('/imports/${Uri.encodeComponent(result.id)}');
   }
 
   Future<void> _edit([AccountSummary? account]) async {
@@ -241,6 +260,39 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                                     Wrap(
                                       spacing: 8,
                                       children: [
+                                        if (account.isActive) ...[
+                                          IconButton(
+                                            tooltip: 'Добавить операцию',
+                                            onPressed:
+                                                _busy.contains(account.id)
+                                                ? null
+                                                : () =>
+                                                      showAdaptiveAction<bool>(
+                                                        context: context,
+                                                        builder: (_) =>
+                                                            TransactionForm(
+                                                              initialAccountId:
+                                                                  account.id,
+                                                            ),
+                                                      ),
+                                            icon: const Icon(
+                                              Icons.add_circle_outline,
+                                            ),
+                                          ),
+                                          if (isBankAccountType(account.type))
+                                            IconButton(
+                                              tooltip: 'Загрузить выписку',
+                                              onPressed:
+                                                  _busy.contains(account.id)
+                                                  ? null
+                                                  : () => _importStatement(
+                                                      account,
+                                                    ),
+                                              icon: const Icon(
+                                                Icons.file_upload_outlined,
+                                              ),
+                                            ),
+                                        ],
                                         TextButton.icon(
                                           onPressed: _busy.contains(account.id)
                                               ? null

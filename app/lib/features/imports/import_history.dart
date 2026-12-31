@@ -42,28 +42,11 @@ class _ImportHistoryState extends ConsumerState<ImportHistory> {
 
   void _prepared(PrepareResult result) {
     _open(result.id);
-    if (result.duplicate) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Этот файл уже подготовлен или импортирован. Открыт существующий импорт.',
-          ),
-        ),
-      );
-    }
+    showDuplicateNotice(context, result);
   }
 
   Future<void> _newImport() async {
-    final result = await showImportPanel<PrepareResult>(
-      context,
-      title: 'Новый импорт',
-      child: Builder(
-        builder: (context) => ImportForm(
-          inPanel: true,
-          onPrepared: (result) => Navigator.pop(context, result),
-        ),
-      ),
-    );
+    final result = await showNewImport(context);
     if (mounted && result != null) _prepared(result);
   }
 
