@@ -1,7 +1,11 @@
 import 'dart:async';
 
+import 'package:cash_radar/app/app_navigation.dart';
 import 'package:cash_radar/app/app_shell.dart';
+import 'package:cash_radar/app/desktop_sidebar.dart';
+import 'package:cash_radar/app/floating_nav_bar.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
+import 'package:cash_radar/features/accounts/accounts_screen.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
 import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
@@ -177,26 +181,44 @@ void main() {
           await tester.pumpAndSettle();
         }
         final router = GoRouter.of(tester.element(find.byType(AppShell)));
+        AppTab? selectedTab() => mobile
+            ? tester
+                  .widget<FloatingNavBar>(find.byType(FloatingNavBar))
+                  .selected
+            : tester
+                  .widget<DesktopSidebar>(find.byType(DesktopSidebar))
+                  .selected;
+
+        expect(selectedTab(), AppTab.accounts);
         await tester.tap(
           mobile ? find.text('230.00 AMD') : find.text('Cash').last,
         );
         await tester.pumpAndSettle();
+        expect(selectedTab(), AppTab.transactions);
         expect(find.text('История операций · 1'), findsOneWidget);
         expect(find.text('Покупка a2'), findsOneWidget);
         expect(find.text('Покупка a1'), findsNothing);
         expect(find.text('Все операции'), findsNothing);
         router.pop();
         await tester.pumpAndSettle();
+        expect(selectedTab(), AppTab.accounts);
         await tester.tap(find.text('Показать архивные'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Архив'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Архив'));
         await tester.pumpAndSettle();
+        expect(selectedTab(), AppTab.transactions);
         expect(find.text('Архив'), findsWidgets);
         expect(find.text('История операций · 0'), findsOneWidget);
         expect(find.text('Покупка a1'), findsNothing);
-        if (!mobile) {
+        if (mobile) {
+          await tester.tap(find.byTooltip('Счета'));
+          await tester.pumpAndSettle();
+          expect(selectedTab(), AppTab.accounts);
+          expect(find.byType(AccountsScreen), findsOneWidget);
+          expect(find.text('История операций · 0'), findsNothing);
+        } else {
           await tester.tap(find.text('Сбросить фильтры'));
           await tester.pumpAndSettle();
           expect(find.text('История операций · 2'), findsOneWidget);

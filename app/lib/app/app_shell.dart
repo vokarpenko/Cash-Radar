@@ -47,11 +47,15 @@ class _AppShellState extends ConsumerState<AppShell> {
     final index = widget.shell.currentIndex;
     final path = GoRouterState.of(context).uri.path;
     final settings = path == '/settings' || path.startsWith('/settings/');
-    final selected = settings ? null : AppTab.values[index];
+    // A pushed screen can belong to another tab while the original branch
+    // stays active so Back can return to it.
+    final selected = AppTab.values
+        .where((tab) => path == tab.path || path.startsWith('${tab.path}/'))
+        .firstOrNull;
     final statement = path.startsWith('/imports/');
     final showBottomBar =
         !wide &&
-        !settings &&
+        selected != null &&
         !statement &&
         MediaQuery.viewInsetsOf(context).bottom == 0;
     void openSettings() {
@@ -157,7 +161,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         ],
       ),
       bottomNavigationBar: showBottomBar
-          ? FloatingNavBar(selected: selected!, onSelected: _select)
+          ? FloatingNavBar(selected: selected, onSelected: _select)
           : null,
     );
   }
