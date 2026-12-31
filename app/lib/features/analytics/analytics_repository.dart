@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/cached_ledger_query.dart';
+import '../accounts/money.dart';
 
 /// Fixed-point arithmetic in hundredths; exchange rates are AMD per unit.
 class ExchangeRates {
@@ -96,9 +97,10 @@ BigInt periodAmount(
 ) {
   final source = event['currency'] as String;
   if (source != currency &&
-      (event['account_currency'] == currency || source == 'CNY')) {
-    // ACBA's analytics feed has no yuan quote. Convert the account debit
-    // instead, retaining the original CNY amount in the breakdown.
+      (event['account_currency'] == currency ||
+          transactionOnlyCurrencies.contains(source))) {
+    // Keep the original amount in the breakdown and convert the recorded
+    // debit when the original currency is unavailable in the reporting feed.
     final debit = ExchangeRates.cents(event['account_amount'] as String);
     final account = event['account_currency'] as String;
     return account == currency || debit == BigInt.zero

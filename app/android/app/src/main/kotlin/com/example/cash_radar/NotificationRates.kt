@@ -14,7 +14,7 @@ internal object NotificationRates {
     private const val MAX_SIZE = 4_000_000
     private val quoteFormat = Regex("""[0-9]{1,8}(?:\.[0-9]{1,8})?""")
     private val record = Regex("[0-9a-f]+")
-    private val currencies = setOf("USD", "CNY", "EUR", "RUB")
+    private val currencies = setOf("USD", "CNY", "EUR", "RUB", "GEL")
     private val purchases = setOf("purchase", "pre_purchase", "pre_purchase_completion")
 
     data class Quote(val bank: String, val rate: BigDecimal, val timestamp: Long)
@@ -23,9 +23,10 @@ internal object NotificationRates {
         val source = event.optString("source")
         val currency = event.optString("currency")
         val kind = event.optString("kind")
+        val gelWithdrawal = source == "acba" && kind == "cash_withdrawal" && currency == "GEL"
         if (event.has("equivalent_amount") || currency !in currencies ||
             (source != "acba" && source != "ameria") ||
-            (kind !in purchases && !(source == "ameria" && kind == "credit"))) return false
+            (kind !in purchases && !gelWithdrawal && !(source == "ameria" && kind == "credit"))) return false
         val quote = parse(fetch(), source, currency, kind == "credit") ?: return false
         val amount = event.getString("amount").toBigDecimal().multiply(quote.rate)
             .setScale(2, RoundingMode.HALF_UP)
@@ -63,7 +64,11 @@ internal object NotificationRates {
         }
         val key = if (currency == "RUB") "RUR" else currency
         val side = if (credit) "buy" else "sell"
-        val banks = if (source == "acba") listOf("acba", "ameria") else listOf("ameria")
+        val banks = when (source) {
+            "acba" -> if (currency == "GEL") listOf("acba") else listOf("acba", "ameria")
+            "ameria" -> listOf("ameria")
+            else -> return null
+        }
         for (bank in banks) {
             val name = if (bank == "acba") "acba-bank" else "ameriabank"
             for (map in records.values) {

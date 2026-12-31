@@ -52,3 +52,6 @@ class Money {
 }
 
 const supportedCurrencies = ['AMD', 'RUB', 'USD', 'EUR'];
+
+/// Original card currencies whose accounting value comes from the account debit.
+const transactionOnlyCurrencies = {'CNY', 'GEL'};

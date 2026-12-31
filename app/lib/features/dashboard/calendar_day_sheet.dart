@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/category_badge.dart';
 import '../../shared/postgrest_pages.dart';
+import '../accounts/money.dart';
 import '../analytics/analytics_format.dart';
 import '../analytics/analytics_repository.dart';
 import '../analytics/period_report.dart';
@@ -31,7 +32,9 @@ class DayActivity {
         foreign[key] =
             (foreign[key] ?? BigInt.zero) +
             ExchangeRates.cents(
-              item.currency == 'CNY' ? item.accountAmount : item.amount,
+              transactionOnlyCurrencies.contains(item.currency)
+                  ? item.accountAmount
+                  : item.amount,
             );
         totals.count++;
         estimated.add(item.type);
@@ -42,7 +45,9 @@ class DayActivity {
         entry.key.$1,
         rates!.convert(
           entry.value,
-          entry.key.$4 == 'CNY' ? entry.key.$5 : entry.key.$4,
+          transactionOnlyCurrencies.contains(entry.key.$4)
+              ? entry.key.$5
+              : entry.key.$4,
           currency,
         ),
         0,

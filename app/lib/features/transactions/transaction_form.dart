@@ -385,14 +385,17 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               key: ValueKey('currency-$_currency'),
               initialValue:
                   (supportedCurrencies.contains(_currency) ||
-                      _currency == 'CNY')
+                      transactionOnlyCurrencies.contains(_currency))
                   ? _currency
                   : null,
               decoration: const InputDecoration(labelText: 'Валюта операции'),
               items: [
                 for (final currency in [
                   ...supportedCurrencies,
-                  if (widget.transaction?.currency == 'CNY') 'CNY',
+                  if (transactionOnlyCurrencies.contains(
+                    widget.transaction?.currency,
+                  ))
+                    widget.transaction!.currency,
                 ])
                   DropdownMenuItem(value: currency, child: Text(currency)),
               ],

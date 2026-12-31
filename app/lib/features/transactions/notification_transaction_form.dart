@@ -394,7 +394,7 @@ class _NotificationTransactionFormState
                 ? Text(
                     _abroad
                         ? 'Добавьте активный рублёвый счёт Райффайзенбанка.'
-                        : item.currency == 'CNY' &&
+                        : transactionOnlyCurrencies.contains(item.currency) &&
                               item.equivalentCurrency == null
                         ? 'Курс недоступен. Если уведомление ещё в шторке, добавьте его повторно через настройки.'
                         : 'Нет активных счетов в валюте ${item.equivalentCurrency ?? item.currency}. Создайте подходящий счёт в разделе «Счета».',

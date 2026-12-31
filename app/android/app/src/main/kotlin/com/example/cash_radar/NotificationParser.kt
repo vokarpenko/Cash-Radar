@@ -57,6 +57,33 @@ object NotificationParser {
     data class Event(val source:String, val kind:String, val amount:String, val currency:String, val merchant:String, val cardLast4:String?, val occurredAtMillis:Long, val timeSource:String, val targetLast4:String? = null,
         val equivalentAmount:String? = null, val equivalentCurrency:String? = null)
 
+    // GEL notifications can be truncated immediately after the amount. Read only
+    // the operation prefix, bank equivalent and (if available) the masked card.
+    private val gelAmount = Regex(
+        """(?i)^(?:(PRE[- ]PURCHASE(?: COMPLETION)?|PURCHASE|ATM CASH|CREDIT ACCOUNT)(?:\s*\|\s*|\s+))?""" +
+            """$cardMoney\s*GEL(?=[\s(|]|$)(?:\s*\(\s*$cardMoney\s+$currency\s*\))?""" +
+            """(?:[\s|]+[0-9]{4}\*{3,12}([0-9]{4})(?=[\s,|]|$))?"""
+    )
+
+    private fun gelEvent(bank: String, values: List<String>, posted: Long): Event? {
+        val (kind, label) = when (values[1].uppercase(Locale.ROOT)) {
+            "PRE PURCHASE", "PRE-PURCHASE" -> "pre_purchase" to "Холд в GEL"
+            "PRE PURCHASE COMPLETION", "PRE-PURCHASE COMPLETION" ->
+                if (bank == ACBA) "pre_purchase_completion" to "Завершение холда в GEL" else return null
+            "ATM CASH" -> if (bank == ACBA) "cash_withdrawal" to "Снятие наличных в GEL" else return null
+            "CREDIT ACCOUNT" -> if (bank == AMERIA) "credit" to "Зачисление в GEL" else return null
+            else -> "purchase" to "Покупка в GEL"
+        }
+        val original = amount(values[2].replace(" ", "")) ?: return null
+        val equivalent = amount(values[3].replace(" ", ""))
+        return Event(
+            if (bank == ACBA) "acba" else "ameria", kind, original, "GEL", label,
+            values[5].ifEmpty { null }, posted, "notification",
+            equivalentAmount = equivalent,
+            equivalentCurrency = equivalent?.let { values[4].uppercase(Locale.ROOT) }
+        )
+    }
+
     private fun cardEvent(source: String, kind: String, match: MatchResult, posted: Long? = null): Event? {
         val values = match.groupValues
         val code = values[3].uppercase(Locale.ROOT)
@@ -92,6 +119,12 @@ object NotificationParser {
         if(sensitive.containsMatchIn(title) || sensitive.containsMatchIn(body)) return null
         val t=title.trim(); val text=body.trim().replace('\u00a0', ' ').replace('\u202f', ' ').replace(Regex("\\s+")," ")
         if(postedAtMillis<=0) return null
+        if (packageName == ACBA || packageName == AMERIA) {
+            gelAmount.find(text)?.let {
+                if (nonPurchase.containsMatchIn(text)) return null
+                return gelEvent(packageName, it.groupValues, postedAtMillis)
+            }
+        }
         // Sber notifications may also be relayed by the bank app that sent the transfer.
         if (packageName in setOf(SBER, ALFA, RAIFFEISEN) && sberTitle.matches(t)) {
             val m=sberBody.matchEntire(text) ?: return null

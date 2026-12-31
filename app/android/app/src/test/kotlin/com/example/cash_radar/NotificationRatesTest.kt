@@ -10,10 +10,10 @@ class NotificationRatesTest {
     private val page: String get() {
         val records = """
             a:{"acba-bank":"${'$'}b","ameriabank":"${'$'}c"}
-            b:{"lastUpdated":1700000000000,"rates":{"USD":{"CARD":"${'$'}d","CLEARING":{"sell":"361"}}}}
+            b:{"lastUpdated":1700000000000,"rates":{"GEL":{"CARD":{"sell":"145.55"},"CLEARING":{"sell":"144"}},"USD":{"CARD":"${'$'}d","CLEARING":{"sell":"361"}}}}
             c:{"lastUpdated":1700000000000,"rates":"${'$'}e"}
             d:{"buy":"351","sell":"359.50"}
-            e:{"CNY":{"CLEARING":{"buy":"50","sell":"55.50"}},"USD":{"CLEARING":{"sell":"360","buy":"355"}}}
+            e:{"GEL":{"CASH":{"sell":"190"},"CLEARING":{"buy":"132","sell":"143.5"}},"CNY":{"CLEARING":{"buy":"50","sell":"55.50"}},"USD":{"CLEARING":{"sell":"360","buy":"355"}}}
         """.trimIndent()
         return "<script>self.__next_f.push(" + JSONArray().put(1).put(records) + ")</script>"
     }
@@ -61,5 +61,67 @@ class NotificationRatesTest {
         assertEquals("360",ameria.getString("rate_value"))
         assertFalse(NotificationRates.enrich(purchase("ameria","CNY")) { "<html/>" })
         assertFalse(NotificationRates.enrich(purchase("acba","AMD")) { error("no request expected") })
+    }
+
+    @Test fun gelOnlyNeedsAmountsAndIgnoresMerchantText() {
+        val body = "PURCHASE\n30.78 GEL (4\u202f415.70 AMD)\n4355********1234\nwww.tpl.ge, GEO\n2026-12-31 15:13:07"
+        fun parse(text: String) = NotificationParser.parse(NotificationParser.ACBA, "ACBA BANK", text, time)
+        val event = requireNotNull(parse(body))
+        assertEquals("30.78", event.amount)
+        assertEquals("GEL", event.currency)
+        assertEquals("4415.70", event.equivalentAmount)
+        assertEquals("AMD", event.equivalentCurrency)
+        assertEquals("Покупка в GEL", event.merchant)
+        assertEquals("1234", event.cardLast4)
+        val json = purchase("acba", "GEL").put("amount", event.amount)
+            .put("equivalent_amount", event.equivalentAmount)
+        assertFalse(NotificationRates.enrich(json) { error("bank amount must not be recalculated") })
+        for (tail in listOf("www.tpl.ge/order?ref=abc", "https://www.tpl.ge", "www.shop1234.ge", "other text", "")) {
+            val short = requireNotNull(parse("PURCHASE 30.78 GEL (4 415.70 AMD) $tail"))
+            assertEquals("4415.70", short.equivalentAmount)
+            assertEquals("Покупка в GEL", short.merchant)
+            assertNull(short.cardLast4)
+            assertEquals(time, short.occurredAtMillis)
+        }
+        assertEquals("30.78", parse("30.78 GEL")?.amount)
+        assertNull(parse("PURCHASE 30.78 GEL DECLINED"))
+        assertNull(parse("PURCHASE 30.78 GEL OTP 123456"))
+        assertNull(parse("PURCHASE 0.00 GEL"))
+        assertNull(parse("BALANCE: 30.78 GEL"))
+        assertNull(parse("PURCHASE 30.78 GELATO"))
+        assertNull(parse("PURCHASE 30.78 GEL (4 41.70 AMD)")?.equivalentAmount)
+        val shortCredit = requireNotNull(NotificationParser.parse(NotificationParser.AMERIA,
+            "ARKA transactions", "CREDIT ACCOUNT | 30.78 GEL", time))
+        assertEquals("credit", shortCredit.kind)
+        assertEquals("notification", shortCredit.timeSource)
+        assertNull(shortCredit.cardLast4)
+        val hold = requireNotNull(parse(body.replace("PURCHASE", "PRE PURCHASE").replace(" (4\u202f415.70 AMD)", "")))
+        assertEquals("pre_purchase", hold.kind)
+        assertNull(hold.equivalentAmount)
+        val ameria = requireNotNull(NotificationParser.parse(NotificationParser.AMERIA, "ARKA transactions",
+            "PURCHASE | 30.78 GEL (4,415.70 AMD) | 5501***1111, | SHOP, GEO | 17.11.2026 20:54", time))
+        assertEquals("4415.70", ameria.equivalentAmount)
+    }
+
+    @Test fun gelUsesOnlyIssuingBankCardThenClearingQuote() {
+        val rates = page
+        fun event(bank: String) = purchase(bank, "GEL").put("amount", "30.78")
+        val acba = event("acba")
+        assertTrue(NotificationRates.enrich(acba) { rates })
+        assertEquals("acba", acba.getString("rate_bank"))
+        assertEquals("4480.03", acba.getString("equivalent_amount"))
+        assertFalse(NotificationRates.enrich(acba) { error("frozen on retry") })
+        val ameria = event("ameria")
+        assertTrue(NotificationRates.enrich(ameria) { rates })
+        assertEquals("ameria", ameria.getString("rate_bank"))
+        assertEquals("4416.93", ameria.getString("equivalent_amount"))
+        val credit = event("ameria").put("kind","credit")
+        assertTrue(NotificationRates.enrich(credit) { rates })
+        assertEquals("132", credit.getString("rate_value"))
+        assertFalse(NotificationRates.enrich(event("acba")) { rates.replace("acba-bank", "other") })
+        assertFalse(NotificationRates.enrich(event("ameria")) { rates.replace("ameriabank", "other") })
+        val withdrawal = event("acba").put("kind", "cash_withdrawal")
+        assertTrue(NotificationRates.enrich(withdrawal) { rates.replace("145.55","0") })
+        assertEquals("144",withdrawal.getString("rate_value"))
     }
 }
