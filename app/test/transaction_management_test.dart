@@ -193,6 +193,19 @@ class MemoryNotificationMatches implements NotificationMatchesRepository {
 
 class MemoryTransactions implements TransactionsRepository {
   @override
+  Future<int> categorizeGroup(
+    List<TransactionEntry> entries,
+    String categoryId,
+  ) async {
+    categorized = entries.map((e) => e.id).toList();
+    targetCategory = categoryId;
+    return entries.length;
+  }
+
+  List<String> categorized = [];
+  String? targetCategory;
+
+  @override
   Future<List<PendingNotification>> loadPendingNotifications(
     String userId,
   ) async {
@@ -337,6 +350,49 @@ void main() {
     GoRouter.of(tester.element(find.byType(AppShell))).go('/transactions');
     await tester.pumpAndSettle();
   }
+
+  testWidgets('group review excludes manual edits and respects deselection', (
+    tester,
+  ) async {
+    for (final id in ['a', 'b', 'c', 'manual']) {
+      repository.entries.add(
+        TransactionEntry.fromJson({
+          'id': id,
+          'account_id': 'a',
+          'account_name': 'Карта',
+          'account_active': true,
+          'category_id': 'other',
+          'category_name': 'Прочие расходы',
+          'status': 'confirmed',
+          'categorization_source': id == 'manual' ? 'manual' : 'fallback',
+          'transaction_type': 'expense',
+          'transaction_date': '2026-12-15',
+          'amount': '12',
+          'currency': 'AMD',
+          'account_amount': '12',
+          'account_currency': 'AMD',
+          'merchant_name': id == 'b' ? ' APRIL   COFFEE ' : 'April Coffee',
+          'updated_at': '2026-12-15 10:00:00+00',
+          'is_internal_transfer': false,
+        }),
+      );
+    }
+    await open(tester, size: const Size(390, 900));
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Уточнить по продавцам · 1'));
+    expect(find.byType(CheckboxListTile), findsNWidgets(3));
+    await tap(find.byType(CheckboxListTile).first);
+    await tap(find.byType(DropdownButtonFormField<String>));
+    await tap(find.text('Еда').last);
+    await tap(find.text('Применить · 2'));
+    expect(repository.categorized, ['b', 'c']);
+    expect(repository.targetCategory, 'food');
+  });
 
   Future<void> openDetails(WidgetTester tester, String title) async {
     await tester.tap(find.text(title));

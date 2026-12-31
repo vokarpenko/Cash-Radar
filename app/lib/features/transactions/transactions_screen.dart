@@ -14,6 +14,7 @@ import '../accounts/money.dart';
 import '../accounts/accounts_repository.dart';
 import '../accounts/bank_icon.dart';
 import 'transaction_form.dart';
+import 'category_groups.dart';
 import 'pending_notifications_dialog.dart';
 import 'notification_matches_repository.dart';
 import '../transfers/transfers_repository.dart';
@@ -624,6 +625,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 .contains(query)),
                   )
                   .toList();
+              final groups = categoryGroups(filtered);
               final mobile = MediaQuery.sizeOf(context).width < 560;
               final activeCount = _filters.activeCount;
               final header = Column(
@@ -745,6 +747,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
+                  if (groups.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            showCategoryGroups(context, ref, groups),
+                        icon: const Icon(Icons.layers_outlined),
+                        label: Text('Уточнить по продавцам · ${groups.length}'),
+                      ),
+                    ),
                   if (filtered.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24),

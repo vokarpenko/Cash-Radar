@@ -54,8 +54,9 @@ class RadarAttention extends ConsumerWidget {
                 if (session.userId != owner || !session.hasSession) {
                   final route = ModalRoute.of(sheetContext);
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (route?.isActive == true)
+                    if (route?.isActive == true) {
                       route!.navigator?.removeRoute(route);
+                    }
                   });
                   return const SizedBox.shrink();
                 }

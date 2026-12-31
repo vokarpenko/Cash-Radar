@@ -55,6 +55,12 @@ class FakeCurrency implements CurrencyRepository {
 
 class EmptyTransactions implements TransactionsRepository {
   @override
+  Future<int> categorizeGroup(
+    List<TransactionEntry> entries,
+    String categoryId,
+  ) async => 0;
+
+  @override
   Future<List<PendingNotification>> loadPendingNotifications(
     String userId,
   ) async => [];

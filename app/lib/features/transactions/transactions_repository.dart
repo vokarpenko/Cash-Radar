@@ -215,6 +215,10 @@ abstract interface class TransactionsRepository {
   Future<void> createTransaction(TransactionInput input);
   Future<void> updateTransaction(String id, TransactionInput input);
   Future<void> deleteTransaction(String id);
+  Future<int> categorizeGroup(
+    List<TransactionEntry> entries,
+    String categoryId,
+  );
 }
 
 class SupabaseTransactionsRepository implements TransactionsRepository {
@@ -327,6 +331,35 @@ class SupabaseTransactionsRepository implements TransactionsRepository {
         .eq('id', id)
         .select('id')
         .single();
+  }
+
+  @override
+  Future<int> categorizeGroup(
+    List<TransactionEntry> entries,
+    String categoryId,
+  ) async {
+    if (entries.isEmpty || entries.length > 30) {
+      throw ArgumentError('Invalid batch size');
+    }
+    // Keep each version paired with its own ID. Later manual edits must win.
+    final conditions = entries
+        .map((entry) {
+          final version = DateTime.parse(
+            entry.updatedAt!,
+          ).toUtc().toIso8601String();
+          return 'and(id.eq.${entry.id},updated_at.eq.$version)';
+        })
+        .join(',');
+    final rows = await client
+        .from('transactions')
+        .update({'category_id': categoryId})
+        .eq('user_id', client.auth.currentUser!.id)
+        .eq('status', 'confirmed')
+        .eq('categorization_source', 'fallback')
+        .eq('category_id', entries.first.categoryId)
+        .or(conditions)
+        .select('id');
+    return rows.length;
   }
 
   @override
