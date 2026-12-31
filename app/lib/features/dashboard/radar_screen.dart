@@ -121,14 +121,14 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
         padding: EdgeInsets.only(bottom: MainScrollArea.bottomSpacing(context)),
         children: [
           if (owner != null) PendingTransferCards(owner),
+          if (owner != null) ...[
+            RadarAttention(owner: owner, today: today, state: attention),
+            const SizedBox(height: 12),
+          ],
           chart,
           if (owner != null && !currency.hasError) ...[
             const SizedBox(height: 18),
             RadarCarousel(owner: owner, today: today, currency: currency.value),
-          ],
-          if (owner != null) ...[
-            const SizedBox(height: 16),
-            RadarAttention(owner: owner, today: today, state: attention),
           ],
           if (owner != null && !currency.hasError) ...[
             const SizedBox(height: 8),

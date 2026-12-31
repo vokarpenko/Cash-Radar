@@ -28,31 +28,41 @@ class RadarAttention extends ConsumerWidget {
   Future<void> _open(
     BuildContext context,
     WidgetRef ref,
-    RadarAttentionData data,
-  ) async {
+    RadarAttentionData data, {
+    bool waiting = false,
+  }) async {
     final session = ref.read(authNavigationProvider);
-    final selection = await showModalBottomSheet<_Selection>(
-      context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: double.infinity),
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (sheetContext) => ListenableBuilder(
-        listenable: session,
-        builder: (context, _) {
-          if (session.userId != owner || !session.hasSession) {
-            final route = ModalRoute.of(sheetContext);
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (route?.isActive == true) route!.navigator?.removeRoute(route);
-            });
-            return const SizedBox.shrink();
-          }
-          return _Tasks(data);
-        },
-      ),
-    );
+    final files = data.statements ?? const <ReadyStatement>[];
+    final hasCategories = (data.categories ?? 0) > 0;
+    final _Selection? selection = waiting
+        ? (_Action.notifications, null)
+        : !data.incomplete && files.isEmpty && hasCategories
+        ? (_Action.categories, null)
+        : !data.incomplete && files.length == 1 && !hasCategories
+        ? (_Action.statement, files.single.id)
+        : await showModalBottomSheet<_Selection>(
+            context: context,
+            useRootNavigator: true,
+            useSafeArea: true,
+            isScrollControlled: true,
+            constraints: const BoxConstraints(maxWidth: double.infinity),
+            showDragHandle: true,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            builder: (sheetContext) => ListenableBuilder(
+              listenable: session,
+              builder: (context, _) {
+                if (session.userId != owner || !session.hasSession) {
+                  final route = ModalRoute.of(sheetContext);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (route?.isActive == true)
+                      route!.navigator?.removeRoute(route);
+                  });
+                  return const SizedBox.shrink();
+                }
+                return _Tasks(data);
+              },
+            ),
+          );
     if (!context.mounted ||
         selection == null ||
         session.userId != owner ||
@@ -91,90 +101,103 @@ class RadarAttention extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final data = state.value;
-    final count = data?.count ?? 0;
+    final count = data?.reviewCount ?? 0;
+    final pending = data?.notifications ?? 0;
     final failed = state.hasError || (data?.incomplete ?? false);
     final loading = data == null && !failed;
-    final done = !loading && !failed && count == 0;
     final retry = failed && count == 0;
-    final accent = done ? scheme.onSurfaceVariant : scheme.primary;
-    return Card(
-      margin: EdgeInsets.zero,
+    void refresh() => ref.invalidate(radarAttentionProvider((owner, today)));
+    Widget tile(
+      String label,
+      String value,
+      VoidCallback? onTap, {
+      bool highlight = false,
+    }) => Expanded(
       child: InkWell(
-        onTap: loading || done
-            ? null
-            : retry
-            ? () => ref.invalidate(radarAttentionProvider((owner, today)))
-            : () => _open(context, ref, data!),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 64),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
+        onTap: onTap,
+        child: Ink(
+          color: highlight ? scheme.primaryContainer : null,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (loading) ...[
-                const SkeletonLine(width: 32, height: 32),
-                const SizedBox(width: 12),
-                const Expanded(child: SkeletonLine(height: 16)),
-                const SizedBox(width: 40),
-              ] else ...[
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    done
-                        ? Icons.done_all_rounded
-                        : retry
-                        ? Icons.cloud_off_outlined
-                        : Icons.fact_check_outlined,
-                    color: accent,
-                    size: 22,
-                  ),
+              Text(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: highlight
+                      ? scheme.onPrimaryContainer
+                      : scheme.onSurfaceVariant,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    done
-                        ? 'Всё разобрано'
-                        : retry
-                        ? 'Повторить проверку'
-                        : 'Требуют внимания',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                if (count > 0) ...[
-                  const SizedBox(width: 6),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: scheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 3,
-                      ),
-                      child: Text(
-                        '$count${failed ? '+' : ''}',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w700,
-                        ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      value,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: highlight
+                            ? scheme.onPrimaryContainer
+                            : scheme.onSurface,
                       ),
                     ),
                   ),
+                  if (onTap != null)
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: highlight
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    ),
                 ],
-                if (!done)
-                  Icon(
-                    retry ? Icons.refresh_rounded : Icons.chevron_right_rounded,
-                    color: scheme.onSurfaceVariant,
-                  ),
-              ],
+              ),
             ],
           ),
         ),
+      ),
+    );
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 64),
+        child: loading
+            ? const Padding(
+                padding: EdgeInsets.all(16),
+                child: SkeletonLine(height: 32),
+              )
+            : IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    tile(
+                      'К проверке',
+                      retry
+                          ? 'Повторить'
+                          : count > 0
+                          ? '$count${failed ? '+' : ''}'
+                          : pending > 0
+                          ? 'Задач нет'
+                          : 'Всё разобрано',
+                      retry
+                          ? refresh
+                          : count > 0
+                          ? () => _open(context, ref, data!)
+                          : null,
+                      highlight: count > 0,
+                    ),
+                    const VerticalDivider(width: 1),
+                    tile(
+                      'Ждут сверки',
+                      data?.notifications == null ? 'Нет данных' : '$pending',
+                      pending > 0
+                          ? () => _open(context, ref, data!, waiting: true)
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
       ),
     );
   }
@@ -236,13 +259,13 @@ class _Tasks extends StatelessWidget {
               shrinkWrap: true,
               padding: const EdgeInsets.only(bottom: 16),
               children: [
-                if ((data.notifications ?? 0) > 0)
+                for (final statement in statements)
                   task(
-                    Icons.notifications_none_rounded,
-                    'Сверить уведомления',
-                    'Связать с операциями или скрыть',
-                    _Action.notifications,
-                    count: data.notifications,
+                    Icons.receipt_long_outlined,
+                    'Проверить выписку',
+                    '${MaterialLocalizations.of(context).formatShortDate(statement.created)} · ${statement.filename}',
+                    _Action.statement,
+                    id: statement.id,
                   ),
                 if ((data.categories ?? 0) > 0)
                   task(
@@ -251,14 +274,6 @@ class _Tasks extends StatelessWidget {
                     'Операции в «Прочих» за этот месяц',
                     _Action.categories,
                     count: data.categories,
-                  ),
-                for (final statement in statements)
-                  task(
-                    Icons.receipt_long_outlined,
-                    'Проверить выписку',
-                    '${MaterialLocalizations.of(context).formatShortDate(statement.created)} · ${statement.filename}',
-                    _Action.statement,
-                    id: statement.id,
                   ),
                 if (data.incomplete)
                   task(

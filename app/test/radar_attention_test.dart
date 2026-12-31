@@ -118,17 +118,11 @@ void main() {
       }
 
       final card = find.byType(RadarAttention);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -320));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(card);
-      await tester.pumpAndSettle();
       expect(
-        find.descendant(of: card, matching: find.text('3')),
+        find.descendant(of: card, matching: find.text('2')),
         findsOneWidget,
       );
-      await tap(find.text('Требуют внимания'));
-      expect(find.textContaining('test.csv'), findsOneWidget);
-      await tap(find.text('Сверить уведомления'));
+      await tap(find.text('Ждут сверки'));
       expect(find.byType(PendingNotificationsDialog), findsOneWidget);
       data = RadarAttentionData(
         notifications: 0,
@@ -137,8 +131,8 @@ void main() {
       );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tap(find.text('Требуют внимания'));
-      expect(find.text('Сверить уведомления'), findsNothing);
+      await tap(find.text('К проверке'));
+      expect(find.textContaining('test.csv'), findsOneWidget);
       await tap(find.text('Уточнить категории'));
       expect(find.text('История операций · 1'), findsOneWidget);
       data = RadarAttentionData(
@@ -148,9 +142,7 @@ void main() {
       );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tap(find.text('Требуют внимания'));
-      expect(find.text('Уточнить категории'), findsNothing);
-      await tap(find.text('Проверить выписку'));
+      await tap(find.text('К проверке'));
       expect(find.text('Сверка выписки'), findsOneWidget);
       data = const RadarAttentionData(
         notifications: 0,
@@ -158,23 +150,21 @@ void main() {
         statements: [],
       );
       await tap(find.byTooltip('Назад'));
-      expect(find.text('Повторить проверку'), findsOneWidget);
+      expect(find.text('Повторить'), findsOneWidget);
       data = const RadarAttentionData(
         notifications: 4,
         categories: null,
         statements: [],
       );
-      await tap(find.text('Повторить проверку'));
-      expect(find.text('4+'), findsOneWidget);
-      await tap(find.text('Требуют внимания'));
-      expect(find.text('Сверить уведомления'), findsOneWidget);
-      expect(find.text('Часть данных не загрузилась'), findsOneWidget);
+      await tap(find.text('Повторить'));
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('Всё разобрано'), findsNothing);
       data = const RadarAttentionData(
         notifications: 0,
         categories: 0,
         statements: [],
       );
-      await tap(find.text('Повторить проверку'));
+      await tap(find.text('Повторить'));
       expect(find.text('Всё разобрано'), findsOneWidget);
     },
   );

@@ -20,8 +20,7 @@ class RadarAttentionData {
 
   bool get incomplete =>
       notifications == null || categories == null || statements == null;
-  int get count =>
-      (notifications ?? 0) + (categories ?? 0) + (statements?.length ?? 0);
+  int get reviewCount => (categories ?? 0) + (statements?.length ?? 0);
 }
 
 Future<T?> _read<T>(Future<T> Function() request) async {
