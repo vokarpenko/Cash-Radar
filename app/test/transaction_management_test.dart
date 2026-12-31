@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/app/floating_nav_bar.dart';
+import 'package:cash_radar/features/transactions/category_groups.dart';
 import 'package:cash_radar/features/transactions/transactions_screen.dart';
 import 'package:cash_radar/features/transactions/pending_notifications_dialog.dart';
 import 'package:cash_radar/features/transactions/notification_matches_repository.dart';
@@ -350,6 +351,44 @@ void main() {
     GoRouter.of(tester.element(find.byType(AppShell))).go('/transactions');
     await tester.pumpAndSettle();
   }
+
+  test(
+    'merchant groups exclude unlinked own transfers in either bank field',
+    () {
+      TransactionEntry row(String id, String? merchant, String? description) =>
+          TransactionEntry(
+            id: id,
+            accountId: 'a',
+            accountName: 'Карта',
+            accountActive: true,
+            categoryId: 'other',
+            categoryName: 'Прочие расходы',
+            type: 'expense',
+            date: '2026-12-15',
+            amount: '12',
+            currency: 'AMD',
+            accountAmount: '12',
+            accountCurrency: 'AMD',
+            merchantName: merchant,
+            description: description,
+            needsCategoryReview: true,
+            updatedAt: '2026-12-15 10:00:00+00',
+          );
+      const transfer =
+          'Перевод собственных средств. Получатель указан в выписке';
+      final groups = categoryGroups([
+        for (final id in ['a', 'b']) ...[
+          row('bank-$id', null, transfer),
+          row('merchant-$id', transfer, null),
+          row('mixed-$id', 'Кафе', 'Банк: ПЕРЕВОД   СОБСТВЕННЫХ\nСРЕДСТВ'),
+          row('accounts-$id', 'Перевод между своими счетами', null),
+          row('ameria-$id', 'Transfer of own funds', null),
+          row(id, 'Кафе', 'Оплата картой'),
+        ],
+      ]);
+      expect(groups.single.map((e) => e.id), ['a', 'b']);
+    },
+  );
 
   testWidgets('group review excludes manual edits and respects deselection', (
     tester,

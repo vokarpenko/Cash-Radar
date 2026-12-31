@@ -13,13 +13,22 @@ String _name(TransactionEntry e) {
   return merchant.isEmpty ? e.description?.trim() ?? '' : merchant;
 }
 
+// A statement can describe an own transfer before it is linked or categorized.
+final _ownTransfer = RegExp(
+  r'(?:^|[^\p{L}\p{N}])(?:перевод\s+(?:собственных\s+средств|между\s+своими\s+счетами)|transfer\s+of\s+own\s+funds)(?![\p{L}\p{N}])',
+  caseSensitive: false,
+  unicode: true,
+);
+
 List<List<TransactionEntry>> categoryGroups(List<TransactionEntry> entries) {
   final groups = <(String, String, String), List<TransactionEntry>>{};
   for (final e in entries) {
     if (!e.needsCategoryReview ||
         !e.canEdit ||
         e.isTransfer ||
-        e.updatedAt == null) {
+        e.updatedAt == null ||
+        _ownTransfer.hasMatch(e.merchantName ?? '') ||
+        _ownTransfer.hasMatch(e.description ?? '')) {
       continue;
     }
     final name = _name(e).toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
