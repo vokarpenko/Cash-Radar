@@ -441,6 +441,22 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) translations.addTexts(allDescriptions);
     });
+    // Keep a routed account selected even if it has no entries yet.
+    final accounts = <String, String>{
+      if (_filters.account.isNotEmpty &&
+          _filters.account == widget.initialFilters['account'])
+        _filters.account:
+            ref
+                .watch(accountsProvider)
+                .value
+                ?.where((a) => a.id == _filters.account)
+                .firstOrNull
+                ?.name ??
+            widget.initialFilters['accountName'] ??
+            'Выбранный счёт',
+      for (final t in transactions.asData?.value ?? const <TransactionEntry>[])
+        t.accountId: t.accountName,
+    };
     final pendingCount = pending.asData?.value.length ?? 0;
     final notificationLabel = pendingCount == 0 ? '' : ' ($pendingCount)';
     return MobileRefresh(
@@ -472,7 +488,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     Text(
                       _filters.category == categoryReviewFilter
                           ? 'Уточнить категории'
-                          : 'Все операции',
+                          : accounts[_filters.account] ?? 'Все операции',
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                   ],
@@ -555,13 +571,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               ),
             ],
             data: (items) {
-              final accounts = <String, String>{
-                if (_filters.account.isNotEmpty &&
-                    _filters.account == widget.initialFilters['account'] &&
-                    widget.initialFilters['accountName'] != null)
-                  _filters.account: widget.initialFilters['accountName']!,
-                for (final t in items) t.accountId: t.accountName,
-              };
               final categories = <String, String>{
                 if (_filters.category == categoryReviewFilter)
                   categoryReviewFilter: 'Уточнить категории',

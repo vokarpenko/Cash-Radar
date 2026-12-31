@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cash_radar/app/app_shell.dart';
 import 'package:cash_radar/features/accounts/accounts_repository.dart';
 import 'package:cash_radar/features/settings/currency_repository.dart';
+import 'package:cash_radar/features/transactions/transactions_repository.dart';
 import 'package:cash_radar/main.dart';
 import 'package:cash_radar/shared/loading_skeleton.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'support/fake_auth.dart';
+import 'transaction_management_test.dart' show MemoryTransactions;
 
 class MemoryAccounts implements AccountsRepository {
   final items = <AccountSummary>[];
@@ -100,6 +102,7 @@ void main() {
   Future<void> openAccounts(
     WidgetTester tester, {
     Future<List<Bank>>? banks,
+    MemoryTransactions? transactions,
   }) async {
     tester.view.physicalSize = const Size(1000, 900);
     tester.view.devicePixelRatio = 1;
@@ -110,6 +113,8 @@ void main() {
         overrides: [
           accountsRepositoryProvider.overrideWithValue(accounts),
           currencyRepositoryProvider.overrideWithValue(currency),
+          if (transactions != null)
+            transactionsRepositoryProvider.overrideWithValue(transactions),
           if (banks != null) banksProvider.overrideWith((ref) => banks),
         ],
         child: CashRadarApp(auth: auth),
@@ -118,6 +123,87 @@ void main() {
     await tester.pumpAndSettle();
     GoRouter.of(tester.element(find.byType(AppShell))).go('/accounts');
     await tester.pumpAndSettle();
+  }
+
+  for (final mobile in [true, false]) {
+    testWidgets(
+      'account opens only its own history and back returns to accounts (mobile $mobile)',
+      (tester) async {
+        accounts.items.addAll(const [
+          AccountSummary(
+            id: 'a1',
+            name: 'Cash',
+            type: 'cash',
+            currency: 'AMD',
+            currentBalance: '150',
+          ),
+          AccountSummary(
+            id: 'a2',
+            name: 'Cash',
+            type: 'cash',
+            currency: 'AMD',
+            currentBalance: '230',
+          ),
+          AccountSummary(
+            id: 'a3',
+            name: 'Архив',
+            type: 'bank',
+            currency: 'AMD',
+            isActive: false,
+          ),
+        ]);
+        final transactions = MemoryTransactions();
+        for (final account in accounts.items.take(2)) {
+          transactions.entries.add(
+            transactions.entry(
+              account.id,
+              TransactionInput(
+                accountId: account.id,
+                categoryId: 'food',
+                type: 'expense',
+                date: '2024-01-02',
+                amount: '10',
+                currency: 'AMD',
+                accountAmount: '10',
+                accountCurrency: 'AMD',
+                description: 'Покупка ${account.id}',
+              ),
+            ),
+          );
+        }
+        await openAccounts(tester, transactions: transactions);
+        if (mobile) {
+          tester.view.physicalSize = const Size(390, 844);
+          await tester.pumpAndSettle();
+        }
+        final router = GoRouter.of(tester.element(find.byType(AppShell)));
+        await tester.tap(
+          mobile ? find.text('230.00 AMD') : find.text('Cash').last,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('История операций · 1'), findsOneWidget);
+        expect(find.text('Покупка a2'), findsOneWidget);
+        expect(find.text('Покупка a1'), findsNothing);
+        expect(find.text('Все операции'), findsNothing);
+        router.pop();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Показать архивные'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Архив'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Архив'));
+        await tester.pumpAndSettle();
+        expect(find.text('Архив'), findsWidgets);
+        expect(find.text('История операций · 0'), findsOneWidget);
+        expect(find.text('Покупка a1'), findsNothing);
+        if (!mobile) {
+          await tester.tap(find.text('Сбросить фильтры'));
+          await tester.pumpAndSettle();
+          expect(find.text('История операций · 2'), findsOneWidget);
+          expect(find.text('Все операции'), findsOneWidget);
+        }
+      },
+    );
   }
 
   testWidgets('accounts remember the archive toggle until the user changes', (

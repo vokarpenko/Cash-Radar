@@ -29,6 +29,15 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   late final _filters = tabControls(context, _AccountFilters.new);
   final Set<String> _busy = {};
 
+  void _openTransactions(AccountSummary account) {
+    context.openDetail(
+      Uri(
+        path: AppTab.transactions.path,
+        queryParameters: {'account': account.id},
+      ).toString(),
+    );
+  }
+
   Future<void> _edit([AccountSummary? account]) async {
     await showAdaptiveAction<bool>(
       context: context,
@@ -192,61 +201,72 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                             account.currentBalance,
                           );
                           return Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: BankIcon(
-                                      bankName: account.bankName,
-                                      isBank: isBankAccountType(account.type),
-                                    ),
-                                    title: Text(account.name),
-                                    subtitle: Text(
-                                      '$type${account.isActive ? '' : ' · В архиве'}',
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                    ),
-                                    child: Text(
-                                      '$balance ${account.currency}',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
-                                    ),
-                                  ),
-                                  Wrap(
-                                    spacing: 8,
-                                    children: [
-                                      TextButton.icon(
-                                        onPressed: _busy.contains(account.id)
-                                            ? null
-                                            : () => _edit(account),
-                                        icon: const Icon(Icons.edit_outlined),
-                                        label: const Text('Изменить'),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: _busy.contains(account.id)
+                                  ? null
+                                  : () => _openTransactions(account),
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: BankIcon(
+                                        bankName: account.bankName,
+                                        isBank: isBankAccountType(account.type),
                                       ),
-                                      TextButton.icon(
-                                        onPressed: _busy.contains(account.id)
-                                            ? null
-                                            : () => _toggleActive(account),
-                                        icon: Icon(
-                                          account.isActive
-                                              ? Icons.archive_outlined
-                                              : Icons.unarchive_outlined,
-                                        ),
-                                        label: Text(
-                                          account.isActive
-                                              ? 'В архив'
-                                              : 'Восстановить',
-                                        ),
+                                      title: Text(account.name),
+                                      trailing: const Icon(
+                                        Icons.chevron_right,
+                                        semanticLabel:
+                                            'Открыть операции по счёту',
                                       ),
-                                    ],
-                                  ),
-                                ],
+                                      subtitle: Text(
+                                        '$type${account.isActive ? '' : ' · В архиве'}',
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      child: Text(
+                                        '$balance ${account.currency}',
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleMedium,
+                                      ),
+                                    ),
+                                    Wrap(
+                                      spacing: 8,
+                                      children: [
+                                        TextButton.icon(
+                                          onPressed: _busy.contains(account.id)
+                                              ? null
+                                              : () => _edit(account),
+                                          icon: const Icon(Icons.edit_outlined),
+                                          label: const Text('Изменить'),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed: _busy.contains(account.id)
+                                              ? null
+                                              : () => _toggleActive(account),
+                                          icon: Icon(
+                                            account.isActive
+                                                ? Icons.archive_outlined
+                                                : Icons.unarchive_outlined,
+                                          ),
+                                          label: Text(
+                                            account.isActive
+                                                ? 'В архив'
+                                                : 'Восстановить',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           );
