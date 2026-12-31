@@ -32,6 +32,9 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
   final _rowsAnchor = GlobalKey();
   int _previewPage = 0;
   StatementOutcome? _filter;
+  // A deliberate "All rows" selection also has a null filter.
+  bool _filterChosen = false;
+  final _actionsAnchor = GlobalKey();
   final _editedCategories = <String, String>{};
   bool _busy = false;
   int _sessionVersion = 0;
@@ -53,6 +56,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       _editedCategories.clear();
       _previewPage = 0;
       _filter = null;
+      _filterChosen = false;
       _error = null;
       _busy = false;
     });
@@ -230,7 +234,12 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
     }
   }
 
-  Future<void> _resolve(ImportRow row, String decision, String batchId) async {
+  Future<void> _resolve(
+    ImportRow row,
+    String decision,
+    String batchId, {
+    required bool guided,
+  }) async {
     final version = _sessionVersion;
     final owner = _navigation.userId;
     if (row.id == null || owner == null) return;
@@ -242,7 +251,28 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
       if (mounted &&
           version == _sessionVersion &&
           owner == _navigation.userId) {
-        ref.invalidate(importDetailProvider(batchId));
+        if (guided) {
+          setState(() {
+            _filterChosen = true;
+            _filter = StatementOutcome.review;
+            _previewPage = 0;
+          });
+        }
+        final provider = importDetailProvider(batchId);
+        ref.invalidate(provider);
+        if (guided) {
+          // Wait for the new rows, keeping the existing preview during the request.
+          try {
+            await ref.read(provider.future);
+          } catch (_) {
+            return; // The detail error widget offers a retry.
+          }
+          if (mounted &&
+              version == _sessionVersion &&
+              _filter == StatementOutcome.review) {
+            _scrollTo(_rowsAnchor);
+          }
+        }
       }
     } catch (_) {
       if (mounted &&
@@ -321,6 +351,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
         invalidateLedger(ref);
         setState(() {
           _filter = null;
+          _filterChosen = false;
           _previewPage = 0;
           _editedCategories.clear();
         });
@@ -487,11 +518,24 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
             final canConfirm =
                 accountAvailable &&
                 !groups.containsKey(StatementOutcome.review);
-            final filter =
-                batch.status == 'ready' ||
-                    batch.confirmed && data.matches != null
-                ? _filter
-                : null;
+            final pending = groups[StatementOutcome.review]?.length ?? 0;
+            final filter = switch (batch.status) {
+              'ready' when !_filterChosen && pending > 0 =>
+                StatementOutcome.review,
+              'ready' => _filter,
+              _ when batch.confirmed && data.matches != null => _filter,
+              _ => null,
+            };
+            void resolve(ImportRow row, String decision) {
+              _resolve(
+                row,
+                decision,
+                batch.id,
+                guided:
+                    filter == StatementOutcome.review && data.rows.length > 1,
+              );
+            }
+
             final rows = filter == null
                 ? data.rows
                 : groups[filter] ?? const <ImportRow>[];
@@ -559,6 +603,32 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                   const Text(
                     'Подтверждение недоступно: счёт архивирован, недоступен или его валюта изменилась.',
                   ),
+                if (batch.status == 'ready' && data.rows.length > 1)
+                  if (pending > 0)
+                    TextButton.icon(
+                      icon: const Icon(Icons.fact_check_outlined),
+                      onPressed: detailBusy
+                          ? null
+                          : () {
+                              setState(() {
+                                _filterChosen = true;
+                                _filter = StatementOutcome.review;
+                                _previewPage = 0;
+                              });
+                              _scrollTo(_rowsAnchor);
+                            },
+                      label: Text(
+                        'Проверить совпадения · $pending из ${data.rows.length}',
+                      ),
+                    )
+                  else if (canConfirm)
+                    TextButton.icon(
+                      icon: const Icon(Icons.arrow_downward_rounded),
+                      onPressed: detailBusy
+                          ? null
+                          : () => _scrollTo(_actionsAnchor),
+                      label: const Text('К подтверждению'),
+                    ),
                 if (batch.confirmed)
                   Text(
                     'Добавлено операций с учётом комиссий: ${batch.importedCount}',
@@ -628,6 +698,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                             ),
                             selected: filter == group,
                             onSelected: (selected) => setState(() {
+                              _filterChosen = true;
                               _filter = selected ? group : null;
                               _previewPage = 0;
                             }),
@@ -804,20 +875,20 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                                 TextButton(
                                   onPressed: detailBusy
                                       ? null
-                                      : () => _resolve(row, 'skip', batch.id),
+                                      : () => resolve(row, 'skip'),
                                   child: const Text('Пропустить строку'),
                                 ),
                                 TextButton(
                                   onPressed: detailBusy
                                       ? null
-                                      : () => _resolve(row, 'keep', batch.id),
+                                      : () => resolve(row, 'keep'),
                                   child: const Text('Импортировать строку'),
                                 ),
                               ] else
                                 TextButton(
                                   onPressed: detailBusy
                                       ? null
-                                      : () => _resolve(row, 'clear', batch.id),
+                                      : () => resolve(row, 'clear'),
                                   child: const Text('Сбросить решение'),
                                 ),
                             ],
@@ -836,7 +907,7 @@ class _ImportsScreenState extends ConsumerState<ImportsScreen> {
                   const Text(
                     'Для подтверждения проверьте решения по возможным совпадениям.',
                   ),
-                const SizedBox(height: 12),
+                SizedBox(key: _actionsAnchor, height: 12),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,

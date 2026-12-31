@@ -655,6 +655,14 @@ void main() {
     await tester.tap(batch);
     await tester.pumpAndSettle();
     expect(find.text('Предпросмотр выписки').hitTestable(), findsOneWidget);
+    expect(find.text('Покупка 42'), findsOneWidget);
+    expect(find.text('Покупка 2'), findsNothing);
+    expect(find.text('Проверить совпадения · 1 из 41'), findsOneWidget);
+    final all = find.text('Все строки (41)');
+    await tester.ensureVisible(all);
+    await tester.pumpAndSettle();
+    await tester.tap(all);
+    await tester.pumpAndSettle();
     expect(find.text('Строки 1–20 из 41'), findsOneWidget);
     expect(find.text('Покупка 42'), findsNothing);
 
@@ -679,6 +687,50 @@ void main() {
           )
           .onPressed,
       isNull,
+    );
+  });
+
+  testWidgets('guided review advances and finishes without importing', (
+    tester,
+  ) async {
+    ImportRow row(int i, {bool skipped = false}) => ImportRow(
+      id: 'item-$i',
+      rowNumber: i,
+      date: '2026-12-01',
+      type: 'expense',
+      amount: '10',
+      currency: 'AMD',
+      accountAmount: '10',
+      category: 'Продукты',
+      description: 'Магазин $i',
+      candidateCount: 1,
+      candidateSignature: 'v',
+      duplicateDecision: skipped ? 'skip' : null,
+      duplicateSignature: skipped ? 'v' : null,
+    );
+    imports.fixtureRows = [row(1), row(2)];
+    await open(tester);
+    await prepare(tester);
+    for (var i = 1; i <= 2; i++) {
+      final skip = find.text('Пропустить строку').first;
+      await tester.ensureVisible(skip);
+      await tester.pumpAndSettle();
+      imports.fixtureRows = [row(1, skipped: true), row(2, skipped: i == 2)];
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+      expect(find.text('Магазин $i'), findsNothing);
+      if (i == 1) expect(find.text('Магазин 2'), findsOneWidget);
+    }
+    expect(find.text('Все совпадения проверены.'), findsOneWidget);
+    expect(find.text('К подтверждению'), findsOneWidget);
+    expect(imports.status, 'ready');
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Подтвердить импорт'),
+          )
+          .onPressed,
+      isNotNull,
     );
   });
 
