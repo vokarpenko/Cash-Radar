@@ -140,51 +140,54 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
             ),
           ],
           const SizedBox(height: 16),
-          accounts.when(
-            loading: () => balancesLoading,
-            error: (_, _) => retry(() => ref.invalidate(accountsProvider)),
-            data: (items) {
-              final totals = activeBalances(items);
-              final codes = totals.keys.toList()..sort();
-              return InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => context.go('/accounts'),
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'На счетах',
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right, size: 20),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      if (totals.isEmpty)
-                        const Text('Добавьте активный счёт')
-                      else
-                        Wrap(
-                          spacing: 18,
-                          runSpacing: 6,
+          Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: accounts.when(
+              loading: () => balancesLoading,
+              error: (_, _) => retry(() => ref.invalidate(accountsProvider)),
+              data: (items) {
+                final totals = activeBalances(items);
+                final codes = totals.keys.toList()..sort();
+                return InkWell(
+                  onTap: () => context.go('/accounts'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            for (final code in codes)
-                              Text(
-                                '${analyticsAmount(totals[code]!)} $code',
+                            Expanded(
+                              child: Text(
+                                'На счетах',
                                 style: theme.textTheme.titleMedium,
                               ),
+                            ),
+                            const Icon(Icons.chevron_right, size: 20),
                           ],
                         ),
-                    ],
+                        const SizedBox(height: 10),
+                        if (totals.isEmpty)
+                          const Text('Добавьте активный счёт')
+                        else
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 6,
+                            children: [
+                              for (final code in codes)
+                                Text(
+                                  '${analyticsAmount(totals[code]!)} $code',
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ],
       ),

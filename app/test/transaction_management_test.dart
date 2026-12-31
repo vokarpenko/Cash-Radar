@@ -385,6 +385,24 @@ void main() {
     }
 
     await tap(find.text('Уточнить по продавцам · 1'));
+    void expectLabelInsideViewport() {
+      final label = find.text('Продавец');
+      final viewport = find
+          .ancestor(of: label, matching: find.byType(SingleChildScrollView))
+          .first;
+      expect(
+        tester.getTopLeft(label).dy,
+        greaterThanOrEqualTo(tester.getTopLeft(viewport).dy),
+      );
+    }
+
+    expectLabelInsideViewport();
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expectLabelInsideViewport();
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    await tester.pumpAndSettle();
     expect(find.byType(CheckboxListTile), findsNWidgets(3));
     await tap(find.byType(CheckboxListTile).first);
     await tap(find.byType(DropdownButtonFormField<String>));

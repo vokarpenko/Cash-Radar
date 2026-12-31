@@ -150,6 +150,8 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Keep the floating label inside the scrollable viewport.
+          SizedBox(height: MediaQuery.textScalerOf(context).scale(12)),
           DropdownButtonFormField<int>(
             initialValue: index,
             isExpanded: true,

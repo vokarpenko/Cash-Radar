@@ -145,6 +145,16 @@ void main() {
       expect(find.text('1/2'), findsOneWidget);
       expect(tester.getRect(find.byType(ExpenseChart)), skeleton);
       expect(tester.getTopLeft(find.text('На счетах')), balances);
+      final card = find.ancestor(
+        of: find.text('На счетах'),
+        matching: find.byType(Card),
+      );
+      expect(card, findsOneWidget);
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('На счетах'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountsScreen), findsOneWidget);
     });
   }
 
